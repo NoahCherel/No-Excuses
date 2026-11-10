@@ -1,4 +1,6 @@
 import * as mock from "@/data/mock";
+import { demoMode } from "./mode";
+import * as remote from "./remote";
 import type {
   CoachSettings,
   Commitment,
@@ -44,6 +46,8 @@ export interface Snapshot {
   exercises: Exercise[];
   /** Charge de travail par exercice, semaine après semaine (S38 à S45). */
   loads: Record<string, number[]>;
+  pause?: { motive: PausePeriod["motive"]; until: string } | null;
+  firstDay?: boolean;
 }
 
 export interface DataApi {
@@ -53,7 +57,7 @@ export interface DataApi {
 
 export interface AuthApi {
   sendCode(email: string): Promise<void>;
-  verify(code: string): Promise<"ok" | "faux" | "expire">;
+  verify(code: string, email: string): Promise<"ok" | "faux" | "expire">;
 }
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -93,11 +97,13 @@ export const dataApi: DataApi = {
   save: async () => {},
 };
 
-/** Connexion de démonstration : 123456 passe, 000000 a expiré, le reste est faux. */
-export const authApi: AuthApi = {
-  sendCode: () => wait(900),
-  verify: async (code) => (code === "123456" ? "ok" : code === "000000" ? "expire" : "faux"),
-};
+/** Connexion : en démo, 123456 passe, 000000 a expiré, le reste est faux ; sinon, code e-mail Supabase. */
+export const authApi: AuthApi = demoMode
+  ? {
+      sendCode: () => wait(900),
+      verify: async (code) => (code === "123456" ? "ok" : code === "000000" ? "expire" : "faux"),
+    }
+  : { sendCode: remote.sendCode, verify: (code, email) => remote.verifyCode(email, code) };
 
 export const aiUsage = { model: mock.aiProvider.model, used: mock.aiProvider.messagesUsed, limit: mock.aiProvider.messagesLimit };
 export const devices = mock.devices;

@@ -49,3 +49,11 @@ describe("formats français", () => {
     expect(formatCount(4, 3)).toBe("4 sur 3");
   });
 });
+
+describe("heure réelle", () => {
+  it("instant local dans un fuseau donné", async () => {
+    const { localInstant } = await import("./dates");
+    expect(localInstant(new Date("2026-11-09T17:12:30Z"), "Europe/Paris")).toBe("2026-11-09T18:12");
+    expect(localInstant(new Date("2026-07-01T22:30:00Z"), "Europe/Paris")).toBe("2026-07-02T00:30");
+  });
+});

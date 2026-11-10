@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { dataApi } from "@/api";
 import { Monogram } from "@/components/Monogram";
 import { brand } from "@/config/brand";
 import { DemoPanel, DemoPill, demoEnabled } from "@/demo/DemoPanel";
@@ -19,17 +18,21 @@ import { Workout } from "@/features/workout/Workout";
 import { Interpellation } from "@/features/interpellation/Interpellation";
 import { LockScreen } from "@/features/interpellation/LockScreen";
 import { SheetHost } from "@/features/sheets/SessionSheets";
-import { hydrate, tickSecond, useApp } from "@/store/app";
+import { demoMode } from "@/api/mode";
+import { tickReal, tickSecond, useApp } from "@/store/app";
+import { bootAccount } from "@/store/account";
+import { useEntree } from "@/features/entree/state";
 import { Layout } from "./Layout";
 import { BannerHost, ConfirmHost, ConfrontationHost, ToastHost } from "./Overlays";
 
-/** Horloge simulée : une seconde réelle fait avancer le chrono ; 60 secondes, une minute simulée. */
+/** Horloge : simulée en démo (une minute par minute réelle), réelle sur un vrai compte. */
 function useClock() {
   useEffect(() => {
     const t = setInterval(() => {
       const s = useApp.getState();
-      if (s.demoOpen) return;
-      tickSecond();
+      if (demoMode) {
+        if (!s.demoOpen) tickSecond();
+      } else if (s.account === "ok") tickReal();
     }, 1000);
     return () => clearInterval(t);
   }, []);
@@ -41,9 +44,9 @@ function useBoot() {
   useEffect(() => {
     let alive = true;
     const started = Date.now();
-    dataApi.load().then((snap) => {
+    bootAccount().then((r) => {
       if (!alive) return;
-      hydrate(snap);
+      if (r.email) useEntree.setState({ email: r.email });
       const wait = Math.max(0, 700 - (Date.now() - started));
       setTimeout(() => alive && setPhase("ready"), wait);
     });
@@ -54,14 +57,23 @@ function useBoot() {
   return phase;
 }
 
-/** Ouverte dans Safari sur iPhone (pas depuis l'écran d'accueil) : le guide d'installation d'abord. */
-function InstallGuard() {
+const iosSafari = () => {
+  const ua = navigator.userAgent;
+  return /iPhone|iPod/.test(ua) && /Safari/.test(ua) && !/CriOS|FxiOS/.test(ua);
+};
+
+/**
+ * Sans compte connecté : l'entrée (le guide d'installation d'abord dans Safari sur iPhone).
+ * Compte créé mais pas encore rempli : l'onboarding.
+ */
+function AccountGuard() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const account = useApp((s) => s.account);
   useEffect(() => {
-    const ua = navigator.userAgent;
-    const iosSafari = /iPhone|iPod/.test(ua) && /Safari/.test(ua) && !/CriOS|FxiOS/.test(ua);
-    if (iosSafari && !isStandalone() && !demoEnabled() && window.location.pathname === "/") navigate("/entree/installation", { replace: true });
-  }, [navigate]);
+    if (account === "anonyme" && !pathname.startsWith("/entree")) navigate(iosSafari() && !isStandalone() ? "/entree/installation" : "/entree/connexion", { replace: true });
+    if (account === "onboarding" && !["/entree/inscription", "/entree/signature", "/entree/relances"].includes(pathname)) navigate("/entree/inscription", { replace: true });
+  }, [account, pathname, navigate]);
   return null;
 }
 
@@ -95,7 +107,7 @@ export function AppShell() {
   return (
     <>
       <ScrollTop />
-      <InstallGuard />
+      <AccountGuard />
       <a href="#contenu" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[80] focus:rounded-bouton focus:bg-texte focus:px-3 focus:py-2 focus:text-fond">
         Aller au contenu
       </a>

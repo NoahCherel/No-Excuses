@@ -16,6 +16,7 @@ import { minutesToTime } from "@/domain/dates";
 import type { Weekday } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { toast } from "@/store/app";
+import { afterSignIn } from "@/store/account";
 import { engagementOf, finishEntry, isDesktop, timeOf, useEntree } from "./state";
 
 function Screen({ children, className }: { children: ReactNode; className?: string }) {
@@ -157,10 +158,12 @@ export function Connexion() {
   };
   const check = async () => {
     if (code.length !== 6) return setCerr("Il faut les 6 chiffres. Ni plus, ni moins.");
-    const r = await authApi.verify(code);
+    const r = await authApi.verify(code, email.trim());
     if (r === "expire") return setCerr("Ce code a expiré. Demande-en un autre.");
     if (r === "faux") return setCerr("Ce code ne marche pas. Vérifie le dernier e-mail reçu.");
-    useEntree.setState({ step: 1 });
+    const next = await afterSignIn();
+    if (next === "ok") return navigate("/", { replace: true });
+    useEntree.setState({ step: 1, email: email.trim() });
     navigate("/entree/inscription");
   };
   const wait = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));

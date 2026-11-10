@@ -90,3 +90,21 @@ export function minutesBetween(from: Instant, to: Instant): number {
 export function isBefore(a: Instant, b: Instant): boolean {
   return toMinutes(a) < toMinutes(b);
 }
+
+/**
+ * Instant local (« AAAA-MM-JJTHH:mm ») d'une date réelle, dans un fuseau donné
+ * (celui de l'appareil par défaut ; le serveur passe celui du profil).
+ */
+export function localInstant(d: Date = new Date(), timeZone?: string): Instant {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}

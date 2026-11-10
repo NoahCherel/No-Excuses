@@ -1,6 +1,9 @@
 import { create } from "zustand";
 import { commitmentText } from "@/coach/settings";
-import { addDays, instant, isBefore, minutesToTime } from "@/domain/dates";
+import { addDays, instant, isBefore, localInstant, minutesToTime, weekStart } from "@/domain/dates";
+import { demoMode } from "@/api/mode";
+import { connectSync } from "@/store/account";
+import { enqueueAll } from "@/store/sync";
 import type { Personality, ProgramDay, Session, ThreadItem, Tone, Weekday } from "@/domain/types";
 import { DAY_LONG, formatTime } from "@/domain/format";
 import { mockSnapshot } from "@/api";
@@ -45,8 +48,9 @@ export const engagementOf = (o: Onboarding) => commitmentText(o.days.length, o.e
 
 export const timeOf = (o: Onboarding, d: Weekday) => (o.sameTime || o.times[d] == null ? o.time : o.times[d]!);
 
-/** Le premier jour : lundi 2 mars 2026 dans la démo. */
+/** Le premier jour : lundi 2 mars 2026 dans la démo ; aujourd'hui sur un vrai compte. */
 export const SIGNUP = "2026-03-02";
+const signupInstant = () => (demoMode ? instant(SIGNUP, "10:00") : localInstant());
 
 export const isDesktop = () => typeof window !== "undefined" && !!window.matchMedia?.("(min-width: 1024px)").matches;
 
@@ -62,12 +66,14 @@ export const isStandalone = () =>
 export function finishEntry(denied: boolean) {
   const o = useEntree.getState();
   const snap = mockSnapshot();
-  const now = instant(SIGNUP, "10:00");
+  const now = signupInstant();
+  const day = now.slice(0, 10);
+  const monday = weekStart(day);
   const days = o.days.slice().sort((a, b) => a - b);
   const tpl = ["t1", "t2", "t3"];
   const program: ProgramDay[] = days.map((d, i) => ({ weekday: d, time: minutesToTime(timeOf(o, d)), templateId: tpl[i % 3] }));
   const sessions: Session[] = program
-    .map((p) => ({ id: newId("s"), date: addDays(SIGNUP, p.weekday), time: p.time, status: "prevue" as const, templateId: p.templateId }))
+    .map((p) => ({ id: newId("s"), date: addDays(monday, p.weekday), time: p.time, status: "prevue" as const, templateId: p.templateId }))
     .filter((s) => isBefore(now, instant(s.date, s.time)));
   const name = o.firstName.trim() || "Toi";
   const same = program.every((p) => p.time === program[0]?.time);
@@ -81,10 +87,10 @@ export function finishEntry(denied: boolean) {
     ready: true,
     now,
     seconds: 0,
-    profile: { firstName: name, email: o.email.trim() || snap.profile.email, signupDate: SIGNUP, sportGoal: o.goal ?? "Autre", gym: o.gym.trim() || "Ma salle", durationMin: o.duration },
-    commitment: { text: engagementOf(o), signedAt: SIGNUP },
+    profile: { firstName: name, email: o.email.trim() || snap.profile.email, signupDate: day, sportGoal: o.goal ?? "Autre", gym: o.gym.trim() || "Ma salle", durationMin: o.duration },
+    commitment: { text: engagementOf(o), signedAt: day },
     program,
-    goals: [{ from: SIGNUP, goal: program.length }],
+    goals: [{ from: monday, goal: program.length }],
     pauses: [],
     pause: null,
     firstDay: true,
@@ -102,7 +108,12 @@ export function finishEntry(denied: boolean) {
     confront: null,
     unread: false,
     deleted: false,
+    account: demoMode ? "demo" : "ok",
   });
   useEntree.setState({ ...freshOnboarding(), step: 1 });
+  if (!demoMode) {
+    // Vrai compte : tout part vers Supabase, puis chaque changement suit.
+    connectSync().then(() => enqueueAll(useApp.getState()));
+  }
   if (!denied && !isDesktop()) toast("Relances activées. Je t'écris avant chaque séance.");
 }

@@ -5,6 +5,7 @@ import { Field } from "@/components/Field";
 import { Button } from "@/components/ui/button";
 import { setConditions, toast, useApp } from "@/store/app";
 import { resetAll } from "@/store/demo";
+import { demoMode } from "@/api/mode";
 
 /** Session expirée (ou déconnexion) : reconnexion par code, puis retour à l'écran en cours. */
 export function SessionGate() {
@@ -16,7 +17,7 @@ export function SessionGate() {
   if (!cond.expired || demo) return null;
   const check = async () => {
     if (code.length !== 6) return setErr("Il faut les 6 chiffres. Ni plus, ni moins.");
-    const r = await authApi.verify(code);
+    const r = await authApi.verify(code, email);
     if (r === "expire") return setErr("Ce code a expiré. Demande-en un autre.");
     if (r === "faux") return setErr("Ce code ne marche pas. Vérifie le dernier e-mail reçu.");
     setCode("");
@@ -70,8 +71,9 @@ export function DeletedScreen() {
         <div className="flex-1" />
         <Button
           onClick={() => {
-            resetAll();
-            navigate("/entree/installation");
+            if (demoMode) resetAll();
+            useApp.setState({ deleted: false });
+            navigate(demoMode ? "/entree/installation" : "/entree/connexion");
           }}
         >
           Recommencer à zéro

@@ -1,0 +1,124 @@
+import { localInstant } from "@/domain/dates";
+import { mockSnapshot, type Snapshot } from "./index";
+import { plainRow, profileToRow, rowsToSnapshot, sessionToRow, threadToRow, type ProfileState, type RemoteRows } from "./convert";
+import { supabase } from "./supabase";
+
+/** Adaptateur Supabase : connexion par code, chargement et écritures du compte. */
+
+const db = () => {
+  if (!supabase) throw new Error("Supabase non configuré");
+  return supabase;
+};
+
+export const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Paris";
+
+export async function currentUserId(): Promise<string | null> {
+  const { data } = await db().auth.getSession();
+  return data.session?.user.id ?? null;
+}
+
+export async function currentEmail(): Promise<string | null> {
+  const { data } = await db().auth.getSession();
+  return data.session?.user.email ?? null;
+}
+
+export async function sendCode(email: string): Promise<void> {
+  const { error } = await db().auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+  if (error) throw error;
+}
+
+export async function verifyCode(email: string, token: string): Promise<"ok" | "faux" | "expire"> {
+  const { error } = await db().auth.verifyOtp({ email, token, type: "email" });
+  if (!error) return "ok";
+  return /expired/i.test(error.message) ? "expire" : "faux";
+}
+
+export async function signOut(): Promise<void> {
+  await db().auth.signOut();
+}
+
+/** Prévient quand la session disparaît (expiration, déconnexion ailleurs). */
+export function onSignedOut(fn: () => void): () => void {
+  const { data } = db().auth.onAuthStateChange((event) => {
+    if (event === "SIGNED_OUT") fn();
+  });
+  return () => data.subscription.unsubscribe();
+}
+
+export type LoadResult = { kind: "anonyme" } | { kind: "onboarding"; email: string } | { kind: "ok"; snapshot: Snapshot };
+
+/** Charge le compte : pas de session, onboarding à faire, ou l'état complet. */
+export async function loadAccount(): Promise<LoadResult> {
+  const uid = await currentUserId();
+  if (!uid) return { kind: "anonyme" };
+  const c = db();
+  const { data: profile, error } = await c.from("profiles").select("*").eq("user_id", uid).maybeSingle();
+  if (error) throw error;
+  if (!profile || !profile.onboarded) return { kind: "onboarding", email: (await currentEmail()) ?? "" };
+  const [sessions, thread, memories, templates, exercises] = await Promise.all([
+    c.from("sessions").select("data").eq("user_id", uid),
+    c.from("thread_items").select("data").eq("user_id", uid).order("at"),
+    c.from("memories").select("data").eq("user_id", uid),
+    c.from("templates").select("data, position").eq("user_id", uid),
+    c.from("custom_exercises").select("data").eq("user_id", uid),
+  ]);
+  for (const r of [sessions, thread, memories, templates, exercises]) if (r.error) throw r.error;
+  const rows: RemoteRows = {
+    profile,
+    sessions: sessions.data ?? [],
+    thread: thread.data ?? [],
+    memories: memories.data ?? [],
+    templates: templates.data ?? [],
+    exercises: exercises.data ?? [],
+  };
+  return { kind: "ok", snapshot: rowsToSnapshot(rows, mockSnapshot(), localInstant()) };
+}
+
+/* ---------- Écritures ---------- */
+
+export async function saveProfile(s: ProfileState) {
+  const uid = await currentUserId();
+  if (!uid) return;
+  const { error } = await db().from("profiles").upsert(profileToRow(uid, s, timezone()));
+  if (error) throw error;
+}
+
+type Table = "sessions" | "thread_items" | "memories" | "templates" | "custom_exercises";
+
+export async function upsertRows(table: Table, rows: object[]) {
+  if (!rows.length) return;
+  const { error } = await db().from(table).upsert(rows);
+  if (error) throw error;
+}
+
+export async function deleteRows(table: Table, ids: string[]) {
+  if (!ids.length) return;
+  const uid = await currentUserId();
+  if (!uid) return;
+  const { error } = await db().from(table).delete().eq("user_id", uid).in("id", ids);
+  if (error) throw error;
+}
+
+export const toRows = {
+  sessions: sessionToRow,
+  thread_items: threadToRow,
+  memories: plainRow,
+  templates: plainRow,
+  custom_exercises: plainRow,
+};
+
+export async function saveSubscription(sub: PushSubscription) {
+  const uid = await currentUserId();
+  const json = sub.toJSON();
+  if (!uid || !json.keys) return;
+  const { error } = await db()
+    .from("push_subscriptions")
+    .upsert({ user_id: uid, endpoint: sub.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth }, { onConflict: "endpoint" });
+  if (error) throw error;
+}
+
+export async function deleteAccountRemote() {
+  const { error } = await db().rpc("delete_my_account");
+  if (error) throw error;
+  await db().auth.signOut();
+}

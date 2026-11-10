@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { demoMode, leaveDemo, supabaseConfigured } from "@/api/mode";
 import { instantTime } from "@/domain/dates";
 import { formatTime } from "@/domain/format";
 import { STATUS_ORDER, statusMeta } from "@/domain/status";
@@ -21,15 +22,9 @@ import {
 } from "@/store/demo";
 import { demoScreens } from "./screens";
 
-/** Le panneau n'apparaît qu'en développement ou avec ?demo=1. */
+/** Le panneau n'apparaît qu'en démo (?demo=1, ou sans compte Supabase configuré). */
 export function demoEnabled(): boolean {
-  if (import.meta.env.DEV) return true;
-  try {
-    if (new URLSearchParams(window.location.search).get("demo") === "1") sessionStorage.setItem("demo", "1");
-    return sessionStorage.getItem("demo") === "1";
-  } catch {
-    return false;
-  }
+  return demoMode;
 }
 
 /** Pastille discrète en haut de l'écran : heure simulée, et accès au panneau. */
@@ -199,6 +194,11 @@ export function DemoPanel() {
             <Chip key={d.label} label={d.label} run={() => go(d.prepare())} />
           ))}
         </Group>
+        {supabaseConfigured && (
+          <Button variant="tertiary" onClick={leaveDemo}>
+            Quitter la démo et revenir à mon compte
+          </Button>
+        )}
         <p className="m-0 text-[13px] text-texte-2">IA indisponible : les répliques de secours prennent le relais. Sur l'accueil, rien ne change, c'est voulu.</p>
         <Button
           variant="secondary"

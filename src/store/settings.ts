@@ -4,6 +4,7 @@ import { formatDate } from "@/domain/format";
 import { applyProgram } from "@/domain/program";
 import type { Memory, MemoryCategory, PausePeriod } from "@/domain/types";
 import { newId, snapshotUndo, toast, useApp, type AppState } from "./app";
+import { deleteAccountEverywhere, logoutAccount } from "./account";
 
 /** Paramètres : enregistrés automatiquement, avec une confirmation brève. */
 
@@ -116,9 +117,9 @@ export function exportData(): { name: string; url: string; size: string } {
 }
 
 export function logout() {
-  set((s) => ({ conditions: { ...s.conditions, expired: true, loggedOut: true } }));
+  void logoutAccount();
 }
 
 export function deleteAccount() {
-  set({ deleted: true, sheet: null, toast: null, banner: null });
+  deleteAccountEverywhere().catch(() => toast("Suppression impossible pour l'instant. Réessaie dans un moment."));
 }

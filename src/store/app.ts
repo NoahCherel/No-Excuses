@@ -3,7 +3,8 @@ import { mockSnapshot, type Profile, type Snapshot } from "@/api";
 import type { Suggestion } from "@/coach/intents";
 import type { Milestone } from "@/domain/milestones";
 import { notificationForPhase, MISSED_NEXT_DAY } from "@/coach/lines";
-import { addMinutes, instant, instantDate, instantTime, minutesBetween, timeToMinutes, weekday } from "@/domain/dates";
+import { addMinutes, instant, instantDate, instantTime, localInstant, minutesBetween, timeToMinutes, weekday, weekStart } from "@/domain/dates";
+import { materializeWeek } from "@/domain/program";
 import { DAY_LONG, formatDate, formatTime } from "@/domain/format";
 import { canSend } from "@/domain/reminders";
 import { applyReport, confrontation, type ReportRequest } from "@/domain/reports";
@@ -135,6 +136,8 @@ export interface AppState {
   deleted: boolean;
   /** Moment fort à montrer (animation unique et phrase du coach). */
   moment: Milestone | null;
+  /** Démo, compte à connecter, onboarding à faire, ou compte chargé. */
+  account: "demo" | "anonyme" | "onboarding" | "ok";
 }
 
 export const initialConditions: Conditions = {
@@ -158,8 +161,8 @@ function fromSnapshot(s: Snapshot): Omit<AppState, "conditions"> {
     program: s.program,
     goals: s.goals,
     pauses: s.pauses,
-    pause: null,
-    firstDay: false,
+    pause: s.pause ?? null,
+    firstDay: s.firstDay ?? false,
     sessions: s.sessions,
     coach: s.coach,
     notifications: s.notifications,
@@ -183,6 +186,7 @@ function fromSnapshot(s: Snapshot): Omit<AppState, "conditions"> {
     suggestions: null,
     deleted: false,
     moment: null,
+    account: "demo",
   };
 }
 
@@ -215,7 +219,8 @@ export const calendarOf = (s: Pick<AppState, "profile" | "program" | "goals" | "
 /* ---------- Chargement ---------- */
 
 export function hydrate(snapshot: Snapshot) {
-  set({ ...fromSnapshot(snapshot) });
+  const account = get().account;
+  set({ ...fromSnapshot(snapshot), account });
   applyTime(snapshot.now, true);
 }
 
@@ -425,7 +430,9 @@ let lastPhase: { id: string; phase: ReminderPhase } | null = null;
 export function applyTime(now: Instant, silent = false) {
   const s = get();
   const prevNow = s.now;
-  const sessions = s.sessions.map((x) => advance(x, now, timing(s)));
+  // Une nouvelle semaine commence : ses séances naissent du programme.
+  const base = (silent || weekStart(instantDate(now)) !== weekStart(instantDate(prevNow))) && !s.pause ? materializeWeek(s.program, s.sessions, now, () => newId("s"), s.pauses) : s.sessions;
+  const sessions = base.map((x) => advance(x, now, timing(s)));
   const day = instantDate(now);
   const cur = currentSession(sessions, day);
   const ctx = { settings: s.notifications, paused: !!s.pause };
@@ -433,7 +440,7 @@ export function applyTime(now: Instant, silent = false) {
   const thread = s.thread.slice();
 
   sessions.forEach((x, i) => {
-    const before = s.sessions[i]!;
+    const before = base[i]!;
     if (x.status === "manquee" && before.status === "prevue") {
       thread.push({
         kind: "action",
@@ -488,11 +495,18 @@ export function applyTime(now: Instant, silent = false) {
   });
 }
 
-/** Une seconde réelle : le chrono avance ; toutes les 60 secondes, une minute simulée passe. */
+/** Démo : une seconde réelle fait avancer le chrono ; toutes les 60 secondes, une minute simulée passe. */
 export function tickSecond() {
   const s = get();
   if (s.seconds >= 59) applyTime(addMinutes(s.now, 1));
   else set({ seconds: s.seconds + 1 });
+}
+
+/** Vrai compte : l'horloge suit l'heure réelle de l'appareil. */
+export function tickReal(d: Date = new Date()) {
+  const now = localInstant(d);
+  if (now !== get().now) applyTime(now);
+  set({ seconds: d.getSeconds() });
 }
 
 export function minutesUntil(date: IsoDate, time: HourMinute, now: Instant = get().now): number {
