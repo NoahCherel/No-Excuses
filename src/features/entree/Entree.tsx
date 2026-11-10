@@ -151,8 +151,9 @@ export function Connexion() {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return setErr(v ? "Ça ne ressemble pas à un e-mail. Vérifie l'arobase et le point." : "Il me faut ton e-mail.");
     setSending(true);
     setErr(null);
-    await authApi.sendCode(v);
+    const failed = await trySend(v);
     setSending(false);
+    if (failed) return setErr(failed);
     setStep("code");
     setCode("");
     setCerr(null);
@@ -223,18 +224,33 @@ export function Connexion() {
       <Button
         variant="tertiary"
         disabled={wait > 0}
-        onClick={() => {
+        onClick={async () => {
           setResendAt(Date.now() + 30000);
           setCode("");
           setCerr(null);
+          const failed = await trySend(email.trim());
+          if (failed) return setCerr(failed);
           toast("Nouveau code envoyé. Il expire dans 10 minutes.");
         }}
       >
         {wait > 0 ? `Renvoyer le code dans 0:${String(wait).padStart(2, "0")}` : "Renvoyer le code"}
       </Button>
-      <p className="m-0 text-[13px] text-texte-2">Démo : 123456 passe, 000000 a expiré, le reste est faux.</p>
+      {demoMode && <p className="m-0 text-[13px] text-texte-2">Démo : 123456 passe, 000000 a expiré, le reste est faux.</p>}
     </Screen>
   );
+}
+
+/** Envoie le code ; renvoie le message à afficher si l'envoi échoue (limite d'e-mails, réseau). */
+async function trySend(email: string): Promise<string | null> {
+  try {
+    await authApi.sendCode(email);
+    return null;
+  } catch (e) {
+    const err = e as { status?: number; message?: string };
+    if (err.status === 429 || /rate limit|security purposes/i.test(err.message ?? ""))
+      return "Trop de codes demandés d'un coup. Attends quelques minutes et réessaie.";
+    return "Le code n'est pas parti. Vérifie ta connexion et réessaie.";
+  }
 }
 
 /* ---------- 3. Onboarding en sept étapes ---------- */
