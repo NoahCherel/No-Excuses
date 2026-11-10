@@ -176,7 +176,7 @@ function Bars({ weeks }: { weeks: Weeks }) {
   return (
     <section className="flex flex-col gap-2.5">
       <h2 className="libelle m-0">Séances par semaine</h2>
-      <div role="img" aria-label={`Séances par semaine, objectif ${goal}. ${total} tenues sur ${weeks.length} semaines.`} className="relative h-[122px]">
+      <div role="group" aria-label={`Séances par semaine, objectif ${goal}. ${total} tenues sur ${weeks.length} semaines.`} className="relative h-[122px]">
         <div className="absolute inset-x-0 border-t border-dashed border-texte" style={{ bottom: goal * scale }} />
         <span className="absolute right-0 text-xs" style={{ bottom: goal * scale + 4 }}>
           objectif {goal}

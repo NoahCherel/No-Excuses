@@ -13,6 +13,7 @@ import { Parametres } from "@/features/parametres/Parametres";
 import { Connexion, Installation, Onboarding, Relances, Signature } from "@/features/entree/Entree";
 import { isStandalone } from "@/features/entree/state";
 import { DeletedScreen, SessionGate } from "./Gates";
+import { MomentHost } from "./MomentHost";
 import { Recap } from "@/features/workout/Recap";
 import { Workout } from "@/features/workout/Workout";
 import { Interpellation } from "@/features/interpellation/Interpellation";
@@ -124,6 +125,7 @@ export function AppShell() {
       <ConfirmHost />
       <BannerHost />
       <ToastHost />
+      <MomentHost />
       <SessionGate />
       <DeletedScreen />
       {demoEnabled() && (

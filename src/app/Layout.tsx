@@ -130,13 +130,3 @@ function Sidebar({ showDot }: { showDot: boolean }) {
     </aside>
   );
 }
-
-/** Onglet qui arrive à une étape suivante. */
-export function Stub({ title, message }: { title: string; message: string }) {
-  return (
-    <div className="flex flex-col gap-4 px-5 lg:px-0">
-      <h1 className="affiche m-0 text-[56px]">{title}</h1>
-      <p className="m-0 text-texte-2">{message}</p>
-    </div>
-  );
-}

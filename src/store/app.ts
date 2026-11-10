@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { mockSnapshot, type Profile, type Snapshot } from "@/api";
 import type { Suggestion } from "@/coach/intents";
+import type { Milestone } from "@/domain/milestones";
 import { notificationForPhase, MISSED_NEXT_DAY } from "@/coach/lines";
 import { addMinutes, instant, instantDate, instantTime, minutesBetween, timeToMinutes, weekday } from "@/domain/dates";
 import { DAY_LONG, formatDate, formatTime } from "@/domain/format";
@@ -132,6 +133,8 @@ export interface AppState {
   suggestions: Suggestion[] | null;
   /** Compte supprimé : écran de fin. */
   deleted: boolean;
+  /** Moment fort à montrer (animation unique et phrase du coach). */
+  moment: Milestone | null;
 }
 
 export const initialConditions: Conditions = {
@@ -179,6 +182,7 @@ function fromSnapshot(s: Snapshot): Omit<AppState, "conditions"> {
     typing: false,
     suggestions: null,
     deleted: false,
+    moment: null,
   };
 }
 
