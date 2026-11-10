@@ -40,6 +40,32 @@ src/
 public/         sw.js (coquille hors ligne, push), icônes
 ```
 
+## Mise en service (vrai compte, gratuit)
+
+Hors démo, l'app utilise Supabase (comptes, données, fonctions serveur) et Vercel (hébergement).
+Les secrets ne passent jamais dans le code : ils vivent dans des fichiers ignorés par git et dans les secrets Supabase.
+
+1. **Supabase, tableau de bord**
+   - Authentication → Emails → modèle « Magic Link » : remplacer le lien par le code `{{ .Token }}` (connexion par code à 6 chiffres).
+   - Authentication → URL Configuration : Site URL = l'adresse Vercel.
+   - Database → Extensions : activer `pg_cron` et `pg_net`.
+2. **Clés et secrets** : `npm run setup:secrets -- "mailto:toi@exemple.fr"`.
+   Le script crée `supabase/functions/.env` (VAPID, secret du cron, modèle) et `supabase/.cron-setup.sql`, et ajoute la clé VAPID publique à `.env.local`.
+   - Compléter `NANOGPT_API_KEY` dans `supabase/functions/.env`.
+   - Coller le contenu de `supabase/.cron-setup.sql` dans l'éditeur SQL de Supabase, l'exécuter, puis supprimer le fichier.
+3. **CLI Supabase** :
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref aanigypolqlwxnaxmfmn
+   npx supabase db push                                   # tables, sécurité, cron
+   npx supabase secrets set --env-file supabase/functions/.env
+   npm run deploy:functions                               # tick (relances) et coach (IA)
+   ```
+4. **Vercel → Settings → Environment Variables** : `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_VAPID_PUBLIC_KEY` (mêmes valeurs que `.env.local`), puis redéployer.
+5. **iPhone** : ouvrir le site dans Safari, Partager, « Sur l'écran d'accueil », ouvrir l'icône, se connecter, autoriser les relances.
+
+Limites des offres gratuites : quelques e-mails de connexion par heure (suffisant pour un compte perso) ; le cron toutes les 5 minutes garde le projet Supabase actif.
+
 ## Hors du premier passage
 
-Serveur de push réel, IA réelle, authentification réelle, preuve photo et GPS : derrière des interfaces dans `api/` et `coach/`, avec des adaptateurs mock.
+Preuve photo et GPS (V2) : prévus derrière des interfaces, non branchés.
