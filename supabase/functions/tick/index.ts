@@ -9,7 +9,8 @@ Deno.serve(async (req) => {
   if (!env("CRON_SECRET") || req.headers.get("x-cron-secret") !== env("CRON_SECRET")) {
     return new Response("interdit", { status: 401 });
   }
-  const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
+  // Clé serveur injectée par Supabase (nouvelle clé secrète, ou ancienne clé service_role).
+  const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SECRET_KEY") || env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
   const vapid = { publicKey: env("VAPID_PUBLIC_KEY"), privateKey: env("VAPID_PRIVATE_KEY"), subject: env("VAPID_SUBJECT") };
   const { data: profiles, error } = await db.from("profiles").select("*").eq("onboarded", true);
   if (error) return new Response(error.message, { status: 500 });
