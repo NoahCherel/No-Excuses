@@ -7,6 +7,8 @@ import { DemoPanel, DemoPill, demoEnabled } from "@/demo/DemoPanel";
 import { Accueil } from "@/features/accueil/Accueil";
 import { Coach } from "@/features/coach/Coach";
 import { Seances } from "@/features/seances/Seances";
+import { BilanHebdo } from "@/features/historique/BilanHebdo";
+import { Historique } from "@/features/historique/Historique";
 import { Recap } from "@/features/workout/Recap";
 import { Workout } from "@/features/workout/Workout";
 import { Interpellation } from "@/features/interpellation/Interpellation";
@@ -85,13 +87,14 @@ export function AppShell() {
           <Route index element={<Accueil />} />
           <Route path="seances" element={<Seances />} />
           <Route path="coach" element={<Coach />} />
-          <Route path="historique" element={<Stub title="Historique." message="Graphiques et casier des excuses arrivent à l'étape 6. Tes chiffres clés sont sur l'accueil." />} />
+          <Route path="historique" element={<Historique />} />
           <Route path="parametres/*" element={<Stub title="Paramètres." message="Réglages du coach, relances et données arrivent à l'étape 7." />} />
         </Route>
         <Route path="interpellation" element={<Interpellation />} />
         <Route path="verrouille" element={<LockScreen />} />
         <Route path="seance/:id" element={<Workout />} />
         <Route path="recap/:id" element={<Recap />} />
+        <Route path="bilan-hebdo" element={<BilanHebdo />} />
         <Route path="*" element={<Accueil />} />
       </Routes>
       <SheetHost />

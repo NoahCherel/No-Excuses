@@ -15,6 +15,7 @@ import {
   ProgramSheet,
 } from "@/features/seances/SeancesSheets";
 import { ContentSheet, PickTemplateSheet } from "@/features/workout/ContentSheets";
+import { CasierSheet } from "@/features/historique/BilanHebdo";
 import type { SheetState } from "@/store/app";
 
 /** Feuilles propres à un onglet (Séances, Coach, Paramètres…). */
@@ -35,4 +36,5 @@ export const extraSheets: Record<string, ComponentType<{ sheet: SheetState }>> =
   exoNew: NewExerciseSheet,
   contenu: ContentSheet,
   pickTpl: PickTemplateSheet,
+  casier: CasierSheet,
 };
