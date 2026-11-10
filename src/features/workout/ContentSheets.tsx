@@ -1,0 +1,135 @@
+import { useNavigate } from "react-router-dom";
+import { Note, Options, Rows } from "@/components/Choices";
+import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
+import { Button } from "@/components/ui/button";
+import { Sheet } from "@/components/ui/sheet";
+import { adjustmentNotes, dose, estimatedDuration, exerciseOf, exercisesLabel, planState, recap } from "@/domain/content";
+import { closeSheet, openSheet, sessionById, useApp, type SheetState } from "@/store/app";
+import { proposedPlan } from "@/store/planning";
+import { acceptPlan, canPlan, useTemplate } from "@/store/workout";
+import { templateSummary } from "../seances/Templates";
+
+/** Contenu de la séance : proposée par le coach (ou séance type), à accepter, ajuster ou remplacer. */
+export function ContentSheet({ sheet }: { sheet: SheetState }) {
+  const s = useApp((st) => sessionById(sheet.id as string, st));
+  const library = useApp((st) => st.exercises);
+  const loads = useApp((st) => st.loads);
+  const templates = useApp((st) => st.templates);
+  useApp((st) => st.conditions);
+  const navigate = useNavigate();
+  if (!s) return null;
+  const p = proposedPlan(s);
+  const editable = canPlan(s.status, !!s.log);
+  if (!p) {
+    return (
+      <Sheet open onClose={closeSheet} title="Pas de contenu prévu">
+        <p className="m-0 text-[15px] text-texte-2">Aucune séance type pour ce jour. Choisis-en une, ou viens comme tu es : la séance comptera quand même.</p>
+        {editable && templates.length > 0 && <Button onClick={() => openSheet({ kind: "pickTpl", id: s.id })}>Choisir une séance type</Button>}
+        <Button variant="tertiary" onClick={closeSheet}>
+          Fermer
+        </Button>
+      </Sheet>
+    );
+  }
+  if (s.log && s.plan) {
+    const r = recap(s.plan, s.log, library, loads);
+    return (
+      <Sheet open onClose={closeSheet} title={p.name}>
+        <p className="m-0 text-[15px] text-texte-2">
+          {r.done} séries faites sur {r.total}
+        </p>
+        <Rows rows={r.items.map((x) => ({ k: x.exercise.name, v: x.summary }))} />
+        {s.status === "terminee" ? (
+          <Button
+            onClick={() => {
+              closeSheet();
+              navigate(`/recap/${s.id}`);
+            }}
+          >
+            Voir le récapitulatif
+          </Button>
+        ) : (
+          <Button
+            onClick={() => {
+              closeSheet();
+              navigate(`/seance/${s.id}`);
+            }}
+          >
+            Reprendre la séance
+          </Button>
+        )}
+        <Button variant="tertiary" onClick={closeSheet}>
+          Fermer
+        </Button>
+      </Sheet>
+    );
+  }
+  const notes = adjustmentNotes(p, library);
+  return (
+    <Sheet open onClose={closeSheet} title={p.name}>
+      <p className="m-0 text-[15px] text-texte-2">
+        {planState(p)} · {exercisesLabel(p.items.length)} · environ {estimatedDuration(p.items, library)}
+      </p>
+      {editable ? (
+        <Options
+          label="Touche un exercice pour l'ajuster"
+          items={p.items.map((i, k) => {
+            const e = exerciseOf(i.exerciseId, library);
+            return {
+              key: `${i.exerciseId}-${k}`,
+              title: e.name,
+              detail: `${dose(i, e)}${i.previousWeightKg != null ? " · proposé par le coach" : ""}`,
+              media: <ExerciseMedia exercise={e} width={60} />,
+              onSelect: () => openSheet({ kind: "itemEdit", target: { kind: "session", id: s.id }, index: k }),
+            };
+          })}
+        />
+      ) : (
+        <Rows rows={p.items.map((i) => ({ k: exerciseOf(i.exerciseId, library).name, v: dose(i, exerciseOf(i.exerciseId, library)) }))} />
+      )}
+      {notes.length > 0 && <Note>{notes.join(" ")}</Note>}
+      {editable && (
+        <div className="flex flex-col gap-2">
+          {!p.accepted && <Button onClick={() => acceptPlan(s.id)}>Accepter la séance</Button>}
+          <Button variant="secondary" onClick={() => openSheet({ kind: "exoPick", target: { kind: "session", id: s.id } })}>
+            Ajouter un exercice
+          </Button>
+          <Button variant="tertiary" onClick={() => openSheet({ kind: "pickTpl", id: s.id })}>
+            Choisir une autre séance
+          </Button>
+        </div>
+      )}
+      <Button variant="tertiary" onClick={closeSheet}>
+        Fermer
+      </Button>
+    </Sheet>
+  );
+}
+
+export function PickTemplateSheet({ sheet }: { sheet: SheetState }) {
+  const templates = useApp((s) => s.templates);
+  const library = useApp((s) => s.exercises);
+  const id = sheet.id as string;
+  return (
+    <Sheet open onClose={closeSheet} title="Choisir une séance">
+      <p className="m-0 text-[15px] text-texte-2">
+        {templates.length ? "Elle remplace le contenu de cette séance, pas ton programme." : "Aucune séance type. Crées-en une dans l'onglet Séances."}
+      </p>
+      <Options
+        label="Tes séances types"
+        items={templates.map((t) => ({
+          key: t.id,
+          title: t.name,
+          detail: templateSummary(t, library),
+          onSelect: () => {
+            useTemplate(id, t.id);
+            openSheet({ kind: "contenu", id });
+          },
+        }))}
+      />
+      <Button variant="tertiary" onClick={() => openSheet({ kind: "contenu", id })}>
+        Retour
+      </Button>
+    </Sheet>
+  );
+}

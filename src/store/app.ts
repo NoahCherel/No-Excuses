@@ -110,6 +110,7 @@ export interface AppState {
   thread: ThreadItem[];
   templates: Template[];
   exercises: Exercise[];
+  loads: Record<string, number[]>;
   conditions: Conditions;
 
   sheet: SheetState | null;
@@ -162,6 +163,7 @@ function fromSnapshot(s: Snapshot): Omit<AppState, "conditions"> {
     thread: s.thread,
     templates: s.templates,
     exercises: s.exercises,
+    loads: s.loads,
     sheet: null,
     toast: null,
     banner: null,

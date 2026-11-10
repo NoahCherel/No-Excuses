@@ -33,6 +33,9 @@ import {
 } from "@/store/app";
 import { useStats } from "@/store/derived";
 import { extraSheets } from "./registry";
+import { exercisesLabel, planState } from "@/domain/content";
+import { proposedPlan } from "@/store/planning";
+import { canPlan } from "@/store/workout";
 
 /** Hôte des feuilles modales liées aux séances. Une feuille à la fois, ouverte depuis n'importe quel écran. */
 export function SheetHost() {
@@ -407,6 +410,8 @@ function FicheSheet({ id }: { id: string }) {
   const locked = isLocked(s, now, { durationMin: dur }) && !["prevue", "confirmee", "en_cours", "a_valider"].includes(s.status);
   const isToday = s.date === instantDate(now);
   const acts: { label: string; variant: "primary" | "secondary" | "tertiary"; run: () => void }[] = [];
+  const hasLog = !!s.log && s.status === "terminee";
+  if (hasLog) acts.push({ label: "Voir le récapitulatif", variant: "primary", run: () => { closeSheet(); navigate(`/recap/${s.id}`); } });
   if (!locked) {
     if (s.status === "prevue") {
       if (isToday) acts.push({ label: "J'y vais", variant: "primary", run: () => confirmGo(s.id) });
@@ -433,10 +438,14 @@ function FicheSheet({ id }: { id: string }) {
       acts.push({ label: "Corriger", variant: "secondary", run: () => openSheet({ kind: "corriger", id }) });
     }
   }
+  const plan = proposedPlan(s);
+  if (plan || canPlan(s.status, !!s.log)) acts.push({ label: "Voir le contenu", variant: "secondary", run: () => openSheet({ kind: "contenu", id }) });
+  const rows = ficheRows(s, all, gym);
+  if (plan) rows.splice(1, 0, { k: "Contenu", v: `${plan.name} · ${exercisesLabel(plan.items.length)}` }, { k: "Préparation", v: planState(plan) });
   return (
     <Sheet open onClose={closeSheet} title={`${capitalize(formatDate(s.date))} · ${formatTime(s.time)}`} side>
       <StatusBadge status={s.status} />
-      <Rows rows={ficheRows(s, all, gym).map((r) => ({ ...r }))} />
+      <Rows rows={rows} />
       {locked && <Note>Séance verrouillée : plus de 24 h. Elle ne se modifie plus.</Note>}
       {acts.length > 0 && (
         <div className="flex flex-col gap-2">

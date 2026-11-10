@@ -42,6 +42,8 @@ export interface Snapshot {
   thread: ThreadItem[];
   templates: Template[];
   exercises: Exercise[];
+  /** Charge de travail par exercice, semaine après semaine (S38 à S45). */
+  loads: Record<string, number[]>;
 }
 
 export interface DataApi {
@@ -79,6 +81,7 @@ export function mockSnapshot(): Snapshot {
     thread: mock.thread,
     templates: mock.templates,
     exercises: mock.exercises,
+    loads: mock.loadProgression,
   });
 }
 

@@ -1,0 +1,108 @@
+import { ArrowUp, X } from "lucide-react";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { BodyMap, ExerciseMedia } from "@/components/exercise/ExerciseMedia";
+import { Button } from "@/components/ui/button";
+import { capitalize, formatDate, formatDuration } from "@/domain/format";
+import { formatVolume, kg, recap } from "@/domain/content";
+import type { Feel } from "@/domain/types";
+import { cn } from "@/lib/utils";
+import { sessionById, useApp } from "@/store/app";
+import { useStats } from "@/store/derived";
+import { FeelPicker } from "../sheets/SessionSheets";
+
+/** Récapitulatif d'une séance suivie : durée, séries, volume, charges jamais atteintes, carte du corps, ressenti. */
+export function Recap() {
+  const { id = "" } = useParams();
+  const navigate = useNavigate();
+  const s = useApp((st) => sessionById(id, st));
+  const library = useApp((st) => st.exercises);
+  const loads = useApp((st) => st.loads);
+  const st = useStats();
+  if (!s?.plan || !s.log) return <Navigate to="/" replace />;
+  const r = recap(s.plan, s.log, library, loads);
+  const low = (a: string[]) => a.map((m) => m.toLowerCase()).join(", ");
+  const head = r.records[0]
+    ? `${r.records[0].name} : ${kg(r.records[0].weight)}. Tu n'avais jamais mis autant.`
+    : !r.total
+      ? "Tenue. Sans contenu, ça compte quand même."
+      : r.done === r.total
+        ? "Tout est fait. Rien à redire."
+        : r.done
+          ? "C'est fait. Pas tout, mais c'est fait."
+          : "Tenue. Sans rien noter, ça compte quand même.";
+  const setFeel = (f: Feel) => useApp.setState((x) => ({ sessions: x.sessions.map((y) => (y.id === s.id ? { ...y, feel: f } : y)) }));
+  const close = () => navigate("/");
+  return (
+    <main className="anim-in scroll mx-auto flex min-h-dvh max-w-[430px] flex-col gap-[22px] px-5 pt-[max(54px,env(safe-area-inset-top))] pb-[max(34px,env(safe-area-inset-bottom))] lg:my-6 lg:min-h-0 lg:rounded-[24px] lg:border lg:border-bordure lg:pt-6">
+      <div className="flex items-center justify-between">
+        <span className="libelle">Récapitulatif · {formatDate(s.date)}</span>
+        <button type="button" aria-label="Fermer le récapitulatif" onClick={close} className="flex size-11 items-center justify-center rounded-full border border-contour">
+          <X size={20} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="flex flex-col gap-2">
+        <h1 className="affiche m-0 text-[46px] text-accent [text-wrap:balance]">{head}</h1>
+        <p className="m-0 text-texte-2">
+          {r.name}. {st.held} sur {st.goal} cette semaine.
+        </p>
+      </div>
+      <dl className="m-0 flex gap-3 border-y border-bordure py-3">
+        {[
+          ["Durée", s.durationMin ? formatDuration(s.durationMin) : "—"],
+          ["Séries", `${r.done} sur ${r.total}`],
+          ["Volume", formatVolume(r.volume)],
+        ].map(([l, v]) => (
+          <div key={l} className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <dt className="libelle">{l}</dt>
+            <dd className="affiche m-0 text-[28px] whitespace-nowrap">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <FeelPicker label="Ressenti sur 5 · facultatif" value={s.feel} onChange={setFeel} />
+      {r.records.length > 0 && (
+        <div className="flex flex-col gap-0.5">
+          <span className="libelle">Charges jamais atteintes avant</span>
+          {r.records.map((x) => (
+            <div key={x.exerciseId} className="flex items-center gap-2.5 border-b border-bordure py-2.5">
+              <ArrowUp size={18} aria-hidden="true" className="text-accent" />
+              <span className="min-w-0 flex-1 font-semibold">{x.name}</span>
+              <span className="affiche text-xl whitespace-nowrap text-accent">{kg(x.weight)}</span>
+              <span className="text-[13px] whitespace-nowrap text-texte-2">avant : {kg(x.previous)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex items-center gap-3.5">
+        <BodyMap counts={r.counts} label={`Muscles travaillés : ${low(r.order) || "aucun"}.`} />
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+          <div className="flex flex-col gap-0.5">
+            <span className="libelle">Ce soir, surtout</span>
+            <span className="affiche text-[28px] text-accent">{r.order.length ? r.order.slice(0, 2).join(", ") : "Rien de noté"}</span>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <span className="libelle">Aussi</span>
+            <span className="text-sm">{r.order.length > 2 ? capitalize(low(r.order.slice(2))) : "Rien d'autre"}</span>
+          </div>
+        </div>
+      </div>
+      <div className="flex flex-col">
+        <span className="libelle">Exercices</span>
+        {r.items.map((x, k) => (
+          <div key={k} className="flex items-center gap-3 border-b border-bordure py-2">
+            <ExerciseMedia exercise={x.exercise} width={56} />
+            <span className="flex min-w-0 flex-1 flex-col gap-px">
+              <span className="font-semibold">{x.exercise.name}</span>
+              <span className={cn("text-[13px]", x.skipped ? "text-tension" : "text-texte-2")}>{x.summary}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-col gap-2">
+        <Button onClick={close}>Retour à l'accueil</Button>
+        <Button variant="tertiary" onClick={() => navigate("/coach")}>
+          En parler au coach
+        </Button>
+      </div>
+    </main>
+  );
+}

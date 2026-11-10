@@ -7,6 +7,8 @@ import { DemoPanel, DemoPill, demoEnabled } from "@/demo/DemoPanel";
 import { Accueil } from "@/features/accueil/Accueil";
 import { Coach } from "@/features/coach/Coach";
 import { Seances } from "@/features/seances/Seances";
+import { Recap } from "@/features/workout/Recap";
+import { Workout } from "@/features/workout/Workout";
 import { Interpellation } from "@/features/interpellation/Interpellation";
 import { LockScreen } from "@/features/interpellation/LockScreen";
 import { SheetHost } from "@/features/sheets/SessionSheets";
@@ -88,6 +90,8 @@ export function AppShell() {
         </Route>
         <Route path="interpellation" element={<Interpellation />} />
         <Route path="verrouille" element={<LockScreen />} />
+        <Route path="seance/:id" element={<Workout />} />
+        <Route path="recap/:id" element={<Recap />} />
         <Route path="*" element={<Accueil />} />
       </Routes>
       <SheetHost />

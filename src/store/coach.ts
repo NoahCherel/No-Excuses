@@ -20,6 +20,7 @@ import {
   type Undo,
 } from "./app";
 import { deriveStats } from "./derived";
+import { proposedPlan } from "./planning";
 
 /**
  * Le fil du coach : réponses rapides, suggestions, texte libre, cartes d'action et de contexte.
@@ -224,7 +225,10 @@ export function runIntent(intent: Intent) {
         applyQuiet(c.id, { type: "confirmer" });
         card("confirmee", "Séance confirmée", `${dayLabel(c)}, ${formatTime(c.time)}`, before);
         const until = instantTime(addMinutes(instant(c.date, c.time), dur + 30));
-        return coachSay(intent === "go2" ? R.confirmedAnyway(c) : R.confirmed(until));
+        const p = proposedPlan(c);
+        return coachSay(intent === "go2" ? R.confirmedAnyway(c) : R.confirmed(until), {
+          after: p && !p.accepted ? [{ kind: "plan", sessionId: c.id } as ThreadItem] : [],
+        });
       }
       if (c?.status === "confirmee") return coachSay(R.maintained(c));
       break;

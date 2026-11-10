@@ -43,6 +43,8 @@ describe("parcours 2 : séance tenue", () => {
     act(() => applyTime("2026-11-09T19:32"));
     click("J'arrive à la salle");
     expect(monday().status).toBe("en_cours");
+    // L'arrivée ouvre le mode séance ; on le réduit pour valider depuis l'accueil.
+    click("Réduire la séance et rejoindre l'accueil");
     act(() => applyTime("2026-11-09T20:41"));
     click("Séance terminée");
     const sheet = screen.getByRole("dialog", { name: "Bilan rapide" });

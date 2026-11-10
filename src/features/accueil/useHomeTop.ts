@@ -28,6 +28,8 @@ import { correctionDeadline, homeMode, reminderPhase, reportedTarget, type HomeM
 import type { Session } from "@/domain/types";
 import { arrive, confirmGo, markNotDone, openSheet, resumePause, useApp } from "@/store/app";
 import type { Stats } from "@/store/derived";
+import { proposedPlan } from "@/store/planning";
+import { prepareWorkout } from "@/store/workout";
 
 /** Haut de l'accueil : réplique, chiffre, légende et action du moment, selon la situation. */
 
@@ -112,7 +114,13 @@ export function useHomeTop(st: Stats): HomeTop {
         tone: "accent",
         figure: formatTime(s.time),
         caption: `Confirmée pour ${formatTime(s.time)} · ${countdown(minutesBetween(now, instant(s.date, s.time)))}`,
-        primary: { label: "J'arrive à la salle", run: () => arrive(s.id) },
+        primary: {
+          label: "J'arrive à la salle",
+          run: () => {
+            arrive(s.id);
+            if (prepareWorkout(s.id)) navigate(`/seance/${s.id}`);
+          },
+        },
         secondary: { label: "Changement de plan", run: () => openSheet({ kind: "changement", id: s.id }) },
       };
       break;
@@ -129,6 +137,14 @@ export function useHomeTop(st: Stats): HomeTop {
         caption: `depuis ton arrivée à ${formatTime(s.arrivedAt ? instantTime(s.arrivedAt) : s.time)}`,
         primary: { label: "Séance terminée", run: () => openSheet({ kind: "bilan", id: s.id, proof: "direct" }) },
       };
+      if (proposedPlan(s)?.items.length) {
+        const started = !!s.log?.some((l) => l.some((q) => q.done));
+        top.secondary = top.primary;
+        top.primary = {
+          label: started ? "Reprendre la séance" : "Ouvrir la séance",
+          run: () => prepareWorkout(s.id) && navigate(`/seance/${s.id}`),
+        };
+      }
       break;
     }
     case "a_valider": {
