@@ -1,10 +1,19 @@
 import { initialLog } from "@/domain/content";
+import { freshOnboarding, useEntree } from "@/features/entree/state";
 import { useApp } from "@/store/app";
 import { demoStatus } from "@/store/demo";
 import { proposedPlan } from "@/store/planning";
 
 /** Écrans hors navigation atteignables depuis le panneau de démo : chaque entrée prépare l'état et renvoie la route. */
 export const demoScreens: { label: string; prepare: () => string }[] = [
+  { label: "Installation", prepare: () => "/entree/installation" },
+  {
+    label: "Onboarding",
+    prepare: () => {
+      useEntree.setState({ ...freshOnboarding(), step: 1 });
+      return "/entree/inscription";
+    },
+  },
   { label: "Bilan hebdomadaire", prepare: () => "/bilan-hebdo" },
   {
     label: "Mode séance",

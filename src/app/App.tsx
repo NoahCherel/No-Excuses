@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { dataApi } from "@/api";
 import { Monogram } from "@/components/Monogram";
 import { brand } from "@/config/brand";
@@ -10,6 +10,8 @@ import { Seances } from "@/features/seances/Seances";
 import { BilanHebdo } from "@/features/historique/BilanHebdo";
 import { Historique } from "@/features/historique/Historique";
 import { Parametres } from "@/features/parametres/Parametres";
+import { Connexion, Installation, Onboarding, Relances, Signature } from "@/features/entree/Entree";
+import { isStandalone } from "@/features/entree/state";
 import { DeletedScreen, SessionGate } from "./Gates";
 import { Recap } from "@/features/workout/Recap";
 import { Workout } from "@/features/workout/Workout";
@@ -51,6 +53,17 @@ function useBoot() {
   return phase;
 }
 
+/** Ouverte dans Safari sur iPhone (pas depuis l'écran d'accueil) : le guide d'installation d'abord. */
+function InstallGuard() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const ua = navigator.userAgent;
+    const iosSafari = /iPhone|iPod/.test(ua) && /Safari/.test(ua) && !/CriOS|FxiOS/.test(ua);
+    if (iosSafari && !isStandalone() && !demoEnabled() && window.location.pathname === "/") navigate("/entree/installation", { replace: true });
+  }, [navigate]);
+  return null;
+}
+
 function ScrollTop() {
   const { pathname } = useLocation();
   useEffect(() => {
@@ -81,6 +94,7 @@ export function AppShell() {
   return (
     <>
       <ScrollTop />
+      <InstallGuard />
       <a href="#contenu" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[80] focus:rounded-bouton focus:bg-texte focus:px-3 focus:py-2 focus:text-fond">
         Aller au contenu
       </a>
@@ -98,6 +112,11 @@ export function AppShell() {
         <Route path="seance/:id" element={<Workout />} />
         <Route path="recap/:id" element={<Recap />} />
         <Route path="bilan-hebdo" element={<BilanHebdo />} />
+        <Route path="entree/installation" element={<Installation />} />
+        <Route path="entree/connexion" element={<Connexion />} />
+        <Route path="entree/inscription" element={<Onboarding />} />
+        <Route path="entree/signature" element={<Signature />} />
+        <Route path="entree/relances" element={<Relances />} />
         <Route path="*" element={<Accueil />} />
       </Routes>
       <SheetHost />
