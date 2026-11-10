@@ -59,6 +59,8 @@ export interface Session {
   lateExcuseText?: string;
   /** Séance exceptionnelle, ajoutée à la main. */
   extra?: boolean;
+  /** Déplacée plus de 24 h avant (simple modification, sans raison). */
+  moved?: boolean;
   /** Troisième séance excusée en 30 jours, maintenue : le signalement apparaît dans l'historique. */
   flagged?: boolean;
   templateId?: string;
@@ -108,6 +110,8 @@ export interface SessionPlan {
   name: string;
   items: PlanItem[];
   accepted?: boolean;
+  /** Proposée par le coach, séance type telle quelle, choisie par moi, ou proposition ajustée. */
+  source?: "coach" | "type" | "moi" | "coach+";
 }
 
 export interface Template {

@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { coachAdjustments, exercises, loadProgression, program, templates } from "@/data/mock";
+import { mk } from "./__fixtures__/session";
+import { adjustmentNotes, defaultItem, dose, estimatedDuration, exerciseOf, formatVolume, initialLog, kg, muscleCounts, musclesOf, planOf, planState, recap } from "./content";
+
+const t1 = templates[0]!;
+
+describe("bibliothèque et séances types", () => {
+  it("25 exercices et trois séances types de six exercices", () => {
+    expect(exercises).toHaveLength(25);
+    expect(templates.map((t) => [t.name, t.items.length])).toEqual([
+      ["Haut du corps", 6],
+      ["Jambes", 6],
+      ["Complet et cardio", 6],
+    ]);
+  });
+
+  it("doses : force, gainage en secondes, cardio en durée et intensité", () => {
+    expect(dose(t1.items[0]!, exerciseOf("dc", exercises))).toBe("4 × 8 · 60 kg");
+    expect(dose({ exerciseId: "ga", sets: 3, seconds: 45 }, exerciseOf("ga", exercises))).toBe("3 × 45 s");
+    expect(dose({ exerciseId: "ra", minutes: 15, intensity: "Modéré" }, exerciseOf("ra", exercises))).toBe("15 min · modéré");
+    expect(kg(62.5)).toBe("62,5 kg");
+  });
+
+  it("durée estimée et muscles", () => {
+    expect(estimatedDuration(t1.items, exercises)).toBe("1 h");
+    expect(musclesOf(t1.items, exercises)).toBe("Pectoraux, dos, épaules, triceps");
+  });
+
+  it("exercice ajouté : 3 × 10 à 20 kg, sans charge au poids du corps", () => {
+    expect(defaultItem(exerciseOf("dc", exercises))).toEqual({ exerciseId: "dc", sets: 3, reps: 10, weightKg: 20 });
+    expect(defaultItem(exerciseOf("tr", exercises)).weightKg).toBe(0);
+  });
+});
+
+describe("séance du jour proposée par le coach", () => {
+  const monday = mk({ templateId: "t1" });
+
+  it("part de la séance type du jour, avec les ajustements de charge justifiés", () => {
+    const p = planOf(monday, program, templates, coachAdjustments, true)!;
+    expect(p.name).toBe("Haut du corps");
+    expect(planState(p)).toBe("Proposée par le coach");
+    expect(p.items[0]).toMatchObject({ weightKg: 62.5, previousWeightKg: 60 });
+    expect(adjustmentNotes(p, exercises)[0]).toBe("Développé couché : 62,5 kg au lieu de 60 kg. 4 × 8 tenues à 60 kg deux lundis de suite.");
+  });
+
+  it("sans IA, la séance type s'affiche telle quelle", () => {
+    const p = planOf(monday, program, templates, coachAdjustments, false)!;
+    expect(planState(p)).toBe("Séance type");
+    expect(p.items[0]!.weightKg).toBe(60);
+  });
+
+  it("une séance exceptionnelle n'a pas de contenu par défaut", () => {
+    expect(planOf(mk({ extra: true, date: "2026-11-10" }), program, templates, coachAdjustments, true)).toBeNull();
+  });
+});
+
+describe("saisie et récapitulatif", () => {
+  it("séries préremplies, cardio en une ligne", () => {
+    const log = initialLog(templates[2]!, exercises);
+    expect(log[0]).toHaveLength(3);
+    expect(log[5]).toEqual([{ minutes: 15, done: false }]);
+  });
+
+  it("volume, charges jamais atteintes et muscles", () => {
+    const p = { ...t1, items: t1.items.map((i, k) => (k === 0 ? { ...i, weightKg: 62.5 } : i)) };
+    const log = initialLog(p, exercises, true);
+    const r = recap(p, log, exercises, loadProgression);
+    expect(r.done).toBe(r.total);
+    expect(r.records).toEqual([{ exerciseId: "dc", name: "Développé couché", weight: 62.5, previous: 60 }]);
+    expect(formatVolume(r.volume)).toBe(`${(4 * 8 * 62.5 + 4 * 8 * 50 + 3 * 10 * 35 + 3 * 10 * 45 + 3 * 12 * 8 + 3 * 12 * 20).toLocaleString("fr-FR").replace(/\s/g, " ")} kg`);
+    expect(r.order.slice(0, 2)).toEqual(["Épaules", "Dos"]);
+  });
+
+  it("un exercice passé apparaît comme passé", () => {
+    const log = initialLog(t1, exercises);
+    expect(recap(t1, log, exercises, loadProgression).items[0]!.summary).toBe("Passé");
+  });
+
+  it("le muscle principal compte une série, chaque secondaire une demie", () => {
+    expect(muscleCounts([{ exerciseId: "dc", sets: 4 }], exercises)).toEqual({ Pectoraux: 4, Triceps: 2, Épaules: 2 });
+  });
+});

@@ -389,6 +389,8 @@ export function ficheRows(s: Session, all: Session[], gym: string): { k: string;
   if (s.status === "manquee") rows.push({ k: "Constat", v: s.autoMissed ? "sans réponse aux relances" : "ratée déclarée" });
   if (s.lateExcuse) rows.push({ k: "Raison donnée après coup", v: s.lateExcuseText ?? s.lateExcuse });
   if (s.extra) rows.push({ k: "Type", v: "séance exceptionnelle" });
+  if (s.moved) rows.push({ k: "Modification", v: "séance déplacée" });
+  if (s.flagged) rows.push({ k: "Signalement", v: "troisième excusée en 30 jours" });
   if (s.pendingSync) rows.push({ k: "Synchronisation", v: "à synchroniser" });
   rows.push({ k: "Salle", v: gym });
   return rows;
@@ -408,10 +410,12 @@ function FicheSheet({ id }: { id: string }) {
   if (!locked) {
     if (s.status === "prevue") {
       if (isToday) acts.push({ label: "J'y vais", variant: "primary", run: () => confirmGo(s.id) });
+      acts.push({ label: "Déplacer", variant: "secondary", run: () => openSheet({ kind: "move", id }) });
       acts.push({ label: "Je n'irai pas", variant: "tertiary", run: () => openSheet({ kind: "nope", id }) });
     }
     if (s.status === "confirmee") {
       if (isToday) acts.push({ label: "J'arrive à la salle", variant: "primary", run: () => { arrive(s.id); closeSheet(); } });
+      acts.push({ label: "Déplacer", variant: "secondary", run: () => openSheet({ kind: "move", id }) });
       acts.push({ label: "Je n'irai pas", variant: "tertiary", run: () => openSheet({ kind: "nope", id }) });
     }
     if (s.status === "en_cours") acts.push({ label: "Séance terminée", variant: "primary", run: () => openSheet({ kind: "bilan", id, proof: "direct" }) });

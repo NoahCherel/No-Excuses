@@ -1,0 +1,179 @@
+import { weekday } from "./dates";
+import { capitalize, formatDuration } from "./format";
+import type { Exercise, Muscle, PlanItem, ProgramDay, Session, SessionPlan, SetLog, Template } from "./types";
+
+/** Contenu des séances : séances types, séance proposée par le coach, saisie et récapitulatif. */
+
+export const MUSCLES: Muscle[] = ["Pectoraux", "Dos", "Épaules", "Biceps", "Triceps", "Quadriceps", "Ischios", "Fessiers", "Mollets", "Abdos", "Cardio"];
+export const EQUIPMENTS: Exercise["equipment"][] = ["Barre", "Haltères", "Machine", "Poulie", "Poids du corps", "Cardio"];
+
+/** « 62,5 kg » */
+export function kg(w: number): string {
+  return `${(Math.round(w * 10) / 10).toString().replace(".", ",")} kg`;
+}
+
+export function exercisesLabel(n: number): string {
+  return `${n} exercice${n > 1 ? "s" : ""}`;
+}
+
+const unknown = (id: string): Exercise => ({ id, name: "Exercice supprimé", muscle: "Cardio", secondary: [], equipment: "Poids du corps", kind: "force", level: 1, tip: "" });
+
+export function exerciseOf(id: string, library: Exercise[]): Exercise {
+  return library.find((e) => e.id === id) ?? unknown(id);
+}
+
+/** Dose : « 4 × 8 · 60 kg », « 3 × 45 s », « 15 min · modéré ». */
+export function dose(item: PlanItem, e: Exercise): string {
+  if (e.kind === "cardio") return `${item.minutes ?? 15} min · ${(item.intensity ?? "Modéré").toLowerCase()}`;
+  if (e.kind === "temps") return `${item.sets ?? 3} × ${item.seconds ?? 45} s`;
+  return `${item.sets ?? 3} × ${item.reps ?? 10}${item.weightKg ? ` · ${kg(item.weightKg)}` : ""}`;
+}
+
+/** Durée estimée : 3 min par série de force, 1 min 30 par série chronométrée, le cardio à sa durée. Arrondie à 5 min. */
+export function estimatedDuration(items: PlanItem[], library: Exercise[]): string {
+  let m = 0;
+  for (const it of items) {
+    const k = exerciseOf(it.exerciseId, library).kind;
+    m += k === "cardio" ? (it.minutes ?? 15) : k === "temps" ? (it.sets ?? 3) * 1.5 : (it.sets ?? 3) * 3;
+  }
+  return formatDuration(Math.max(5, Math.round(m / 5) * 5));
+}
+
+/** Muscles principaux d'une liste d'exercices, dans l'ordre d'apparition. */
+export function musclesOf(items: PlanItem[], library: Exercise[]): string {
+  const out: string[] = [];
+  for (const it of items) {
+    const m = exerciseOf(it.exerciseId, library).muscle;
+    if (!out.includes(m)) out.push(m);
+  }
+  return out.length ? capitalize(out.join(", ").toLowerCase()) : "Aucun muscle";
+}
+
+/** Exercice ajouté à une séance : 3 × 10 à 20 kg (au poids du corps : sans charge), 3 × 45 s, ou 15 min modéré. */
+export function defaultItem(e: Exercise): PlanItem {
+  if (e.kind === "cardio") return { exerciseId: e.id, minutes: 15, intensity: "Modéré" };
+  if (e.kind === "temps") return { exerciseId: e.id, sets: 3, seconds: 45 };
+  return { exerciseId: e.id, sets: 3, reps: 10, weightKg: e.equipment === "Poids du corps" ? 0 : 20 };
+}
+
+export type PlanSource = NonNullable<SessionPlan["source"]>;
+
+export interface ProposedPlan extends SessionPlan {
+  source: PlanSource;
+}
+
+/**
+ * Séance proposée pour un jour : la séance type rattachée, avec les ajustements de charge justifiés du coach
+ * quand il est disponible. Sans IA, la séance type s'affiche telle quelle.
+ */
+export function planOf(
+  s: Session,
+  program: ProgramDay[],
+  templates: Template[],
+  adjustments: Record<string, { weightKg: number; why: string }>,
+  coachAvailable: boolean,
+): ProposedPlan | null {
+  if (s.plan) return { ...s.plan, source: s.plan.source ?? "type" };
+  if (s.extra && !s.templateId) return null;
+  const tplId = s.templateId ?? program.find((p) => p.weekday === weekday(s.date))?.templateId;
+  const tpl = templates.find((t) => t.id === tplId);
+  if (!tpl) return null;
+  return {
+    templateId: tpl.id,
+    name: tpl.name,
+    accepted: false,
+    source: coachAvailable ? "coach" : "type",
+    items: tpl.items.map((it) => {
+      const a = coachAvailable ? adjustments[it.exerciseId] : undefined;
+      return a && it.weightKg != null && a.weightKg !== it.weightKg ? { ...it, weightKg: a.weightKg, previousWeightKg: it.weightKg, why: a.why } : { ...it };
+    }),
+  };
+}
+
+/** État de préparation : « Proposée par le coach », « Séance type », « Acceptée », « Proposition ajustée », « Choisie par toi ». */
+export function planState(p: ProposedPlan): string {
+  if (!p.accepted) return p.source === "coach" ? "Proposée par le coach" : "Séance type";
+  if (p.source === "coach+") return "Proposition ajustée";
+  if (p.source === "moi") return "Choisie par toi";
+  return "Acceptée";
+}
+
+/** Phrases des ajustements : « Développé couché : 62,5 kg au lieu de 60 kg. 4 × 8 tenues… ». */
+export function adjustmentNotes(p: SessionPlan, library: Exercise[]): string[] {
+  return p.items
+    .filter((i) => i.why && i.previousWeightKg != null && i.weightKg != null)
+    .map((i) => `${exerciseOf(i.exerciseId, library).name} : ${kg(i.weightKg!)} au lieu de ${kg(i.previousWeightKg!)}. ${i.why}.`);
+}
+
+/** Saisie préremplie : une ligne par série (le cardio en une seule). */
+export function initialLog(p: SessionPlan, library: Exercise[], done = false): SetLog[][] {
+  return p.items.map((it) => {
+    const k = exerciseOf(it.exerciseId, library).kind;
+    if (k === "cardio") return [{ minutes: it.minutes ?? 15, done }];
+    return Array.from({ length: it.sets ?? 3 }, () => (k === "temps" ? { seconds: it.seconds ?? 45, done } : { reps: it.reps ?? 10, weightKg: it.weightKg ?? 0, done }));
+  });
+}
+
+/** Séries par muscle : le muscle principal compte une série, chaque secondaire une demi. */
+export function muscleCounts(items: PlanItem[], library: Exercise[], log?: SetLog[][]): Record<string, number> {
+  const cnt: Record<string, number> = {};
+  items.forEach((it, i) => {
+    const e = exerciseOf(it.exerciseId, library);
+    const n = log ? (log[i] ?? []).filter((q) => q.done).length : e.kind === "cardio" ? 1 : (it.sets ?? 3);
+    if (!n) return;
+    cnt[e.muscle] = (cnt[e.muscle] ?? 0) + n;
+    for (const m of e.secondary) cnt[m] = (cnt[m] ?? 0) + n / 2;
+  });
+  return cnt;
+}
+
+export interface Recap {
+  name: string;
+  done: number;
+  total: number;
+  volume: number;
+  records: { exerciseId: string; name: string; weight: number; previous: number }[];
+  items: { exercise: Exercise; summary: string; skipped: boolean }[];
+  counts: Record<string, number>;
+  /** Muscles du plus au moins travaillé, hors cardio. */
+  order: string[];
+}
+
+/** Récapitulatif : séries faites, volume, charges jamais atteintes, muscles travaillés. */
+export function recap(p: SessionPlan, log: SetLog[][], library: Exercise[], best: Record<string, number[]>): Recap {
+  let done = 0;
+  let total = 0;
+  let volume = 0;
+  const records: Recap["records"] = [];
+  const items = p.items.map((it, i) => {
+    const e = exerciseOf(it.exerciseId, library);
+    const l = log[i] ?? [];
+    const d = l.filter((q) => q.done);
+    done += d.length;
+    total += l.length;
+    let summary = "Passé";
+    if (d.length) {
+      if (e.kind === "cardio") summary = `${d[0]!.minutes} min · ${(it.intensity ?? "Modéré").toLowerCase()}`;
+      else if (e.kind === "temps") summary = `${d.length} × ${d[0]!.seconds} s`;
+      else {
+        const top = d.reduce((m, q) => ((q.weightKg ?? 0) > (m.weightKg ?? 0) || ((q.weightKg ?? 0) === (m.weightKg ?? 0) && (q.reps ?? 0) > (m.reps ?? 0)) ? q : m), d[0]!);
+        for (const q of d) volume += (q.reps ?? 0) * (q.weightKg ?? 0);
+        summary = `${d.length} série${d.length > 1 ? "s" : ""} · ${top.reps} × ${top.weightKg ? kg(top.weightKg) : "poids du corps"}`;
+        const prev = Math.max(0, ...(best[e.id] ?? []));
+        if (prev && (top.weightKg ?? 0) > prev) records.push({ exerciseId: e.id, name: e.name, weight: top.weightKg!, previous: prev });
+      }
+    }
+    return { exercise: e, summary, skipped: !d.length };
+  });
+  const counts = muscleCounts(p.items, library, log);
+  const order = Object.keys(counts)
+    .filter((m) => m !== "Cardio")
+    .sort((a, b) => counts[b]! - counts[a]!);
+  return { name: p.name, done, total, volume, records, items, counts, order };
+}
+
+/** « 1 450 kg » */
+export function formatVolume(v: number): string {
+  return `${Math.round(v).toString().replace(/\B(?=(\d{3})+$)/g, " ")} kg`;
+}
+

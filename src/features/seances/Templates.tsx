@@ -1,0 +1,169 @@
+import { ArrowUp, ChevronLeft, ChevronRight } from "lucide-react";
+import { Chips } from "@/components/Choices";
+import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
+import { Button } from "@/components/ui/button";
+import { dose, estimatedDuration, exerciseOf, exercisesLabel, musclesOf } from "@/domain/content";
+import { capitalize, DAY_LONG } from "@/domain/format";
+import type { Template } from "@/domain/types";
+import { askConfirm, openSheet, useApp } from "@/store/app";
+import { createTemplate, deleteTemplate, putItems, toggleTemplateDay, updateTemplate } from "@/store/planning";
+import { useSeancesUi } from "./Seances";
+
+export const templateSummary = (t: Template, library: import("@/domain/types").Exercise[]) =>
+  `${exercisesLabel(t.items.length)} · environ ${estimatedDuration(t.items, library)}`;
+
+/** Séances types : le coach en part pour préparer celle du jour ; sans lui, elles se prennent telles quelles. */
+export function TemplatesList() {
+  const templates = useApp((s) => s.templates);
+  const program = useApp((s) => s.program);
+  const library = useApp((s) => s.exercises);
+  return (
+    <div className="flex flex-col gap-3">
+      {!templates.length && <span className="affiche py-6 text-[40px]">Aucune séance type. Tu improvises à chaque fois ?</span>}
+      <div className="grid gap-3 lg:grid-cols-2">
+        {templates.map((t) => {
+          const days = program.filter((p) => p.templateId === t.id).map((p) => capitalize(DAY_LONG[p.weekday]!));
+          return (
+            <button
+              key={t.id}
+              type="button"
+              className="row flex w-full items-center gap-3 rounded-carte border border-bordure bg-surface-1 p-4 text-left"
+              onClick={() => useSeancesUi.setState({ template: t.id })}
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="libelle">{days.length ? days.join(", ") : "Aucun jour"}</span>
+                <span className="affiche text-[28px]">{t.name}</span>
+                <span className="text-[13px] text-texte-2">{templateSummary(t, library)}</span>
+                <span className="my-1 flex gap-1">
+                  {t.items.slice(0, 6).map((i, k) => (
+                    <ExerciseMedia key={k} exercise={exerciseOf(i.exerciseId, library)} width={42} />
+                  ))}
+                </span>
+                <span className="text-[13px]">{musclesOf(t.items, library)}</span>
+              </span>
+              <ChevronRight size={20} aria-hidden="true" className="text-texte-2" />
+            </button>
+          );
+        })}
+      </div>
+      <Button variant="secondary" onClick={() => useSeancesUi.setState({ template: createTemplate() })}>
+        Nouvelle séance type
+      </Button>
+      <span className="text-[13px] text-texte-2">Le coach part de ces séances pour préparer celle du jour. Sans lui, tu les prends telles quelles.</span>
+    </div>
+  );
+}
+
+export function TemplateDetail({ id }: { id: string }) {
+  const t = useApp((s) => s.templates.find((x) => x.id === id));
+  const program = useApp((s) => s.program);
+  const library = useApp((s) => s.exercises);
+  if (!t) return null;
+  const back = () => useSeancesUi.setState({ template: null, tab: "types" });
+  const linked = program.filter((p) => p.templateId === t.id).length;
+  return (
+    <div className="flex flex-col gap-5">
+      <button type="button" onClick={back} className="-ml-2.5 flex min-h-11 items-center gap-0.5 self-start pr-2.5 pl-1 text-[15px] font-semibold">
+        <ChevronLeft size={22} aria-hidden="true" />
+        <span>Séances types</span>
+      </button>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="tpl-name" className="libelle">
+          Nom
+        </label>
+        <input
+          id="tpl-name"
+          className="field affiche min-h-[60px] text-[28px]"
+          aria-invalid={!t.name.trim()}
+          aria-describedby={!t.name.trim() ? "tpl-name-err" : undefined}
+          value={t.name}
+          onChange={(e) => updateTemplate(t.id, { name: e.target.value })}
+          onBlur={() => !t.name.trim() && updateTemplate(t.id, { name: "Séance sans nom" })}
+        />
+        {!t.name.trim() && (
+          <span id="tpl-name-err" role="alert" className="text-[13px] text-echec">
+            Une séance sans nom, c'est une séance qu'on oublie.
+          </span>
+        )}
+      </div>
+      <div className="flex flex-col gap-2">
+        <Chips
+          label="Jours du programme"
+          multi
+          items={program.map((p) => ({ key: p.weekday, label: capitalize(DAY_LONG[p.weekday]!) }))}
+          value={program.filter((p) => p.templateId === t.id).map((p) => p.weekday)}
+          onChange={(d) => toggleTemplateDay(d, t.id)}
+        />
+        <span className="text-[13px] text-texte-2">
+          {!program.length
+            ? "Pas de programme : crée-le d'abord, depuis le bouton Programme."
+            : linked
+              ? "Le coach part de cette séance ces jours-là."
+              : "Rattachée à aucun jour : tu la choisis à la main."}
+        </span>
+      </div>
+      <div className="flex flex-col gap-1">
+        <span className="libelle">Exercices</span>
+        <span className="text-[13px] text-texte-2">
+          {templateSummary(t, library)} · {musclesOf(t.items, library)}
+        </span>
+        {!t.items.length && <span className="py-4">Aucun exercice. Une séance vide, ça se tient facilement.</span>}
+        {t.items.map((it, i) => {
+          const e = exerciseOf(it.exerciseId, library);
+          return (
+            <div key={`${it.exerciseId}-${i}`} className="flex items-center gap-1 border-b border-bordure">
+              <button
+                type="button"
+                className="row flex min-h-16 min-w-0 flex-1 items-center gap-2.5 py-2 text-left"
+                onClick={() => openSheet({ kind: "itemEdit", target: { kind: "tpl", id: t.id }, index: i })}
+              >
+                <ExerciseMedia exercise={e} width={56} />
+                <span className="flex min-w-0 flex-1 flex-col gap-px">
+                  <span className="font-semibold">{e.name}</span>
+                  <span className="text-[13px] text-texte-2">
+                    {e.muscle} · {e.equipment}
+                  </span>
+                </span>
+                <span className="affiche text-[17px] whitespace-nowrap">{dose(it, e)}</span>
+              </button>
+              <button
+                type="button"
+                aria-label={`Monter ${e.name}`}
+                disabled={i === 0}
+                onClick={() => {
+                  const a = t.items.slice();
+                  a.splice(i - 1, 0, a.splice(i, 1)[0]!);
+                  putItems({ kind: "tpl", id: t.id }, a);
+                }}
+                className="flex size-11 flex-none items-center justify-center rounded-full disabled:opacity-30"
+              >
+                <ArrowUp size={18} aria-hidden="true" />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      <Button variant="secondary" onClick={() => openSheet({ kind: "exoPick", target: { kind: "tpl", id: t.id } })}>
+        Ajouter un exercice
+      </Button>
+      <Button
+        variant="tertiary"
+        className="text-echec decoration-echec"
+        onClick={() =>
+          askConfirm({
+            title: `Supprimer « ${t.name} » ?`,
+            body: "Les jours rattachés n'auront plus de séance type. Les séances déjà acceptées gardent leur contenu.",
+            okLabel: "Supprimer",
+            danger: true,
+            onOk: () => {
+              deleteTemplate(t.id);
+              back();
+            },
+          })
+        }
+      >
+        Supprimer cette séance type
+      </Button>
+    </div>
+  );
+}

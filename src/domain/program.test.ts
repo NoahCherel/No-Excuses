@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { mk } from "./__fixtures__/session";
+import { applyProgram, materializeWeek, moveProgramDay, plannedWeek } from "./program";
+import type { ProgramDay } from "./types";
+
+const PROGRAM: ProgramDay[] = [
+  { weekday: 0, time: "19:30", templateId: "t1" },
+  { weekday: 2, time: "19:30", templateId: "t2" },
+  { weekday: 4, time: "19:30", templateId: "t3" },
+];
+let n = 0;
+const id = () => `n${n++}`;
+
+describe("« Toutes les suivantes » : le lundi passe au mardi", () => {
+  it("le programme change et les séances à plus de 24 h suivent", () => {
+    const sessions = [mk({ date: "2026-11-16" }), mk({ date: "2026-11-18" })];
+    const r = moveProgramDay(PROGRAM, sessions, 0, 1, "19:30", "2026-11-09T18:12");
+    expect(r.program.map((p) => p.weekday)).toEqual([1, 2, 4]);
+    expect(r.program[0]).toMatchObject({ weekday: 1, templateId: "t1" });
+    expect(r.sessions[0]!.date).toBe("2026-11-17");
+    expect(r.sessions[1]!.date).toBe("2026-11-18");
+    expect(r.from).toBe("2026-11-17");
+  });
+
+  it("une séance à moins de 24 h ne bouge pas", () => {
+    const today = mk({ date: "2026-11-09" });
+    const r = moveProgramDay(PROGRAM, [today], 0, 1, "19:30", "2026-11-09T18:12");
+    expect(r.sessions[0]!.date).toBe("2026-11-09");
+    expect(r.from).toBe("2026-11-17");
+  });
+
+  it("refusé si le jour d'arrivée est déjà au programme", () => {
+    expect(moveProgramDay(PROGRAM, [], 0, 2, "19:30", "2026-11-09T18:12").program).toBe(PROGRAM);
+  });
+
+  it("les séances reportées, exceptionnelles ou déjà jouées ne bougent pas", () => {
+    const list = [mk({ date: "2026-11-16", extra: true }), mk({ date: "2026-11-16", status: "confirmee" })];
+    const r = moveProgramDay(PROGRAM, list, 0, 1, "19:30", "2026-11-09T18:12");
+    expect(r.sessions.map((s) => s.date)).toEqual(["2026-11-16", "2026-11-16"]);
+  });
+});
+
+describe("programme enregistré", () => {
+  it("vaut pour toutes les séances à venir ; celles à moins de 24 h ne bougent pas", () => {
+    const sessions = [mk({ date: "2026-11-09" }), mk({ date: "2026-11-11" }), mk({ date: "2026-11-13" })];
+    const next: ProgramDay[] = [
+      { weekday: 0, time: "19:30" },
+      { weekday: 3, time: "18:00" },
+    ];
+    const out = applyProgram(next, sessions, "2026-11-09T18:12", id);
+    expect(out.map((s) => `${s.date} ${s.time}`).sort()).toEqual(["2026-11-09 19:30", "2026-11-12 18:00"]);
+  });
+});
+
+describe("semaines à venir", () => {
+  it("se déduisent du programme, sauf en pause", () => {
+    expect(plannedWeek(PROGRAM, "2026-11-16").map((s) => s.date)).toEqual(["2026-11-16", "2026-11-18", "2026-11-20"]);
+    expect(plannedWeek(PROGRAM, "2026-11-16", [{ from: "2026-11-16", to: "2026-11-18", motive: "Vacances" }]).map((s) => s.date)).toEqual(["2026-11-20"]);
+  });
+
+  it("une nouvelle semaine se crée une seule fois", () => {
+    const once = materializeWeek(PROGRAM, [], "2026-11-16T08:00", id);
+    expect(once).toHaveLength(3);
+    expect(materializeWeek(PROGRAM, once, "2026-11-17T08:00", id)).toBe(once);
+  });
+});

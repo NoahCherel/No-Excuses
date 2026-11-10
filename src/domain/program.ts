@@ -42,9 +42,9 @@ export function moveProgramDay(
     if (!first || date < first) first = date;
     return { ...s, date, time };
   });
-  // Si aucune séance existante n'a bougé, le changement commence à la prochaine occurrence du nouveau jour.
+  // Si aucune séance existante n'a bougé, la semaine en cours garde son créneau : le changement part de la suivante.
   if (!first) {
-    let d = addDays(weekStart(now.slice(0, 10)), to);
+    let d = addDays(weekStart(now.slice(0, 10)), 7 + to);
     while (minutesBetween(now, instant(d, time)) <= 1440) d = addDays(d, 7);
     first = d;
   }

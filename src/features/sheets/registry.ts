@@ -1,9 +1,35 @@
 import type { ComponentType } from "react";
 import { DatesSheet, MemoryFixSheet } from "@/features/coach/CoachSheets";
+import {
+  AddDaySheet,
+  DaySheet,
+  ExercisePickSheet,
+  ExerciseSheet,
+  ExerciseToTemplateSheet,
+  ItemEditSheet,
+  MismatchSheet,
+  MoveAllSheet,
+  MoveDateSheet,
+  MoveSheet,
+  NewExerciseSheet,
+  ProgramSheet,
+} from "@/features/seances/SeancesSheets";
 import type { SheetState } from "@/store/app";
 
 /** Feuilles propres à un onglet (Séances, Coach, Paramètres…). */
 export const extraSheets: Record<string, ComponentType<{ sheet: SheetState }>> = {
   dates: DatesSheet,
   memfix: MemoryFixSheet,
+  move: MoveSheet,
+  moveDate: MoveDateSheet,
+  moveAll: MoveAllSheet,
+  addDay: AddDaySheet,
+  jour: DaySheet,
+  programme: ProgramSheet,
+  mismatch: MismatchSheet,
+  itemEdit: ItemEditSheet,
+  exoPick: ExercisePickSheet,
+  exo: ExerciseSheet,
+  exoToTpl: ExerciseToTemplateSheet,
+  exoNew: NewExerciseSheet,
 };
