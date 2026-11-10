@@ -4,8 +4,7 @@
 --   select vault.create_secret('<un secret long et aléatoire>', 'cron_secret');
 -- puis le même `cron_secret` en secret de fonction : CRON_SECRET.
 
-create extension if not exists pg_cron;
-create extension if not exists pg_net;
+-- Extensions pg_cron et pg_net : à activer dans le tableau de bord (Database → Extensions).
 
 select cron.schedule(
   'no-excuses-tick',
