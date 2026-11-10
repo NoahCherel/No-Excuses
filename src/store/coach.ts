@@ -21,6 +21,7 @@ import {
 } from "./app";
 import { deriveStats } from "./derived";
 import { proposedPlan } from "./planning";
+import { resumeNow } from "./settings";
 
 /**
  * Le fil du coach : réponses rapides, suggestions, texte libre, cartes d'action et de contexte.
@@ -215,7 +216,8 @@ export function runIntent(intent: Intent) {
     case "resume":
       if (!s.pause) break;
       card("confirmee", "Pause levée", "Séances et relances reprennent", snapshotUndo());
-      set({ pause: null });
+      resumeNow();
+      set({ toast: null });
       return coachSay(R.resumed(ctx.next));
 
     case "go":

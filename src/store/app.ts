@@ -130,6 +130,8 @@ export interface AppState {
   typing: boolean;
   /** Suggestions contextuelles après un message du coach (remplacent les réponses rapides). */
   suggestions: Suggestion[] | null;
+  /** Compte supprimé : écran de fin. */
+  deleted: boolean;
 }
 
 export const initialConditions: Conditions = {
@@ -176,6 +178,7 @@ function fromSnapshot(s: Snapshot): Omit<AppState, "conditions"> {
     coachDraft: "",
     typing: false,
     suggestions: null,
+    deleted: false,
   };
 }
 
@@ -405,11 +408,6 @@ export function addExtra(date: IsoDate, time: HourMinute): Session {
   const created: Session = { id: newId("x"), date, time, status: "prevue", extra: true };
   commit({ sessions: [...s.sessions, created] }, `Séance ajoutée : ${formatDate(date)}, ${formatTime(time)}.`, snapshotUndo());
   return created;
-}
-
-export function resumePause() {
-  const before = snapshotUndo();
-  commit({ pause: null }, "Pause levée. On reprend.", before);
 }
 
 /* ---------- Temps simulé ---------- */

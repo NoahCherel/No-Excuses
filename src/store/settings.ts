@@ -1,0 +1,124 @@
+import { commitmentText } from "@/coach/settings";
+import { addDays, instant, instantDate, isBefore, weekStart } from "@/domain/dates";
+import { formatDate } from "@/domain/format";
+import { applyProgram } from "@/domain/program";
+import type { Memory, MemoryCategory, PausePeriod } from "@/domain/types";
+import { newId, snapshotUndo, toast, useApp, type AppState } from "./app";
+
+/** Paramètres : enregistrés automatiquement, avec une confirmation brève. */
+
+const get = () => useApp.getState();
+const set = useApp.setState;
+
+export function saved(patch: Partial<AppState> | ((s: AppState) => Partial<AppState>), message = "Enregistré.") {
+  set(patch);
+  toast(message);
+}
+
+/** Nouvel objectif signé : il s'applique le lundi suivant, avec un nouvel engagement. */
+export function signGoal(n: number) {
+  const s = get();
+  const from = addDays(weekStart(instantDate(s.now)), 7);
+  set({
+    goals: [...s.goals.filter((g) => g.from < from), { from, goal: n }],
+    commitment: { text: commitmentText(n), signedAt: instantDate(s.now) },
+    sheet: null,
+  });
+  toast(`Signé. ${n} séance${n > 1 ? "s" : ""} par semaine dès lundi prochain.`, false, 5000);
+}
+
+export function nextGoal(): { now: number; next: number | null } {
+  const s = get();
+  const monday = weekStart(instantDate(s.now));
+  const cur = [...s.goals].filter((g) => g.from <= monday).at(-1)?.goal ?? s.program.length;
+  const fut = s.goals.find((g) => g.from > monday)?.goal ?? null;
+  return { now: cur, next: fut };
+}
+
+/** Mode pause : séances et relances suspendues, jusqu'à une date de reprise. */
+export function startPause(motive: PausePeriod["motive"], days: number) {
+  const s = get();
+  const today = instantDate(s.now);
+  const until = addDays(today, days);
+  const before = snapshotUndo();
+  const sessions = s.sessions.filter((x) => !(x.status === "prevue" && !x.extra && x.date >= today && x.date < until && isBefore(s.now, instant(x.date, x.time))));
+  set({
+    pause: { motive, until },
+    pauses: [...s.pauses, { from: today, to: addDays(until, -1), motive }],
+    sessions,
+    sheet: null,
+    toast: { id: Date.now(), message: `Pause jusqu'au ${formatDate(until)}. Séances et relances suspendues.`, undo: before },
+  });
+  setTimeout(() => set({ toast: null }), 5000);
+}
+
+/** Reprendre maintenant : la pause s'arrête hier, les séances à venir reviennent. */
+export function resumeNow() {
+  const s = get();
+  const today = instantDate(s.now);
+  const before = snapshotUndo();
+  const pauses = s.pauses.map((p, i) => (i === s.pauses.length - 1 && p.to >= today ? { ...p, to: addDays(today, -1) } : p)).filter((p) => p.to >= p.from);
+  set({
+    pause: null,
+    pauses,
+    sessions: applyProgram(s.program, s.sessions, s.now, () => newId("p")),
+    toast: { id: Date.now(), message: "Pause levée. On reprend.", undo: before },
+  });
+  setTimeout(() => set({ toast: null }), 5000);
+}
+
+/* ---------- Mémoire du coach ---------- */
+
+export function saveMemory(id: string | null, category: MemoryCategory, text: string) {
+  const s = get();
+  const date = instantDate(s.now);
+  const memories: Memory[] = id
+    ? s.memories.map((m) => (m.id === id ? { ...m, category, text, origin: "Corrigée", date } : m))
+    : [...s.memories, { id: newId("m"), category, text, origin: "Déclarée", date }];
+  saved({ memories, sheet: null }, "Mémoire mise à jour.");
+}
+
+export function deleteMemory(id: string) {
+  saved((s) => ({ memories: s.memories.filter((m) => m.id !== id) }), "Observation supprimée.");
+}
+
+export function resetMemories() {
+  saved({ memories: [] }, "Mémoire vidée.");
+}
+
+/* ---------- Données et compte ---------- */
+
+/** Export : un fichier avec toutes les données, en clair. */
+export function exportData(): { name: string; url: string; size: string } {
+  const s = get();
+  const data = {
+    profil: s.profile,
+    engagement: s.commitment,
+    programme: s.program,
+    objectifs: s.goals,
+    pauses: s.pauses,
+    seances: s.sessions,
+    coach: s.coach,
+    relances: s.notifications,
+    memoire: s.memories,
+    conversation: s.thread,
+    seancesTypes: s.templates,
+    exercicesPerso: s.exercises.filter((e) => e.own),
+  };
+  const json = JSON.stringify(data, null, 2);
+  const blob = new Blob([json], { type: "application/json" });
+  const kb = Math.max(1, Math.round(blob.size / 1024));
+  return {
+    name: `no-excuses-${s.profile.firstName.toLowerCase()}-${instantDate(s.now)}.json`,
+    url: URL.createObjectURL(blob),
+    size: `${kb} Ko`,
+  };
+}
+
+export function logout() {
+  set((s) => ({ conditions: { ...s.conditions, expired: true, loggedOut: true } }));
+}
+
+export function deleteAccount() {
+  set({ deleted: true, sheet: null, toast: null, banner: null });
+}

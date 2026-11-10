@@ -26,7 +26,8 @@ import { reportsInWindow } from "@/domain/reports";
 import { statusMeta } from "@/domain/status";
 import { correctionDeadline, homeMode, reminderPhase, reportedTarget, type HomeMode } from "@/domain/today";
 import type { Session } from "@/domain/types";
-import { arrive, confirmGo, markNotDone, openSheet, resumePause, useApp } from "@/store/app";
+import { arrive, confirmGo, markNotDone, openSheet, useApp } from "@/store/app";
+import { resumeNow } from "@/store/settings";
 import type { Stats } from "@/store/derived";
 import { proposedPlan } from "@/store/planning";
 import { prepareWorkout } from "@/store/workout";
@@ -251,7 +252,7 @@ export function useHomeTop(st: Stats): HomeTop {
         tone: "texte",
         figure: pause ? formatDate(pause.until) : "",
         caption: `Reprise prévue · motif : ${pause?.motive.toLowerCase() ?? ""}`,
-        primary: { label: "Reprendre maintenant", run: resumePause },
+        primary: { label: "Reprendre maintenant", run: resumeNow },
       };
       break;
     case "premier": {

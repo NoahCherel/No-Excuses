@@ -9,13 +9,15 @@ import { Coach } from "@/features/coach/Coach";
 import { Seances } from "@/features/seances/Seances";
 import { BilanHebdo } from "@/features/historique/BilanHebdo";
 import { Historique } from "@/features/historique/Historique";
+import { Parametres } from "@/features/parametres/Parametres";
+import { DeletedScreen, SessionGate } from "./Gates";
 import { Recap } from "@/features/workout/Recap";
 import { Workout } from "@/features/workout/Workout";
 import { Interpellation } from "@/features/interpellation/Interpellation";
 import { LockScreen } from "@/features/interpellation/LockScreen";
 import { SheetHost } from "@/features/sheets/SessionSheets";
 import { hydrate, tickSecond, useApp } from "@/store/app";
-import { Layout, Stub } from "./Layout";
+import { Layout } from "./Layout";
 import { BannerHost, ConfirmHost, ConfrontationHost, ToastHost } from "./Overlays";
 
 /** Horloge simulée : une seconde réelle fait avancer le chrono ; 60 secondes, une minute simulée. */
@@ -88,7 +90,8 @@ export function AppShell() {
           <Route path="seances" element={<Seances />} />
           <Route path="coach" element={<Coach />} />
           <Route path="historique" element={<Historique />} />
-          <Route path="parametres/*" element={<Stub title="Paramètres." message="Réglages du coach, relances et données arrivent à l'étape 7." />} />
+          <Route path="parametres" element={<Parametres />} />
+          <Route path="parametres/:section" element={<Parametres />} />
         </Route>
         <Route path="interpellation" element={<Interpellation />} />
         <Route path="verrouille" element={<LockScreen />} />
@@ -102,6 +105,8 @@ export function AppShell() {
       <ConfirmHost />
       <BannerHost />
       <ToastHost />
+      <SessionGate />
+      <DeletedScreen />
       {demoEnabled() && (
         <>
           <DemoPill />
