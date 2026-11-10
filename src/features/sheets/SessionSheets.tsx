@@ -30,7 +30,6 @@ import {
   submitReport,
   timing,
   useApp,
-  type SheetState,
 } from "@/store/app";
 import { useStats } from "@/store/derived";
 import { extraSheets } from "./registry";
@@ -61,7 +60,7 @@ export function SheetHost() {
     case "ajout":
       return <AddSheet />;
     case "bilan":
-      return <BilanSheet sheet={sheet as Extract<SheetState, { kind: "bilan" }>} />;
+      return <BilanSheet id={sheet.id as string} proof={sheet.proof ?? "apres"} />;
     case "fiche":
       return <FicheSheet id={sheet.id as string} />;
     case "semaine":
@@ -304,11 +303,11 @@ function AddSheet() {
   );
 }
 
-function BilanSheet({ sheet }: { sheet: Extract<SheetState, { kind: "bilan" }> }) {
-  const s = useApp((st) => sessionById(sheet.id, st));
+function BilanSheet({ id, proof }: { id: string; proof: "direct" | "apres" }) {
+  const s = useApp((st) => sessionById(id, st));
   const now = useApp((st) => st.now);
   const usual = useApp((st) => timing(st).durationMin);
-  const initial = sheet.proof === "direct" && s?.arrivedAt ? Math.max(1, minutesBetween(s.arrivedAt, now)) : usual;
+  const initial = proof === "direct" && s?.arrivedAt ? Math.max(1, minutesBetween(s.arrivedAt, now)) : usual;
   const [dur, setDur] = useState(initial);
   const [feel, setFeel] = useState<Feel>();
   const [note, setNote] = useState("");
@@ -327,12 +326,12 @@ function BilanSheet({ sheet }: { sheet: Extract<SheetState, { kind: "bilan" }> }
           onMinus={() => setDur(Math.max(5, dur - 5))}
           onPlus={() => setDur(Math.min(240, dur + 5))}
         />
-        <span className="text-[13px] text-texte-2">{sheet.proof === "direct" ? "Préremplie par le chronomètre." : "Durée habituelle. Ajuste si besoin."}</span>
+        <span className="text-[13px] text-texte-2">{proof === "direct" ? "Préremplie par le chronomètre." : "Durée habituelle. Ajuste si besoin."}</span>
       </div>
       <FeelPicker value={feel} onChange={setFeel} />
       <Field label="Note libre, facultative" placeholder="Un mot sur la séance" multiline value={note} onChange={setNote} />
-      <Button onClick={() => saveBilan(s.id, sheet.proof, { durationMin: dur, feel, note: note.trim() || undefined })}>Valider le bilan</Button>
-      <Button variant="tertiary" onClick={() => saveBilan(s.id, sheet.proof, { durationMin: dur })}>
+      <Button onClick={() => saveBilan(s.id, proof, { durationMin: dur, feel, note: note.trim() || undefined })}>Valider le bilan</Button>
+      <Button variant="tertiary" onClick={() => saveBilan(s.id, proof, { durationMin: dur })}>
         Passer
       </Button>
     </Sheet>

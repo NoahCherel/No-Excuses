@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { mockSnapshot, type Profile, type Snapshot } from "@/api";
+import type { Suggestion } from "@/coach/intents";
 import { notificationForPhase, MISSED_NEXT_DAY } from "@/coach/lines";
 import { addMinutes, instant, instantDate, instantTime, minutesBetween, timeToMinutes, weekday } from "@/domain/dates";
 import { DAY_LONG, formatDate, formatTime } from "@/domain/format";
@@ -31,21 +32,13 @@ import type {
 
 /** État de l'app. La logique métier vient de domain/ ; ce store orchestre et garde l'état local. */
 
-export type SheetState =
-  | { kind: "report"; id: string }
-  | { kind: "reportMax"; id: string }
-  | { kind: "changement"; id: string }
-  | { kind: "nope"; id: string }
-  | { kind: "abandon"; id: string }
-  | { kind: "contrainte"; id: string }
-  | { kind: "excuse"; id: string }
-  | { kind: "corriger"; id: string }
-  | { kind: "ajout" }
-  | { kind: "bilan"; id: string; proof: "direct" | "apres"; correction?: boolean }
-  | { kind: "fiche"; id: string }
-  | { kind: "semaine" }
-  | { kind: "notifHelp" }
-  | { kind: string; [k: string]: unknown };
+/** Feuille modale ouverte : son type, et ses paramètres (séance visée, preuve du bilan…). */
+export interface SheetState {
+  kind: string;
+  id?: string;
+  proof?: "direct" | "apres";
+  [k: string]: unknown;
+}
 
 export interface Toast {
   id: number;
@@ -53,7 +46,7 @@ export interface Toast {
   undo?: Undo;
 }
 
-interface Undo {
+export interface Undo {
   sessions: Session[];
   program: ProgramDay[];
   pause: PauseState | null;
@@ -132,6 +125,10 @@ export interface AppState {
   demoOpen: boolean;
   /** Brouillon du champ de saisie du coach. */
   coachDraft: string;
+  /** Le coach écrit (indicateur de génération). */
+  typing: boolean;
+  /** Suggestions contextuelles après un message du coach (remplacent les réponses rapides). */
+  suggestions: Suggestion[] | null;
 }
 
 export const initialConditions: Conditions = {
@@ -175,6 +172,8 @@ function fromSnapshot(s: Snapshot): Omit<AppState, "conditions"> {
     keyboard: false,
     demoOpen: false,
     coachDraft: "",
+    typing: false,
+    suggestions: null,
   };
 }
 
@@ -224,7 +223,7 @@ export function toast(message: string, withUndo = false, duration = withUndo ? 5
 }
 
 /** Capture l'état avant une écriture, pour « Annuler ». */
-function snapshotUndo(): Undo {
+export function snapshotUndo(): Undo {
   const s = get();
   return { sessions: s.sessions, program: s.program, pause: s.pause, durationMin: s.profile.durationMin };
 }
@@ -300,6 +299,22 @@ function errorMessage(e: string): string {
   }
 }
 
+/** Applique un événement sans confirmation brève (le fil du coach laisse sa propre carte d'action). */
+export function applyQuiet(id: string, event: SessionEvent): Session | null {
+  const s = get();
+  const cur = sessionById(id, s);
+  if (!cur) return null;
+  const res = transition(cur, event, s.now, timing(s));
+  if (!res.ok) return null;
+  set({ sessions: replace(s.sessions, res.session) });
+  return res.session;
+}
+
+/** Revient à un état capturé (carte d'action annulée dans le fil). */
+export function restore(u: Undo) {
+  set((s) => ({ sessions: u.sessions, program: u.program, pause: u.pause, profile: { ...s.profile, durationMin: u.durationMin } }));
+}
+
 export function confirmGo(id: string): void {
   const s = sessionById(id);
   if (!s) return;
@@ -363,7 +378,7 @@ export function submitReport(id: string, request: ReportRequest) {
   else doReport(id, request);
 }
 
-export function doReport(id: string, request: ReportRequest): Session | null {
+export function doReport(id: string, request: ReportRequest, quiet = false): Session | null {
   const s = get();
   const cur = sessionById(id, s);
   if (!cur) return null;
@@ -374,6 +389,10 @@ export function doReport(id: string, request: ReportRequest): Session | null {
   }
   const before = snapshotUndo();
   const sessions = [...replace(s.sessions, res.trace), res.created];
+  if (quiet) {
+    set({ sessions, sheet: null, confront: null });
+    return res.created;
+  }
   commit({ sessions }, `Séance reportée à ${DAY_LONG[weekday(request.to.date)]}, ${formatTime(request.to.time)}.`, before);
   return res.created;
 }

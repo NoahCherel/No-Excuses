@@ -1,0 +1,94 @@
+import type { Session } from "@/domain/types";
+
+/**
+ * Reconnaissance du texte libre par mots-clés (repli sans IA) et réponses rapides.
+ * Les réponses rapides sont formulées comme des messages et déclenchent les mêmes actions que les boutons.
+ */
+
+export type Intent =
+  | "go"
+  | "go2"
+  | "report"
+  | "rr_fatigue"
+  | "rr_temps"
+  | "rr_demain"
+  | "report_ok"
+  | "nope"
+  | "drop"
+  | "sick"
+  | "hurt"
+  | "excuse_ok"
+  | "excuse_force"
+  | "keep"
+  | "arrive"
+  | "done"
+  | "f2"
+  | "f3"
+  | "f4"
+  | "missed"
+  | "did"
+  | "r_fatigue"
+  | "r_temps"
+  | "r_envie"
+  | "status"
+  | "plan"
+  | "plan_today"
+  | "add"
+  | "first"
+  | "resume"
+  | "pause"
+  | "other";
+
+export interface Suggestion {
+  label: string;
+  intent: Intent;
+}
+
+const s = (label: string, intent: Intent): Suggestion => ({ label, intent });
+
+/** Santé d'abord : la douleur, la blessure et la maladie sont reconnues avant tout le reste. */
+export function parseIntent(text: string): Intent {
+  const t = text.toLowerCase();
+  if (/malad|gripp|fi[eè]vre/.test(t)) return "sick";
+  if (/bless|douleur|mal au|mal à|mal aux/.test(t)) return "hurt";
+  if (/crev|fatigu|épuis/.test(t)) return "rr_fatigue";
+  if (/demain/.test(t)) return "rr_demain";
+  if (/report|plus tard|déplac/.test(t)) return "report";
+  if (/n.irai pas|abandon|pas envie/.test(t)) return "nope";
+  if (/j.y vais|^oui|^ok/.test(t)) return "go";
+  if (/je fais quoi|programme du jour|exercice|au menu/.test(t)) return "plan_today";
+  if (/j.en suis|bilan|chiffre/.test(t)) return "status";
+  return "other";
+}
+
+export const MISSED_REPLIES: Suggestion[] = [
+  s("En fait, je l'ai faite", "did"),
+  s("J'étais crevé", "r_fatigue"),
+  s("Pas eu le temps", "r_temps"),
+  s("Pas envie", "r_envie"),
+];
+
+export interface QuickContext {
+  current: Session | null;
+  missedYesterday: Session | null;
+  paused: boolean;
+  firstDay: boolean;
+  /** L'utilisateur n'a encore rien écrit dans le fil. */
+  silent: boolean;
+  hasPlan: boolean;
+}
+
+/** Réponses rapides selon la séance du jour (docs/BRIEF.md, « Coach »). */
+export function quickReplies(c: QuickContext): Suggestion[] {
+  if (c.firstDay && c.silent) return [s("Pas de routine", "first"), s("Je visais trop haut", "first"), s("Seul, je lâche", "first")];
+  if (c.paused) return [s("Reprendre maintenant", "resume"), s("Où j'en suis ?", "status")];
+  const st = c.current?.status;
+  const plan = c.hasPlan ? [s("Je fais quoi ce soir ?", "plan_today")] : [];
+  if (st === "prevue") return [s("J'y vais", "go"), s("Je reporte", "report"), s("Je n'irai pas", "nope"), ...plan];
+  if (st === "confirmee") return [s("Je suis à la salle", "arrive"), ...plan, s("Finalement, je reporte", "report")];
+  if (st === "en_cours") return [s("Séance terminée", "done")];
+  if (st === "a_valider") return [s("Séance terminée", "done"), s("J'ai raté ma séance", "missed")];
+  const m = st === "manquee" ? c.current : c.missedYesterday;
+  if (m && !m.lateExcuse) return MISSED_REPLIES;
+  return [s("Où j'en suis ?", "status"), s("Modifier mon planning", "plan"), s("Ajouter une séance", "add")];
+}

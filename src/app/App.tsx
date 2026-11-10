@@ -5,6 +5,7 @@ import { Monogram } from "@/components/Monogram";
 import { brand } from "@/config/brand";
 import { DemoPanel, DemoPill, demoEnabled } from "@/demo/DemoPanel";
 import { Accueil } from "@/features/accueil/Accueil";
+import { Coach } from "@/features/coach/Coach";
 import { Interpellation } from "@/features/interpellation/Interpellation";
 import { LockScreen } from "@/features/interpellation/LockScreen";
 import { SheetHost } from "@/features/sheets/SessionSheets";
@@ -80,7 +81,7 @@ export function AppShell() {
         <Route element={<Layout />}>
           <Route index element={<Accueil />} />
           <Route path="seances" element={<Stub title="Séances." message="Calendrier, séances types et exercices arrivent à l'étape 4. D'ici là, tes séances se règlent depuis l'accueil." />} />
-          <Route path="coach" element={<Stub title="Coach." message="Le fil arrive à l'étape 3. Les boutons de séance marchent sans moi." />} />
+          <Route path="coach" element={<Coach />} />
           <Route path="historique" element={<Stub title="Historique." message="Graphiques et casier des excuses arrivent à l'étape 6. Tes chiffres clés sont sur l'accueil." />} />
           <Route path="parametres/*" element={<Stub title="Paramètres." message="Réglages du coach, relances et données arrivent à l'étape 7." />} />
         </Route>

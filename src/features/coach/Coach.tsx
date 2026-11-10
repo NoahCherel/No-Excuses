@@ -1,0 +1,431 @@
+import { ArrowUp, Bookmark, CalendarDays, Check, CircleAlert, Search, X } from "lucide-react";
+import { useEffect, useMemo, useRef } from "react";
+import { useNavigate } from "react-router-dom";
+import { quickReplies } from "@/coach/intents";
+import { NOTICE } from "@/coach/replies";
+import { Badge } from "@/components/Badge";
+import { statusIcon, statusText } from "@/components/StatusBadge";
+import { Button } from "@/components/ui/button";
+import { WeekCases } from "@/components/WeekCases";
+import { addDays, instantDate, instantTime, weekStart } from "@/domain/dates";
+import { countOnWeekday, excuseLocker } from "@/domain/excuses";
+import { capitalize, DAY_LONG, formatDate, formatPercent, formatTime } from "@/domain/format";
+import type { ThreadItem } from "@/domain/types";
+import { cn } from "@/lib/utils";
+import { openSheet, setConditions, useApp } from "@/store/app";
+import { answerProposal, canUndo, chat, retry, sendDraft, undoCard } from "@/store/coach";
+import { useStats, type Stats } from "@/store/derived";
+import { useHomeTop } from "../accueil/useHomeTop";
+import { PlanCard } from "./PlanCard";
+import { useCoachUi } from "./ui";
+
+const PERSO = { lucide: "Le Lucide", sergent: "Le Sergent", mentor: "Le Mentor" } as const;
+const TONE = { pose: "Posé", direct: "Direct", sansfiltre: "Sans filtre" } as const;
+
+/** Le fil du coach : un seul fil continu, groupé par jour, avec les réponses rapides juste au-dessus du champ. */
+export function Coach() {
+  const st = useStats();
+  const thread = useApp((s) => s.thread);
+  const cond = useApp((s) => s.conditions);
+  const coach = useApp((s) => s.coach);
+  const typing = useApp((s) => s.typing);
+  const suggestions = useApp((s) => s.suggestions);
+  const draft = useApp((s) => s.coachDraft);
+  const pause = useApp((s) => s.pause);
+  const firstDay = useApp((s) => s.firstDay);
+  const { search, setSearch, query, setQuery } = useCoachUi();
+  const scroller = useRef<HTMLDivElement>(null);
+  const q = query.trim().toLowerCase();
+
+  useEffect(() => {
+    useApp.setState({ unread: false });
+  }, [thread.length]);
+
+  const streaming = thread.some((x) => x.kind === "coach" && x.shown !== undefined);
+  useEffect(() => {
+    if (search) return;
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [thread, typing, search]);
+
+  const notice = cond.offline ? NOTICE.offline : !cond.ia ? NOTICE.ia : cond.limit ? NOTICE.limit : "";
+  const items = q ? thread.filter((x) => (x.kind === "coach" || x.kind === "me") && x.text.toLowerCase().includes(q)) : thread;
+  const silent = !thread.some((x) => x.kind === "me");
+  const chips =
+    typing || streaming || cond.loading || cond.error || q
+      ? []
+      : (suggestions ??
+        quickReplies({ current: st.current, missedYesterday: st.missedYesterday, paused: !!pause, firstDay, silent, hasPlan: hasPlanFor(st) }));
+
+  return (
+    <div className="fixed inset-x-0 top-0 bottom-[calc(64px+max(34px,env(safe-area-inset-bottom)))] z-[5] flex flex-col bg-fond pt-[max(54px,env(safe-area-inset-top))] data-[kbd=true]:bottom-0 lg:bottom-0 lg:left-[240px] lg:pt-6 xl:right-[360px]" data-kbd={useApp((s) => s.keyboard)}>
+      <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col overflow-hidden">
+        <div className="flex items-center gap-1 border-b border-bordure pr-3 pb-2 pl-5">
+          <div className="flex flex-1 flex-col gap-0.5">
+            <h1 className="affiche m-0 text-[28px]">Coach</h1>
+            <span className={cn("text-[13px]", notice ? "text-tension" : "text-texte-2")}>{notice ? "Indisponible" : `${PERSO[coach.personality]} · ${TONE[coach.tone]}`}</span>
+          </div>
+          <button
+            type="button"
+            aria-label="Rechercher dans le fil"
+            aria-pressed={search}
+            onClick={() => {
+              setSearch(!search);
+              setQuery("");
+            }}
+            className={cn("flex size-11 items-center justify-center rounded-full", search ? "text-accent" : "text-texte")}
+          >
+            <Search size={20} aria-hidden="true" />
+          </button>
+          <button type="button" aria-label="Aller à une date" onClick={() => openSheet({ kind: "dates" })} className="flex size-11 items-center justify-center rounded-full">
+            <CalendarDays size={20} aria-hidden="true" />
+          </button>
+        </div>
+
+        {search && (
+          <div className="flex flex-col gap-1.5 border-b border-bordure px-5 py-2">
+            <input
+              className="field"
+              type="search"
+              aria-label="Rechercher dans le fil"
+              placeholder="Un mot, une excuse, une date"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              autoFocus
+            />
+            <span className="text-[13px] text-texte-2" aria-live="polite">
+              {q ? `${items.length} ${items.length > 1 ? "messages trouvés" : "message trouvé"}` : "Je cherche dans tout le fil."}
+            </span>
+          </div>
+        )}
+
+        {notice && (
+          <div role="status" className="mx-5 mt-2 rounded-bouton border border-tension bg-surface-1 px-3.5 py-2.5 text-[13px]">
+            {notice}
+          </div>
+        )}
+
+        <div ref={scroller} className="scroll flex flex-1 flex-col gap-2.5 overflow-y-auto px-5 py-3" aria-live="polite" aria-relevant="additions">
+          {cond.loading ? (
+            <div aria-busy="true" aria-label="Chargement" className="flex flex-col gap-2.5">
+              <div className="sk h-16 w-[70%] rounded-carte" />
+              <div className="sk h-11 w-[46%] self-end rounded-carte" />
+              <div className="sk h-[72px] w-full rounded-bouton" />
+              <div className="sk h-[84px] w-[80%] rounded-carte" />
+            </div>
+          ) : cond.error ? (
+            <div role="alert" className="flex flex-col gap-2.5 rounded-carte border border-echec bg-surface-1 p-4">
+              <span className="affiche text-[28px]">Le fil ne charge pas.</span>
+              <span className="text-sm text-texte-2">La conversation est indisponible. Les réponses rapides et les boutons de séance marchent toujours.</span>
+              <Button variant="secondary" onClick={() => setConditions({ error: false })}>
+                Réessayer
+              </Button>
+            </div>
+          ) : (
+            <>
+              {q && !items.length && <span className="py-3 text-sm text-texte-2">Rien pour cette recherche. Pourtant, je n'oublie pas grand-chose.</span>}
+              <ThreadList items={items} searching={!!q} stats={st} />
+              {typing && (
+                <div role="status" aria-label="Le coach écrit" className="flex gap-[5px] self-start rounded-[20px_20px_20px_6px] border border-bordure bg-surface-1 p-4">
+                  <span className="dot" />
+                  <span className="dot [animation-delay:.15s]" />
+                  <span className="dot [animation-delay:.3s]" />
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-2 border-t border-bordure bg-surface-1 px-3 pt-2 pb-2.5">
+          {chips.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {chips.map((k) => (
+                <button key={k.label} type="button" className={cn("chip", suggestions ? "border-texte" : "border-contour")} onClick={() => chat(k.label, k.intent)}>
+                  {k.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              sendDraft();
+            }}
+          >
+            <input
+              className="field flex-1 rounded-full px-[18px]"
+              type="text"
+              aria-label="Message au coach"
+              placeholder={cond.limit ? "Limite atteinte. Retour demain à 8 h." : "Écris au coach"}
+              value={draft}
+              disabled={cond.limit}
+              onChange={(e) => useApp.setState({ coachDraft: e.target.value })}
+              onFocus={() => useApp.setState({ keyboard: true })}
+              onBlur={() => setTimeout(() => useApp.setState({ keyboard: false }), 200)}
+            />
+            <button
+              type="submit"
+              aria-label="Envoyer"
+              disabled={!draft.trim()}
+              className="flex size-12 flex-none items-center justify-center rounded-full bg-accent text-sur-accent disabled:opacity-35"
+            >
+              <ArrowUp size={22} aria-hidden="true" />
+            </button>
+          </form>
+        </div>
+      </div>
+      <ContextPanel stats={st} />
+    </div>
+  );
+}
+
+function hasPlanFor(st: Stats) {
+  return !!st.current?.templateId && ["prevue", "confirmee"].includes(st.current.status);
+}
+
+function ThreadList({ items, searching, stats }: { items: ThreadItem[]; searching: boolean; stats: Stats }) {
+  let lastDay = "";
+  return (
+    <>
+      {items.map((it) => {
+        const day = instantDate(it.at);
+        const sep = !searching && day !== lastDay;
+        lastDay = day;
+        return (
+          <div key={it.id} className="contents">
+            {sep && (
+              <span id={`jour-${day}`} className="libelle self-center pt-2 pb-0.5">
+                {capitalize(formatDate(day))}
+              </span>
+            )}
+            <Item it={it} time={searching ? `${capitalize(formatDate(day))} · ${formatTime(instantTime(it.at))}` : formatTime(instantTime(it.at))} stats={stats} />
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function Item({ it, time, stats }: { it: ThreadItem; time: string; stats: Stats }) {
+  const navigate = useNavigate();
+  const commitment = useApp((s) => s.commitment);
+  const firstName = useApp((s) => s.profile.firstName);
+  const sessions = useApp((s) => s.sessions);
+  const now = useApp((s) => s.now);
+  const locker = useMemo(() => {
+    const monday = weekStart(instantDate(now));
+    return excuseLocker(sessions, addDays(monday, -56), addDays(monday, -1));
+  }, [sessions, now]);
+
+  switch (it.kind) {
+    case "coach":
+      return (
+        <div className="flex max-w-[88%] flex-col gap-1 self-start">
+          <div className="flex flex-col gap-1 rounded-[20px_20px_20px_6px] border border-bordure bg-surface-1 px-3.5 py-3">
+            {it.tag && <span className="libelle text-xs text-tension">{it.tag}</span>}
+            <span>{it.shown !== undefined ? it.text.slice(0, it.shown) : it.text}</span>
+          </div>
+          <span className="pl-1.5 text-xs text-texte-2">{time}</span>
+        </div>
+      );
+    case "me":
+      return (
+        <div className="flex max-w-[88%] flex-col items-end gap-1 self-end">
+          <div className={cn("rounded-[20px_20px_6px_20px] bg-texte px-3.5 py-3 font-medium text-fond", it.failed && "opacity-60")}>{it.text}</div>
+          {it.failed ? (
+            <span className="flex items-center gap-1 text-[13px] text-echec">
+              <CircleAlert size={14} aria-hidden="true" />
+              <span>Non envoyé</span>
+              <button type="button" className="tbtn text-texte" onClick={() => retry(it.id)}>
+                Réessayer
+              </button>
+            </span>
+          ) : (
+            <span className="pr-1.5 text-xs text-texte-2">{time}</span>
+          )}
+        </div>
+      );
+    case "action": {
+      const Icon = statusIcon(it.status);
+      const tone = statusText(it.status);
+      const border = tone.replace("text-", "border-");
+      return (
+        <div className={cn("flex items-center gap-3 rounded-bouton border bg-surface-1 py-2.5 pr-1.5 pl-3.5", border)}>
+          <Icon size={20} aria-hidden="true" className={tone} />
+          <div className="flex min-w-0 flex-1 flex-col gap-px py-0.5">
+            <span className={cn("font-semibold", it.undone && "line-through")}>{it.title}</span>
+            <span className="text-[13px] text-texte-2">{it.detail}</span>
+          </div>
+          {canUndo(it.id) && !it.undone && (
+            <button type="button" className="tbtn" onClick={() => undoCard(it.id)}>
+              Annuler
+            </button>
+          )}
+          {it.undone && <span className="pr-2.5 text-[13px] text-texte-2">Annulée</span>}
+        </div>
+      );
+    }
+    case "contract":
+      return (
+        <div className="flex flex-col gap-2 rounded-[4px] border border-dashed border-texte-2 p-3.5">
+          <span className="libelle">Ton engagement</span>
+          <span className="affiche text-2xl">« {commitment.text} »</span>
+          <div className="flex items-end justify-between">
+            <span className="text-[13px] text-texte-2">Signé le {formatDate(commitment.signedAt)} 2026</span>
+            <span className="signature">{firstName}</span>
+          </div>
+        </div>
+      );
+    case "graph":
+      return (
+        <button
+          type="button"
+          onClick={() => navigate("/historique")}
+          aria-label={`Assiduité : ${stats.attendance8.rate === null ? "—" : formatPercent(stats.attendance8.rate)} sur 8 semaines. Ouvrir l'historique.`}
+          className="flex w-full flex-col gap-2.5 rounded-carte border border-bordure bg-surface-1 p-3.5"
+        >
+          <span className="flex items-baseline justify-between">
+            <span className="libelle">Assiduité · 8 semaines</span>
+            <span className="affiche text-[28px]">{stats.attendance8.rate === null ? "—" : formatPercent(stats.attendance8.rate)}</span>
+          </span>
+          <span className="flex gap-2" aria-hidden="true">
+            {stats.last8.map((w) => (
+              <span key={w.label} className="flex flex-1 flex-col gap-[3px]">
+                <span className="flex flex-col-reverse gap-[3px]">
+                  {Array.from({ length: w.held }, (_, i) => <span key={`t${i}`} className="block h-3 rounded bg-accent" />)}
+                  {Array.from({ length: w.excused }, (_, i) => <span key={`e${i}`} className="hatch block h-3 rounded" />)}
+                  {Array.from({ length: w.failed }, (_, i) => <span key={`r${i}`} className="block h-3 rounded bg-echec" />)}
+                </span>
+                <span className="text-center text-xs text-texte-2">{w.label}</span>
+              </span>
+            ))}
+          </span>
+        </button>
+      );
+    case "tally": {
+      const top = locker.rows[0];
+      return (
+        <div className="flex flex-col gap-2 rounded-carte bg-surface-2 p-3.5">
+          <span className="libelle">Tes excuses · 8 dernières semaines</span>
+          {locker.rows.map((r) => (
+            <div key={r.reason} className="flex items-center gap-2.5">
+              <span className="flex-1 text-sm font-semibold">{r.reason}</span>
+              <Sticks n={r.count} />
+              <span className="affiche w-4 text-right text-xl">{r.count}</span>
+            </div>
+          ))}
+          {top && top.worstWeekday !== null && (
+            <span className="text-[13px] text-texte-2">
+              {top.reason} : {countOnWeekday(top, top.worstWeekday)} fois sur {top.count}, un {DAY_LONG[top.worstWeekday]}.
+            </span>
+          )}
+        </div>
+      );
+    }
+    case "proposal":
+      return (
+        <div className="flex flex-col gap-2.5 rounded-carte border border-contour bg-surface-1 p-4">
+          <span className="libelle">Proposition</span>
+          <span className="affiche text-[28px]">{it.title}</span>
+          <span className="text-sm text-texte-2">{it.body}</span>
+          {!it.state ? (
+            <div className="flex gap-2">
+              <Button className="min-h-12" onClick={() => answerProposal(it.id, true)}>
+                Accepter
+              </Button>
+              <Button variant="secondary" onClick={() => answerProposal(it.id, false)}>
+                Refuser
+              </Button>
+            </div>
+          ) : (
+            <Badge icon={it.state === "ok" ? Check : X} label={it.state === "ok" ? "Acceptée" : "Refusée"} tone={it.state === "ok" ? "accent" : "neutre"} />
+          )}
+        </div>
+      );
+    case "memory":
+      return (
+        <div className="flex items-center gap-2.5 py-1 pl-1">
+          <Bookmark size={16} aria-hidden="true" className="text-texte-2" />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="text-xs text-texte-2">{it.removed ? "Observation retirée" : "Mémoire mise à jour"}</span>
+            <span className={cn("text-[13px]", it.removed && "line-through")}>{it.text}</span>
+          </div>
+          {!it.removed && (
+            <>
+              <button type="button" className="tbtn" onClick={() => navigate("/parametres/memoire")}>
+                Voir
+              </button>
+              <button type="button" className="tbtn" onClick={() => openSheet({ kind: "memfix", itemId: it.id })}>
+                Corriger
+              </button>
+            </>
+          )}
+        </div>
+      );
+    case "plan":
+      return <PlanCard sessionId={it.sessionId} />;
+    case "sys":
+      return <span className="self-center text-center text-[13px] text-texte-2">{it.text}</span>;
+  }
+}
+
+/** Bâtons de comptage : un tous les cinq barre les quatre précédents. */
+export function Sticks({ n, tall = false }: { n: number; tall?: boolean }) {
+  return (
+    <span aria-hidden="true" className="flex gap-1">
+      {Array.from({ length: n }, (_, i) => (
+        <span
+          key={i}
+          className={cn("block w-[3px] rounded-[1px] bg-texte", tall ? "h-6" : "h-[18px]")}
+          style={{ transform: (i + 1) % 5 === 0 ? "rotate(-62deg) scaleY(1.7)" : "rotate(5deg)", marginLeft: (i + 1) % 5 === 0 ? -22 : 0 }}
+        />
+      ))}
+    </span>
+  );
+}
+
+/** Sur ordinateur : la séance du jour, la semaine en cases et la mémoire du coach, à droite du fil. */
+function ContextPanel({ stats }: { stats: Stats }) {
+  const top = useHomeTop(stats);
+  const memories = useApp((s) => s.memories);
+  const navigate = useNavigate();
+  return (
+    <aside aria-label="Contexte de la conversation" className="fixed inset-y-0 right-0 hidden w-[360px] flex-col gap-7 overflow-y-auto border-l border-bordure bg-surface-1 px-6 py-8 xl:flex">
+      <div className="flex flex-col gap-2">
+        <span className="libelle">Séance du jour</span>
+        <Badge {...top.badge} />
+        <span className="affiche text-[40px]">{top.figure}</span>
+        <span className="text-[13px] text-texte-2">{top.caption}</span>
+        <Button onClick={top.primary.run}>{top.primary.label}</Button>
+      </div>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-baseline justify-between">
+          <span className="libelle">Semaine {stats.weekNumber}</span>
+          <span className="affiche text-2xl">
+            {stats.held} sur {stats.goal}
+          </span>
+        </div>
+        <WeekCases sessions={stats.week} today={stats.today} onOpen={(s) => openSheet({ kind: "fiche", id: s.id })} />
+      </div>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between">
+          <span className="libelle">Ce que je sais de toi</span>
+          <button type="button" className="tbtn" onClick={() => navigate("/parametres/memoire")}>
+            Gérer
+          </button>
+        </div>
+        {!memories.length && <span className="text-sm text-texte-2">Je ne sais encore rien de toi. Ça viendra vite.</span>}
+        {memories.slice(0, 4).map((m) => (
+          <div key={m.id} className="flex flex-col gap-0.5 border-t border-bordure py-2.5">
+            <span className="text-sm">{m.text}</span>
+            <span className="text-xs text-texte-2">
+              {m.category} · {m.origin.toLowerCase()}
+            </span>
+          </div>
+        ))}
+      </div>
+    </aside>
+  );
+}
+

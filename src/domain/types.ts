@@ -59,6 +59,8 @@ export interface Session {
   lateExcuseText?: string;
   /** Séance exceptionnelle, ajoutée à la main. */
   extra?: boolean;
+  /** Troisième séance excusée en 30 jours, maintenue : le signalement apparaît dans l'historique. */
+  flagged?: boolean;
   templateId?: string;
   plan?: SessionPlan;
   log?: SetLog[][];
@@ -207,11 +209,16 @@ export interface NotificationSettings {
 
 /** Élément du fil du coach. */
 export type ThreadItem =
-  | { kind: "coach"; id: string; at: Instant; text: string; tag?: "Relance" }
-  | { kind: "me"; id: string; at: Instant; text: string }
-  | { kind: "action"; id: string; at: Instant; status: SessionStatus; title: string; detail: string }
+  | { kind: "coach"; id: string; at: Instant; text: string; tag?: "Relance"; /** Caractères affichés pendant la réponse progressive. */ shown?: number }
+  | { kind: "me"; id: string; at: Instant; text: string; failed?: boolean }
+  | { kind: "action"; id: string; at: Instant; status: SessionStatus; title: string; detail: string; undone?: boolean }
   | { kind: "graph"; id: string; at: Instant }
-  | { kind: "memory"; id: string; at: Instant; text: string };
+  | { kind: "memory"; id: string; at: Instant; text: string; removed?: boolean }
+  | { kind: "contract"; id: string; at: Instant }
+  | { kind: "tally"; id: string; at: Instant }
+  | { kind: "proposal"; id: string; at: Instant; title: string; body: string; change: { from: Weekday; to: Weekday }; state?: "ok" | "no" }
+  | { kind: "plan"; id: string; at: Instant; sessionId: string }
+  | { kind: "sys"; id: string; at: Instant; text: string };
 
 /** Ce dont le domaine a besoin pour juger une semaine. */
 export interface CalendarContext {

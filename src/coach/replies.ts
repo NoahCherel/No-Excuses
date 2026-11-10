@@ -1,0 +1,97 @@
+import { weekday } from "@/domain/dates";
+import { capitalize, DAY_LONG, formatTime } from "@/domain/format";
+import type { ConstraintMotive, ExcuseReason, Session } from "@/domain/types";
+import { weeksWord } from "./lines";
+
+/**
+ * Répliques de secours du fil : utilisées quand l'IA est indisponible, et comme base sans IA.
+ * Elles citent les vrais chiffres (passés en contexte), ne dépassent pas quatre phrases et finissent
+ * le plus souvent par une question ou une échéance.
+ */
+
+export interface ReplyContext {
+  held: number;
+  goal: number;
+  streak: number;
+  /** Assiduité sur 8 semaines, arrondie. */
+  pct: number | null;
+  /** « mercredi, 19 h 30 » */
+  next: string;
+  mondays: { reported: number; total: number };
+  /** Parmi les 8 dernières excuses. */
+  excuses: { total: number; byReason: Partial<Record<ExcuseReason, number>> };
+}
+
+const dayOf = (s: Pick<Session, "date">) => DAY_LONG[weekday(s.date)]!;
+
+export const R = {
+  confirmed: (untilTime: string) => `Noté. Je te laisse tranquille jusqu'à ${formatTime(untilTime)}. Ensuite, tu me rends des comptes.`,
+  confirmedAnyway: (s: Session) => `Bien. C'est ce que tu as signé. Rendez-vous à ${formatTime(s.time)}.`,
+  maintained: (s: Session) => `Bien. Tu maintiens. ${formatTime(s.time)}.`,
+  locked: "Cette séance ne se déplace plus. Tu la tiens ou tu l'abandonnes.",
+  askReason: (s: Session, ctx: ReplyContext) =>
+    weekday(s.date) === 0 && ctx.mondays.reported >= 2
+      ? `Encore un lundi : ${ctx.mondays.reported} reports sur tes ${ctx.mondays.total} derniers. Pourquoi, cette fois ?`
+      : "Un report demande une raison. Laquelle ?",
+  reportPitch: (reason: ExcuseReason, s: Session, ctx: ReplyContext, target: string, remindAt: string) => {
+    const n = ctx.excuses.byReason[reason] ?? 0;
+    const tot = Math.max(ctx.excuses.total, 1);
+    let head: string;
+    if (reason === "Fatigue")
+      head =
+        weekday(s.date) === 0
+          ? `Crevé, c'est ${n} de tes ${tot} dernières excuses. Tu as vraiment besoin de repos, ou c'est le lundi qui coince encore ?`
+          : `Fatigue : ${n} de tes ${tot} dernières excuses. Besoin de repos, ou besoin d'une excuse ?`;
+    else if (reason === "Manque de temps") head = `Manque de temps : ${n} de tes ${tot} dernières excuses. Une heure, ça se trouve.`;
+    else head = "Demain, c'était déjà ta réponse lundi dernier. Qu'est-ce qui change cette fois ?";
+    return `${head} Si tu reportes, c'est ${target}, et je te relance à ${formatTime(remindAt)}.`;
+  },
+  reported: (target: Session, remindAt: string) =>
+    `C'est noté. ${capitalize(dayOf(target))}, ${formatTime(target.time)}. Je te relance à ${formatTime(remindAt)}. Celle-là, tu la tiens.`,
+  askNope: "Dis-moi pourquoi. Une vraie contrainte, ou tu lâches cette séance ?",
+  sick: "Malade, ça ne se discute pas. Tu ne t'entraînes pas ce soir. Je marque la séance comme excusée, ta série ne bouge pas. D'accord ?",
+  hurt: "Blessé, on arrête là. Pas d'entraînement, et montre ça à un professionnel de santé si ça dure. Je marque la séance comme excusée. D'accord ?",
+  healthNothingToCancel: "Santé d'abord. Rien à annuler aujourd'hui. Repose-toi, et si ça dure, on met l'app en pause.",
+  thirdExcused: (rank: number) =>
+    `Santé d'abord, toujours. C'est ta ${rank === 3 ? "troisième" : `${rank}e`} séance excusée en 30 jours. Tu me dis ce qui se passe ? Si ça dure, la pause est faite pour ça.`,
+  excused: (streak: number, next: string) => `C'est fait. Repos. Ta série reste à ${streak} semaine${streak > 1 ? "s" : ""}. On reprend ${next}, si ça va.`,
+  kept: "Entendu. Je ne touche à rien. Prends soin de toi d'abord.",
+  dropped: (next: string) => `Abandonnée. Au casier : manque de motivation. Prochaine : ${next}. Celle-là, on ne la négocie pas.`,
+  arrived: "Tu y es. Je me tais jusqu'à la fin.",
+  done: (held: number, goal: number, streak: number) =>
+    held >= goal
+      ? `${held} sur ${goal}. ${weeksWord(streak)} semaines tenues. Ce n'est plus un coup de chance. Comment c'était, en un mot ?`
+      : `C'est fait. ${held} sur ${goal} cette semaine. Comment c'était, en un mot ?`,
+  feel: (word: string, next: string) => `Noté : ${word}. Prochaine : ${next}.`,
+  missedDeclared: (s: Session) => `${capitalize(dayOf(s))} n'a pas eu lieu. On ne le rattrape pas en parlant. Qu'est-ce qui s'est passé ?`,
+  corrected: "Corrigé. Déclarée après coup. La prochaine, valide-la sur place.",
+  mondayProblem: (reason: ExcuseReason, failed: number, total: number) =>
+    `${reason}, un lundi. Le problème n'est pas là. C'est le lundi : ${failed} de tes ${total} derniers ont sauté. Je te propose de le déplacer au mardi, même heure.`,
+  reasonNoted: (reason: ExcuseReason, next: string) => `Noté au casier : ${reason.toLowerCase()}. Prochaine : ${next}. Prépare ton sac la veille.`,
+  status: (ctx: ReplyContext) =>
+    `${ctx.held} sur ${ctx.goal} cette semaine. ${ctx.pct ?? "—"} % sur 8 semaines, série de ${ctx.streak} semaine${ctx.streak > 1 ? "s" : ""}. Prochaine : ${ctx.next}.`,
+  planPitch: (ctx: ReplyContext) =>
+    ctx.mondays.reported >= 2
+      ? `Ton point faible, c'est le lundi : ${ctx.mondays.reported} reports sur ${ctx.mondays.total}. Je te propose de le déplacer.`
+      : "Ton programme tient. Tu veux changer un jour ? Ça se fait dans Séances, avec ou sans moi.",
+  programChanged: (days: string, time: string) => `C'est fait. Dès la semaine prochaine : ${days}, ${formatTime(time)}. Le lundi n'est plus une excuse.`,
+  programKept: "Très bien. Le lundi reste. Alors tu l'assumes.",
+  extraAdded: "Ajoutée. Tu l'as choisie, tu la tiens.",
+  firstAnswer: (next: string) => `Noté. Je m'en souviendrai le jour où ça recommence. Première séance : ${next}.`,
+  resumed: (next: string) => `On reprend. Prochaine : ${next}.`,
+  other: (s: Session | null, next: string) =>
+    s && s.status === "prevue" ? `Je note. Mais la question reste : ${formatTime(s.time)}, tu y vas ?` : `Reçu. Prochaine séance : ${next}.`,
+  noCoach: "Toujours pas de coach. Les réponses rapides marchent.",
+};
+
+export const FEEL_WORD: Record<"f2" | "f3" | "f4", [string, 2 | 3 | 4]> = { f2: ["dur", 2], f3: ["correct", 3], f4: ["facile", 4] };
+
+export function motiveLabel(m: ConstraintMotive) {
+  return m.toLowerCase();
+}
+
+export const NOTICE = {
+  offline: "Hors ligne. Le coach est indisponible. Tes actions de séance partent au retour du réseau.",
+  ia: "Coach indisponible. Répliques de secours actives : réponses rapides et boutons de séance marchent toujours.",
+  limit: "Limite d'usage atteinte. Je reviens demain à 8 h. D'ici là : réponses rapides et boutons de séance.",
+};
