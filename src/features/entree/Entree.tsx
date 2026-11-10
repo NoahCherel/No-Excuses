@@ -17,6 +17,8 @@ import type { Weekday } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { toast } from "@/store/app";
 import { afterSignIn } from "@/store/account";
+import { demoMode } from "@/api/mode";
+import { enablePush, pushSupported } from "@/api/push";
 import { engagementOf, finishEntry, isDesktop, timeOf, useEntree } from "./state";
 
 function Screen({ children, className }: { children: ReactNode; className?: string }) {
@@ -458,9 +460,9 @@ export function Relances() {
     navigate("/coach");
   };
   const ask = async () => {
-    // Dans l'app installée, la vraie demande iOS ; ailleurs (démo), sa reproduction fidèle.
-    if (typeof Notification !== "undefined" && window.matchMedia?.("(display-mode: standalone)").matches) {
-      const r = await Notification.requestPermission();
+    // Vrai compte : la vraie demande du système, puis l'abonnement de l'appareil. Démo : sa reproduction fidèle.
+    if (!demoMode && pushSupported()) {
+      const r = await enablePush();
       if (r === "granted") done(false);
       else setDenied(true);
     } else setPrompt(true);

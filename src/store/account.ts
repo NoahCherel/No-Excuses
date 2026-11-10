@@ -3,6 +3,7 @@ import { demoMode } from "@/api/mode";
 import { currentUserId, deleteAccountRemote, loadAccount, onSignedOut, signOut } from "@/api/remote";
 import { hydrate, initialConditions, useApp } from "./app";
 import { startSync, stopSync } from "./sync";
+import { pushSupported, subscribePush } from "@/api/push";
 
 /**
  * Compte : démo (données fictives), anonyme (à connecter), onboarding (compte créé, à remplir) ou ok.
@@ -25,6 +26,7 @@ export async function bootAccount(): Promise<{ state: AccountState; email?: stri
     if (r.kind === "onboarding") return { ...set("onboarding"), email: r.email };
     hydrate(r.snapshot);
     await connectSync();
+    syncPermission();
     return set("ok");
   } catch {
     // Réseau absent ou serveur indisponible : l'app reste utilisable en lecture, et réessaie.
@@ -36,6 +38,14 @@ export async function bootAccount(): Promise<{ state: AccountState; email?: stri
 function set(state: AccountState) {
   useApp.setState({ account: state });
   return { state };
+}
+
+/** La permission réelle de l'appareil fait foi ; un abonnement accordé est renouvelé à chaque ouverture. */
+function syncPermission() {
+  if (!pushSupported()) return;
+  const perm = Notification.permission;
+  if (perm === "denied") useApp.setState((s) => ({ notifications: { ...s.notifications, permission: "denied" } }));
+  if (perm === "granted") subscribePush().catch(() => {});
 }
 
 export async function connectSync() {

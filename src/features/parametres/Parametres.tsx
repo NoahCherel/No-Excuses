@@ -19,6 +19,8 @@ import {
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { aiUsage } from "@/api";
+import { demoMode } from "@/api/mode";
+import { enablePush, pushSupported } from "@/api/push";
 import { DEMANDS, FREQUENCIES, labelOf, PAUSE_MOTIVES, PERSONALITIES, PREVIEW, SPORT_GOALS, TONES } from "@/coach/settings";
 import { Badge } from "@/components/Badge";
 import { Chips, Note, Options, Rows } from "@/components/Choices";
@@ -504,6 +506,18 @@ function Notifications() {
         {n.permission === "denied" && (
           <Button variant="secondary" className="mt-2" onClick={() => openSheet({ kind: "notifHelp" })}>
             Voir la marche à suivre dans Réglages
+          </Button>
+        )}
+        {!demoMode && pushSupported() && Notification.permission !== "granted" && n.permission !== "denied" && (
+          <Button
+            variant="secondary"
+            className="mt-2"
+            onClick={async () => {
+              const r = await enablePush();
+              set({ permission: r === "granted" ? "granted" : "denied" }, r === "granted" ? "Relances activées sur cet appareil." : "Refusé sur cet appareil.");
+            }}
+          >
+            Recevoir les relances sur cet appareil
           </Button>
         )}
       </section>

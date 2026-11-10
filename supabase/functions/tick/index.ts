@@ -1,0 +1,61 @@
+// Passage toutes les 5 minutes (pg_cron) : transitions automatiques et relances push de chaque compte.
+// Protégé par l'en-tête x-cron-secret. Secrets : CRON_SECRET, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT.
+import { createClient } from "jsr:@supabase/supabase-js@2";
+import { localInstant, planTick, sendPush, tickWindow } from "../_shared/core.js";
+
+const env = (k: string) => Deno.env.get(k) ?? "";
+
+Deno.serve(async (req) => {
+  if (!env("CRON_SECRET") || req.headers.get("x-cron-secret") !== env("CRON_SECRET")) {
+    return new Response("interdit", { status: 401 });
+  }
+  const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
+  const vapid = { publicKey: env("VAPID_PUBLIC_KEY"), privateKey: env("VAPID_PRIVATE_KEY"), subject: env("VAPID_SUBJECT") };
+  const { data: profiles, error } = await db.from("profiles").select("*").eq("onboarded", true);
+  if (error) return new Response(error.message, { status: 500 });
+
+  let sent = 0;
+  for (const p of profiles ?? []) {
+    const now = localInstant(new Date(), p.timezone || "Europe/Paris");
+    const win = tickWindow(now);
+    const { data: rows } = await db.from("sessions").select("data").eq("user_id", p.user_id).gte("date", win.from).lte("date", win.to);
+    const sessions = (rows ?? []).map((r: { data: unknown }) => r.data);
+    const ids = sessions.map((s: { id: string }) => s.id);
+    const { data: already } = await db.from("sent_reminders").select("session_id, key").eq("user_id", p.user_id).in("session_id", ids.length ? ids : ["-"]);
+    const result = planTick(
+      {
+        now,
+        sessions,
+        notifications: p.notifications,
+        frequency: p.coach?.frequency ?? "normale",
+        paused: !!p.pause,
+        durationMin: p.duration_min ?? 60,
+        sent: new Set((already ?? []).map((r: { session_id: string; key: string }) => `${r.session_id}:${r.key}`)),
+      },
+      () => crypto.randomUUID(),
+    );
+
+    if (result.updates.length) {
+      await db.from("sessions").upsert(result.updates.map((s: { id: string; date: string; status: string }) => ({ user_id: p.user_id, id: s.id, date: s.date, status: s.status, data: s })));
+    }
+    if (result.thread.length) {
+      await db.from("thread_items").upsert(result.thread.map((t: { id: string; at: string }) => ({ user_id: p.user_id, id: t.id, at: t.at, data: t })));
+    }
+    if (!result.pushes.length) continue;
+
+    await db.from("sent_reminders").upsert(result.pushes.map((x: { sessionId: string; key: string }) => ({ user_id: p.user_id, session_id: x.sessionId, key: x.key })));
+    const { data: subs } = await db.from("push_subscriptions").select("*").eq("user_id", p.user_id);
+    for (const push of result.pushes) {
+      for (const sub of subs ?? []) {
+        try {
+          const status = await sendPush(sub, { title: push.title, body: push.body, url: push.url, tag: `${push.sessionId}:${push.key}` }, vapid);
+          if (status === 404 || status === 410) await db.from("push_subscriptions").delete().eq("id", sub.id);
+          else if (status < 300) sent++;
+        } catch (e) {
+          console.error("envoi impossible", e);
+        }
+      }
+    }
+  }
+  return Response.json({ ok: true, comptes: profiles?.length ?? 0, envoyees: sent });
+});
