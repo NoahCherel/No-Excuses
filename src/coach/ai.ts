@@ -1,10 +1,28 @@
+import { demoMode } from "@/api/mode";
+import { supabase } from "@/api/supabase";
+import type { CoachRequest } from "@/server/coach";
+
 /**
- * Adaptateur IA du coach. En premier passage, aucun : le fil tourne sur les répliques de secours
- * (coach/replies.ts), sans différence visible. Un adaptateur réel implémente cette interface côté serveur,
- * sans jamais exposer de clé dans l'interface, et reçoit les réglages (personnalité, ton) et les chiffres réels.
+ * Adaptateur IA du coach : la fonction serveur `coach` appelle NanoGPT (GLM) avec la clé, qui ne quitte
+ * jamais le serveur. En démo, ou si l'appel échoue ou tarde, ce sont les répliques de secours (coach/replies.ts).
  */
 export interface AiCoach {
-  reply(input: { message: string; context: string }): Promise<string>;
+  reply(input: CoachRequest): Promise<string>;
 }
 
-export const aiCoach: AiCoach | null = null;
+const TIMEOUT_MS = 20000;
+
+export const aiCoach: AiCoach | null =
+  !demoMode && supabase
+    ? {
+        async reply(input) {
+          const call = supabase!.functions.invoke<{ text?: string }>("coach", { body: input });
+          const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("délai dépassé")), TIMEOUT_MS));
+          const { data, error } = await Promise.race([call, timeout]);
+          if (error || !data?.text) throw error ?? new Error("réponse vide");
+          return data.text;
+        },
+      }
+    : null;
+
+export type { CoachRequest };

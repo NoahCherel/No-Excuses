@@ -808,16 +808,28 @@ function Ia() {
     <div className="flex flex-col gap-5">
       <Badge icon={st.icon} label={st.label} tone={st.tone} />
       <p className="m-0 text-texte-2">{st.sub}</p>
-      <Rows
-        rows={[
-          { k: "Modèle utilisé", v: aiUsage.model },
-          { k: "Messages ce mois-ci", v: `${used.toLocaleString("fr-FR")} sur ${aiUsage.limit.toLocaleString("fr-FR")}` },
-          { k: "Répliques de secours", v: "Prêtes" },
-        ]}
-      />
-      <div className="h-2 overflow-hidden rounded bg-surface-2" role="img" aria-label={`${Math.round((used / aiUsage.limit) * 100)} % du quota utilisé`}>
-        <div className={cn("h-2", cond.limit ? "bg-tension" : "bg-accent")} style={{ width: `${Math.round((used / aiUsage.limit) * 100)}%` }} />
-      </div>
+      {demoMode ? (
+        <>
+          <Rows
+            rows={[
+              { k: "Modèle utilisé", v: aiUsage.model },
+              { k: "Messages ce mois-ci", v: `${used.toLocaleString("fr-FR")} sur ${aiUsage.limit.toLocaleString("fr-FR")}` },
+              { k: "Répliques de secours", v: "Prêtes" },
+            ]}
+          />
+          <div className="h-2 overflow-hidden rounded bg-surface-2" role="img" aria-label={`${Math.round((used / aiUsage.limit) * 100)} % du quota utilisé`}>
+            <div className={cn("h-2", cond.limit ? "bg-tension" : "bg-accent")} style={{ width: `${Math.round((used / aiUsage.limit) * 100)}%` }} />
+          </div>
+        </>
+      ) : (
+        <Rows
+          rows={[
+            { k: "Modèle utilisé", v: (import.meta.env.VITE_AI_MODEL_LABEL as string | undefined) ?? "GLM 5.3 · NanoGPT" },
+            { k: "Consommation", v: "Dans ton abonnement NanoGPT" },
+            { k: "Répliques de secours", v: "Prêtes" },
+          ]}
+        />
+      )}
       <Note>Aucune clé d'accès ne s'affiche ici : elle reste sur le serveur. Séances, planning et relances marchent sans l'IA.</Note>
     </div>
   );

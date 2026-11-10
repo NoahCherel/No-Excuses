@@ -178,9 +178,22 @@ function answerFreeText(text: string) {
   const intent = parseIntent(text);
   // Avec un adaptateur IA, la réponse libre vient de lui ; les actions de séance restent pilotées ici.
   if (aiCoach && intent === "other") {
+    const s = get();
     set({ typing: true });
     aiCoach
-      .reply({ message: text, context: R.status(replyContext()) })
+      .reply({
+        message: text,
+        context: R.status(replyContext()),
+        personality: s.coach.personality,
+        tone: s.coach.tone,
+        firstName: s.profile.firstName,
+        commitment: s.commitment.text,
+        memories: s.memories.slice(0, 12).map((m) => m.text),
+        history: s.thread
+          .filter((x) => x.kind === "coach" || x.kind === "me")
+          .slice(-11, -1)
+          .map((x) => ({ role: x.kind === "me" ? ("user" as const) : ("assistant" as const), content: (x as { text: string }).text })),
+      })
       .then((reply) => coachSay(reply))
       .catch(() => runIntent(intent));
     return;
