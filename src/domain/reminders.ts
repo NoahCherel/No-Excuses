@@ -1,0 +1,88 @@
+import { addMinutes, instant, instantDate, instantTime, isBefore, timeToMinutes, weekday } from "./dates";
+import type { HourMinute, Instant, NotificationSettings, ReminderKey, ReminderStep, Session } from "./types";
+
+/**
+ * Relances (docs/BRIEF.md, « Réglage des notifications » et « Notifications à maquetter »).
+ * La frise pilote les envois : une relance coupée, tombée dans la plage silencieuse ou un jour sans
+ * notification ne part pas. Rien au-delà de la fréquence maximale.
+ */
+
+export function inQuietHours(time: HourMinute, from: HourMinute, to: HourMinute): boolean {
+  const t = timeToMinutes(time);
+  const a = timeToMinutes(from);
+  const b = timeToMinutes(to);
+  if (a === b) return false;
+  return a < b ? t >= a && t < b : t >= a || t < b;
+}
+
+export interface SendContext {
+  settings: NotificationSettings;
+  paused: boolean;
+}
+
+/** Une relance donnée part-elle à cet instant ? */
+export function canSend(key: ReminderKey, at: Instant, ctx: SendContext): boolean {
+  const s = ctx.settings;
+  if (!s.enabled || s.permission !== "granted" || ctx.paused) return false;
+  const step = s.scenario.find((r) => r.key === key);
+  if (step && !step.enabled) return false;
+  if (key === "bilan" && !s.sessionRecap) return false;
+  if (s.mutedWeekdays.includes(weekday(instantDate(at)))) return false;
+  return !inQuietHours(instantTime(at), s.quietFrom, s.quietTo);
+}
+
+export interface SentReminder {
+  key: ReminderKey;
+  at: Instant;
+}
+
+/**
+ * Relances déjà parties pour une séance, à `now`. Elles s'arrêtent à la première réponse.
+ * Le bilan ne part que pour une séance confirmée ou en cours, devenue À valider.
+ */
+export function sentReminders(s: Session, now: Instant, ctx: SendContext): SentReminder[] {
+  const start = instant(s.date, s.time);
+  const stop = s.status === "prevue" || (s.status === "manquee" && s.autoMissed && !s.answeredAt) ? null : s.answeredAt ?? null;
+  const steps = ctx.settings.scenario
+    .filter((r) => r.key !== "bilan")
+    .slice()
+    .sort((a, b) => a.offsetMin - b.offsetMin);
+  const out: SentReminder[] = [];
+  for (const r of steps) {
+    const at = addMinutes(start, r.offsetMin);
+    if (isBefore(now, at)) continue;
+    if (stop && !isBefore(at, stop)) continue;
+    if (!canSend(r.key, at, ctx)) continue;
+    out.push({ key: r.key, at });
+  }
+  const bilan = ctx.settings.scenario.find((r) => r.key === "bilan");
+  if (bilan && s.status === "a_valider") {
+    const at = addMinutes(start, bilan.offsetMin);
+    if (!isBefore(now, at) && canSend("bilan", at, ctx)) out.push({ key: "bilan", at });
+  }
+  return out.slice(0, ctx.settings.maxPerDay);
+}
+
+export type Intensity = NotificationSettings["intensity"] | "perso";
+
+const INTENSITY: Record<NotificationSettings["intensity"], ReminderKey[]> = {
+  legere: ["rappel", "bilan"],
+  normale: ["rappel", "confirmation", "relance", "derniere", "bilan"],
+  insistante: ["rappel", "confirmation", "relance", "insist", "derniere", "bilan"],
+};
+
+/** Légère : rappel et bilan. Normale : tout le scénario. Insistante : une relance de plus à T + 30 min. */
+export function applyIntensity(scenario: ReminderStep[], intensity: NotificationSettings["intensity"]): ReminderStep[] {
+  return scenario.map((r) => ({ ...r, enabled: INTENSITY[intensity].includes(r.key) }));
+}
+
+export function intensityOf(scenario: ReminderStep[]): Intensity {
+  const on = scenario.filter((r) => r.enabled).map((r) => r.key).sort().join();
+  const hit = (Object.keys(INTENSITY) as NotificationSettings["intensity"][]).find((k) => INTENSITY[k].slice().sort().join() === on);
+  return hit ?? "perso";
+}
+
+/** Relances actives au-delà de la fréquence maximale : les dernières ne partiront pas. */
+export function overDailyMax(settings: NotificationSettings): boolean {
+  return settings.scenario.filter((r) => r.enabled).length > settings.maxPerDay;
+}

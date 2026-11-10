@@ -1,0 +1,497 @@
+import { create } from "zustand";
+import { mockSnapshot, type Profile, type Snapshot } from "@/api";
+import { notificationForPhase, MISSED_NEXT_DAY } from "@/coach/lines";
+import { addMinutes, instant, instantDate, instantTime, minutesBetween, timeToMinutes, weekday } from "@/domain/dates";
+import { DAY_LONG, formatDate, formatTime } from "@/domain/format";
+import { canSend } from "@/domain/reminders";
+import { applyReport, confrontation, type ReportRequest } from "@/domain/reports";
+import { currentSession, reminderPhase, yesterdayMissed, type ReminderPhase } from "@/domain/today";
+import { advance, transition, type SessionEvent } from "@/domain/transitions";
+import type {
+  CoachSettings,
+  Commitment,
+  ConstraintMotive,
+  ExcuseReason,
+  Exercise,
+  Feel,
+  GoalChange,
+  HourMinute,
+  Instant,
+  IsoDate,
+  Memory,
+  NotificationSettings,
+  PausePeriod,
+  ProgramDay,
+  ReminderKey,
+  Session,
+  SessionStatus,
+  Template,
+  ThreadItem,
+} from "@/domain/types";
+
+/** État de l'app. La logique métier vient de domain/ ; ce store orchestre et garde l'état local. */
+
+export type SheetState =
+  | { kind: "report"; id: string }
+  | { kind: "reportMax"; id: string }
+  | { kind: "changement"; id: string }
+  | { kind: "nope"; id: string }
+  | { kind: "abandon"; id: string }
+  | { kind: "contrainte"; id: string }
+  | { kind: "excuse"; id: string }
+  | { kind: "corriger"; id: string }
+  | { kind: "ajout" }
+  | { kind: "bilan"; id: string; proof: "direct" | "apres"; correction?: boolean }
+  | { kind: "fiche"; id: string }
+  | { kind: "semaine" }
+  | { kind: "notifHelp" }
+  | { kind: string; [k: string]: unknown };
+
+export interface Toast {
+  id: number;
+  message: string;
+  undo?: Undo;
+}
+
+interface Undo {
+  sessions: Session[];
+  program: ProgramDay[];
+  pause: PauseState | null;
+  durationMin: number;
+}
+
+export interface Banner {
+  title: string;
+  body: string;
+  to: "interpellation" | "coach" | "none";
+}
+
+export interface PauseState {
+  motive: PausePeriod["motive"];
+  until: IsoDate;
+}
+
+export interface Conditions {
+  ia: boolean;
+  offline: boolean;
+  limit: boolean;
+  expired: boolean;
+  loggedOut: boolean;
+  update: boolean;
+  loading: boolean;
+  error: boolean;
+}
+
+export interface Confront {
+  id: string;
+  rank: number;
+  request: ReportRequest;
+}
+
+export interface ConfirmDialog {
+  title: string;
+  body: string;
+  okLabel: string;
+  danger?: boolean;
+  typed?: boolean;
+  onOk: () => void;
+}
+
+export interface AppState {
+  ready: boolean;
+  now: Instant;
+  /** Secondes écoulées dans la minute simulée en cours, pour les chronomètres. */
+  seconds: number;
+  profile: Profile;
+  commitment: Commitment;
+  program: ProgramDay[];
+  goals: GoalChange[];
+  pauses: PausePeriod[];
+  pause: PauseState | null;
+  firstDay: boolean;
+  sessions: Session[];
+  coach: CoachSettings;
+  notifications: NotificationSettings;
+  verification: Snapshot["verification"];
+  memories: Memory[];
+  thread: ThreadItem[];
+  templates: Template[];
+  exercises: Exercise[];
+  conditions: Conditions;
+
+  sheet: SheetState | null;
+  toast: Toast | null;
+  banner: Banner | null;
+  confront: Confront | null;
+  confirm: ConfirmDialog | null;
+  unread: boolean;
+  /** Dernière confirmation de l'interpellation (« Noté. »). */
+  interpDone: boolean;
+  /** Clavier ouvert dans le fil du coach : la barre du bas disparaît. */
+  keyboard: boolean;
+  demoOpen: boolean;
+  /** Brouillon du champ de saisie du coach. */
+  coachDraft: string;
+}
+
+export const initialConditions: Conditions = {
+  ia: true,
+  offline: false,
+  limit: false,
+  expired: false,
+  loggedOut: false,
+  update: false,
+  loading: false,
+  error: false,
+};
+
+function fromSnapshot(s: Snapshot): Omit<AppState, "conditions"> {
+  return {
+    ready: true,
+    now: s.now,
+    seconds: 0,
+    profile: s.profile,
+    commitment: s.commitment,
+    program: s.program,
+    goals: s.goals,
+    pauses: s.pauses,
+    pause: null,
+    firstDay: false,
+    sessions: s.sessions,
+    coach: s.coach,
+    notifications: s.notifications,
+    verification: s.verification,
+    memories: s.memories,
+    thread: s.thread,
+    templates: s.templates,
+    exercises: s.exercises,
+    sheet: null,
+    toast: null,
+    banner: null,
+    confront: null,
+    confirm: null,
+    unread: true,
+    interpDone: false,
+    keyboard: false,
+    demoOpen: false,
+    coachDraft: "",
+  };
+}
+
+let seq = 0;
+export const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(seq++).toString(36)}`;
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+export const useApp = create<AppState>()(() => ({
+  ...fromSnapshot(mockSnapshot()),
+  ready: false,
+  conditions: initialConditions,
+}));
+
+const get = () => useApp.getState();
+const set = useApp.setState;
+
+/* ---------- Lecture ---------- */
+
+export const today = (s: Pick<AppState, "now"> = get()) => instantDate(s.now);
+export const timing = (s: Pick<AppState, "profile"> = get()) => ({ durationMin: s.profile.durationMin });
+export const sessionById = (id: string, s: Pick<AppState, "sessions"> = get()) => s.sessions.find((x) => x.id === id) ?? null;
+export const calendarOf = (s: Pick<AppState, "profile" | "program" | "goals" | "pauses"> = get()) => ({
+  signupDate: s.profile.signupDate,
+  program: s.program,
+  goals: s.goals,
+  pauses: s.pauses,
+});
+
+/* ---------- Chargement ---------- */
+
+export function hydrate(snapshot: Snapshot) {
+  set({ ...fromSnapshot(snapshot) });
+  applyTime(snapshot.now, true);
+}
+
+/* ---------- Confirmations brèves ---------- */
+
+export function toast(message: string, withUndo = false, duration = withUndo ? 5000 : 3000) {
+  const s = get();
+  const undo: Undo | undefined = withUndo
+    ? { sessions: s.sessions, program: s.program, pause: s.pause, durationMin: s.profile.durationMin }
+    : undefined;
+  clearTimeout(toastTimer);
+  set({ toast: { id: Date.now(), message: s.conditions.offline && withUndo ? `${message} À synchroniser.` : message, undo } });
+  toastTimer = setTimeout(() => set({ toast: null }), duration);
+}
+
+/** Capture l'état avant une écriture, pour « Annuler ». */
+function snapshotUndo(): Undo {
+  const s = get();
+  return { sessions: s.sessions, program: s.program, pause: s.pause, durationMin: s.profile.durationMin };
+}
+
+function commit(patch: Partial<AppState>, message: string, before: Undo) {
+  const s = get();
+  clearTimeout(toastTimer);
+  set({
+    ...patch,
+    sheet: null,
+    confront: null,
+    banner: null,
+    toast: { id: Date.now(), message: s.conditions.offline ? `${message} À synchroniser.` : message, undo: before },
+  });
+  toastTimer = setTimeout(() => set({ toast: null }), 5000);
+}
+
+export function undo() {
+  const t = get().toast;
+  clearTimeout(toastTimer);
+  if (!t?.undo) return set({ toast: null });
+  set((s) => ({
+    sessions: t.undo!.sessions,
+    program: t.undo!.program,
+    pause: t.undo!.pause,
+    profile: { ...s.profile, durationMin: t.undo!.durationMin },
+    toast: null,
+    interpDone: false,
+  }));
+}
+
+export function dismissToast() {
+  clearTimeout(toastTimer);
+  set({ toast: null });
+}
+
+/* ---------- Écritures de séance ---------- */
+
+function replace(list: Session[], next: Session): Session[] {
+  const offline = get().conditions.offline;
+  return list.map((x) => (x.id === next.id ? { ...next, ...(offline ? { pendingSync: true } : {}) } : x));
+}
+
+/** Applique un événement du domaine. Renvoie la séance mise à jour, ou null si la transition est refusée. */
+export function apply(id: string, event: SessionEvent, message?: string): Session | null {
+  const s = get();
+  const cur = sessionById(id, s);
+  if (!cur) return null;
+  const res = transition(cur, event, s.now, timing(s));
+  if (!res.ok) {
+    toast(errorMessage(res.error));
+    return null;
+  }
+  const before = snapshotUndo();
+  const sessions = replace(s.sessions, res.session);
+  if (message) commit({ sessions }, message, before);
+  else set({ sessions });
+  return res.session;
+}
+
+function errorMessage(e: string): string {
+  switch (e) {
+    case "raison_requise":
+      return "Il me faut une raison.";
+    case "texte_requis":
+      return "Dis-le avec tes mots.";
+    case "motif_requis":
+      return "Choisis un motif.";
+    case "delai_depasse":
+      return "Plus de 24 h : cette séance ne se modifie plus.";
+    default:
+      return "Pas possible depuis ce statut.";
+  }
+}
+
+export function confirmGo(id: string): void {
+  const s = sessionById(id);
+  if (!s) return;
+  if (s.status !== "prevue") {
+    set({ sheet: null, confront: null });
+    toast(`Tu maintiens. ${formatTime(s.time)}.`);
+    return;
+  }
+  apply(id, { type: "confirmer" }, `Confirmée pour ${formatTime(s.time)}.`);
+}
+
+export function arrive(id: string) {
+  apply(id, { type: "arriver" }, "Arrivée notée. Chrono lancé.");
+  set({ seconds: 0 });
+}
+
+export function markNotDone(id: string) {
+  apply(id, { type: "declarer_non_faite" }, "Notée comme manquée.");
+}
+
+export interface BilanInput {
+  durationMin: number;
+  feel?: Feel;
+  note?: string;
+}
+
+/** Bilan rapide : en direct, après coup, ou correction d'une manquée. */
+export function saveBilan(id: string, proof: "direct" | "apres", b: BilanInput | null) {
+  const s = sessionById(id);
+  if (!s) return;
+  let event: SessionEvent;
+  if (s.status === "en_cours") event = { type: "terminer", feel: b?.feel, note: b?.note };
+  else if (s.status === "manquee") event = { type: "corriger_faite", durationMin: b?.durationMin, feel: b?.feel };
+  else event = { type: "declarer_faite", durationMin: b?.durationMin, feel: b?.feel, note: b?.note };
+  const done = apply(id, event, "Séance validée.");
+  if (done && proof === "direct" && b && b.durationMin !== done.durationMin) {
+    set((st) => ({ sessions: st.sessions.map((x) => (x.id === id ? { ...x, durationMin: b.durationMin } : x)) }));
+  }
+  if (done) set({ sheet: null });
+}
+
+export function abandon(id: string, reason: ExcuseReason, reasonText?: string) {
+  apply(id, { type: "abandonner", reason, reasonText }, "Séance abandonnée. Raison notée.");
+}
+
+export function excuse(id: string, motive: ConstraintMotive, detail?: string) {
+  const s = sessionById(id);
+  if (s?.status === "manquee") apply(id, { type: "corriger_excusee", motive, detail }, "Séance excusée. Ta série ne bouge pas.");
+  else apply(id, { type: "excuser", motive, detail }, "Séance excusée. Ta série ne bouge pas.");
+}
+
+export function giveReason(id: string, reason: ExcuseReason, reasonText?: string) {
+  apply(id, { type: "donner_raison", reason, reasonText }, `Raison notée : ${reason.toLowerCase()}. Elle va au casier.`);
+}
+
+/** Report : confrontation d'abord si le seuil d'exigence est atteint. */
+export function submitReport(id: string, request: ReportRequest) {
+  const s = get();
+  const c = confrontation(s.sessions, s.now, s.coach.demand);
+  if (c.needed) set({ sheet: null, confront: { id, rank: c.rank, request } });
+  else doReport(id, request);
+}
+
+export function doReport(id: string, request: ReportRequest): Session | null {
+  const s = get();
+  const cur = sessionById(id, s);
+  if (!cur) return null;
+  const res = applyReport(cur, request, s.now, s.sessions, newId("r"));
+  if (!res.ok) {
+    toast(res.errors.includes("max_atteint") ? "Deux reports déjà. Cette séance ne se déplace plus." : "Report impossible avec ces choix.");
+    return null;
+  }
+  const before = snapshotUndo();
+  const sessions = [...replace(s.sessions, res.trace), res.created];
+  commit({ sessions }, `Séance reportée à ${DAY_LONG[weekday(request.to.date)]}, ${formatTime(request.to.time)}.`, before);
+  return res.created;
+}
+
+/** Séance exceptionnelle. */
+export function addExtra(date: IsoDate, time: HourMinute): Session {
+  const s = get();
+  const created: Session = { id: newId("x"), date, time, status: "prevue", extra: true };
+  commit({ sessions: [...s.sessions, created] }, `Séance ajoutée : ${formatDate(date)}, ${formatTime(time)}.`, snapshotUndo());
+  return created;
+}
+
+export function resumePause() {
+  const before = snapshotUndo();
+  commit({ pause: null }, "Pause levée. On reprend.", before);
+}
+
+/* ---------- Temps simulé ---------- */
+
+let lastPhase: { id: string; phase: ReminderPhase } | null = null;
+
+/**
+ * Avance l'horloge : transitions automatiques (Manquée, À valider), relance en bandeau quand l'app est ouverte,
+ * trace « Séance manquée » dans le fil, message du lendemain d'une manquée.
+ */
+export function applyTime(now: Instant, silent = false) {
+  const s = get();
+  const prevNow = s.now;
+  const sessions = s.sessions.map((x) => advance(x, now, timing(s)));
+  const day = instantDate(now);
+  const cur = currentSession(sessions, day);
+  const ctx = { settings: s.notifications, paused: !!s.pause };
+  let banner: Banner | null = null;
+  const thread = s.thread.slice();
+
+  sessions.forEach((x, i) => {
+    const before = s.sessions[i]!;
+    if (x.status === "manquee" && before.status === "prevue") {
+      thread.push({
+        kind: "action",
+        id: newId("a"),
+        at: x.missedAt ?? now,
+        status: "manquee",
+        title: "Séance manquée",
+        detail: `${formatDate(x.date)} · sans réponse aux relances`,
+      });
+    }
+  });
+
+  if (!silent && !s.firstDay) {
+    const prevCur = currentSession(s.sessions, instantDate(prevNow));
+    if (cur && cur.status === "prevue") {
+      const p = reminderPhase(cur, now);
+      const prevP = prevCur?.id === cur.id && instantDate(prevNow) === day ? reminderPhase(cur, prevNow) : 0;
+      const keys: ReminderKey[] = ["rappel", "confirmation", "relance", "derniere"];
+      if (p >= 1 && p <= 4 && p !== prevP && (lastPhase?.id !== cur.id || lastPhase.phase !== p)) {
+        const key = keys[p - 1]!;
+        const offset = s.notifications.scenario.find((r) => r.key === key)?.offsetMin ?? 0;
+        if (canSend(key, addMinutes(instant(cur.date, cur.time), offset), ctx)) {
+          const n = notificationForPhase(p, cur, now);
+          banner = { title: n.title, body: n.body, to: "interpellation" };
+        }
+        lastPhase = { id: cur.id, phase: p };
+      }
+    } else if (cur && cur.status === "a_valider" && prevCur?.id === cur.id && prevCur.status === "confirmee") {
+      const offset = s.notifications.scenario.find((r) => r.key === "bilan")?.offsetMin ?? 90;
+      if (canSend("bilan", addMinutes(instant(cur.date, cur.time), offset), ctx)) {
+        banner = { title: "Alors, c'est fait ?", body: "Valide ta séance, ça prend 5 secondes.", to: "interpellation" };
+      }
+    } else if (
+      !cur &&
+      day > instantDate(prevNow) &&
+      timeToMinutes(instantTime(now)) >= 540 &&
+      yesterdayMissed(sessions, day) &&
+      s.coach.frequency !== "min" &&
+      canSend("relance", now, ctx)
+    ) {
+      banner = { ...MISSED_NEXT_DAY, to: "coach" };
+    }
+  }
+  if (banner) thread.push({ kind: "coach", id: newId("c"), at: now, tag: "Relance", text: `${banner.title} ${banner.body}` });
+
+  set({
+    now,
+    sessions,
+    thread,
+    seconds: 0,
+    ...(banner ? { banner, unread: true } : {}),
+  });
+}
+
+/** Une seconde réelle : le chrono avance ; toutes les 60 secondes, une minute simulée passe. */
+export function tickSecond() {
+  const s = get();
+  if (s.seconds >= 59) applyTime(addMinutes(s.now, 1));
+  else set({ seconds: s.seconds + 1 });
+}
+
+export function minutesUntil(date: IsoDate, time: HourMinute, now: Instant = get().now): number {
+  return minutesBetween(now, instant(date, time));
+}
+
+/* ---------- Réglages divers ---------- */
+
+export function setConditions(patch: Partial<Conditions>) {
+  set((s) => ({ conditions: { ...s.conditions, ...patch } }));
+}
+
+export function openSheet(sheet: SheetState) {
+  set({ sheet });
+}
+
+export function closeSheet() {
+  set({ sheet: null });
+}
+
+export function askConfirm(c: ConfirmDialog) {
+  set({ confirm: c });
+}
+
+export type { SessionStatus, Feel };

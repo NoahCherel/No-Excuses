@@ -1,15 +1,100 @@
 import * as mock from "@/data/mock";
-import type { CalendarContext, Session } from "@/domain/types";
+import type {
+  CoachSettings,
+  Commitment,
+  Exercise,
+  GoalChange,
+  Memory,
+  NotificationSettings,
+  PausePeriod,
+  ProgramDay,
+  Session,
+  Template,
+  ThreadItem,
+} from "@/domain/types";
 
-/** Point d'accès aux données. L'adaptateur mock sera remplacé par l'API ; les interfaces s'étofferont aux étapes suivantes. */
-export interface SessionsApi {
-  list(): Promise<Session[]>;
-  calendar(): Promise<CalendarContext>;
-  now(): string;
+/**
+ * Accès aux données. L'adaptateur mock lit data/mock.ts ; une API réelle implémentera les mêmes interfaces.
+ * Les écritures passent par `save*` : sans serveur, elles ne font rien de plus que l'état local.
+ */
+
+export interface Profile {
+  firstName: string;
+  email: string;
+  signupDate: string;
+  sportGoal: string;
+  gym: string;
+  durationMin: number;
 }
 
-export const sessionsApi: SessionsApi = {
-  list: async () => structuredClone(mock.sessions),
-  calendar: async () => structuredClone(mock.calendar),
-  now: () => mock.DEMO_NOW,
+export interface Snapshot {
+  now: string;
+  profile: Profile;
+  commitment: Commitment;
+  program: ProgramDay[];
+  goals: GoalChange[];
+  pauses: PausePeriod[];
+  sessions: Session[];
+  coach: CoachSettings;
+  notifications: NotificationSettings;
+  verification: { photo: boolean; gps: boolean; photoRetention: "30" | "jamais" };
+  memories: Memory[];
+  thread: ThreadItem[];
+  templates: Template[];
+  exercises: Exercise[];
+}
+
+export interface DataApi {
+  load(): Promise<Snapshot>;
+  save(patch: Partial<Snapshot>): Promise<void>;
+}
+
+export interface AuthApi {
+  sendCode(email: string): Promise<void>;
+  verify(code: string): Promise<"ok" | "faux" | "expire">;
+}
+
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+export function mockSnapshot(): Snapshot {
+  return structuredClone({
+    now: mock.DEMO_NOW,
+    profile: {
+      firstName: mock.user.firstName,
+      email: mock.user.email,
+      signupDate: mock.user.signupDate,
+      sportGoal: mock.user.sportGoal,
+      gym: mock.user.gym,
+      durationMin: mock.user.durationMin,
+    },
+    commitment: mock.commitment,
+    program: mock.program,
+    goals: mock.calendar.goals,
+    pauses: mock.pauses,
+    sessions: mock.sessions,
+    coach: mock.coachSettings,
+    notifications: mock.notificationSettings,
+    verification: { photo: mock.verification.photo, gps: mock.verification.gps, photoRetention: "30" },
+    memories: mock.memories,
+    thread: mock.thread,
+    templates: mock.templates,
+    exercises: mock.exercises,
+  });
+}
+
+export const dataApi: DataApi = {
+  load: async () => {
+    await wait(0);
+    return mockSnapshot();
+  },
+  save: async () => {},
 };
+
+/** Connexion de démonstration : 123456 passe, 000000 a expiré, le reste est faux. */
+export const authApi: AuthApi = {
+  sendCode: () => wait(900),
+  verify: async (code) => (code === "123456" ? "ok" : code === "000000" ? "expire" : "faux"),
+};
+
+export const aiUsage = { model: mock.aiProvider.model, used: mock.aiProvider.messagesUsed, limit: mock.aiProvider.messagesLimit };
+export const devices = mock.devices;

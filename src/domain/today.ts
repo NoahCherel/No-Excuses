@@ -1,0 +1,126 @@
+import { addDays, addMinutes, instant, instantDate, instantTime, isBefore, minutesBetween, minutesToTime, timeToMinutes, weekStart } from "./dates";
+import { isOpen } from "./status";
+import type { HourMinute, Instant, IsoDate, Session } from "./types";
+
+/** Lecture de la journée : séance du jour, manquée d'hier, prochaine séance, situation du haut de l'accueil. */
+
+const byTime = (a: Session, b: Session) => instant(a.date, a.time).localeCompare(instant(b.date, b.time));
+
+export function sortSessions(list: Session[]): Session[] {
+  return list.slice().sort(byTime);
+}
+
+export function weekSessions(sessions: Session[], today: IsoDate): Session[] {
+  const monday = weekStart(today);
+  const sunday = addDays(monday, 6);
+  return sortSessions(sessions.filter((s) => s.date >= monday && s.date <= sunday));
+}
+
+/** Séance du jour : de préférence celle qui n'est pas une trace de report. */
+export function currentSession(sessions: Session[], today: IsoDate): Session | null {
+  const list = sortSessions(sessions.filter((s) => s.date === today));
+  return list.find((s) => s.status !== "reportee") ?? list[0] ?? null;
+}
+
+/** Séance manquée la veille (pour le constat du lendemain). */
+export function yesterdayMissed(sessions: Session[], today: IsoDate): Session | null {
+  const y = addDays(today, -1);
+  return sessions.find((s) => s.date === y && s.status === "manquee") ?? null;
+}
+
+/** Prochaine séance Prévue après `now`, hors séance du jour indiquée. */
+export function nextSession(sessions: Session[], now: Instant, exclude?: Session | null): Session | null {
+  return (
+    sortSessions(sessions).find(
+      (s) => s.status === "prevue" && s !== exclude && s.id !== exclude?.id && isBefore(now, instant(s.date, s.time)),
+    ) ?? null
+  );
+}
+
+/** Séance recréée par le report d'une trace. */
+export function reportedTarget(sessions: Session[], trace: Session): Session | null {
+  return sessions.find((s) => s.reportedFrom === trace.id) ?? null;
+}
+
+export type HomeMode =
+  | "pause"
+  | "premier"
+  | "prevue"
+  | "confirmee"
+  | "en_cours"
+  | "a_valider"
+  | "terminee"
+  | "reportee"
+  | "abandonnee"
+  | "manquee"
+  | "excusee"
+  | "objectif"
+  | "compromise"
+  | "repos";
+
+export interface HomeInput {
+  week: Session[];
+  current: Session | null;
+  missedYesterday: Session | null;
+  paused: boolean;
+  firstDay: boolean;
+  held: number;
+  goal: number;
+}
+
+/** Situation du haut de l'accueil (docs/BRIEF.md, « Accueil »). */
+export function homeMode(i: HomeInput): HomeMode {
+  if (i.paused) return "pause";
+  if (i.firstDay) return "premier";
+  if (i.held >= i.goal && i.goal > 0 && (!i.current || i.current.status === "terminee")) return "objectif";
+  if (i.current) return i.current.status;
+  if (i.missedYesterday) return "manquee";
+  const open = i.week.filter((s) => isOpen(s.status)).length;
+  if (i.week.length && i.held + open < i.goal) return "compromise";
+  return "repos";
+}
+
+/** Phase de relance d'une séance Prévue : 0 calme, 1 rappel, 2 confirmation, 3 relance, 4 dernière vérification, 5 au-delà. */
+export type ReminderPhase = 0 | 1 | 2 | 3 | 4 | 5;
+
+export function reminderPhase(s: Pick<Session, "date" | "time">, now: Instant): ReminderPhase {
+  const r = minutesBetween(instant(s.date, s.time), now);
+  if (r < -90) return 0;
+  if (r < -30) return 1;
+  if (r < 0) return 2;
+  if (r < 60) return 3;
+  if (r < 90) return 4;
+  return 5;
+}
+
+export interface AddOption {
+  date: IsoDate;
+  time: HourMinute;
+}
+
+/**
+ * Créneaux pour une séance exceptionnelle cette semaine : jours libres jusqu'à dimanche,
+ * 19 h 30 en semaine, 10 h le week-end ; aujourd'hui en soirée, la demi-heure d'après la suivante, jamais après 22 h 30.
+ */
+export function addOptions(sessions: Session[], now: Instant): AddOption[] {
+  const today = instantDate(now);
+  const sunday = addDays(weekStart(today), 6);
+  const minutes = timeToMinutes(instantTime(now));
+  const out: AddOption[] = [];
+  for (let d = today; d <= sunday; d = addDays(d, 1)) {
+    if (sessions.some((s) => s.date === d)) continue;
+    const weekend = d >= addDays(weekStart(today), 5);
+    let t = weekend ? 600 : 1170;
+    if (d === today) {
+      t = minutes < 1140 ? 1170 : (Math.floor(minutes / 30) + 2) * 30;
+      if (t > 1350) continue;
+    }
+    out.push({ date: d, time: minutesToTime(t) });
+  }
+  return out;
+}
+
+/** Limite de correction d'une manquée : T + durée + 30 min + 24 h. */
+export function correctionDeadline(s: Session, durationMin: number): Instant {
+  return addMinutes(instant(s.date, s.time), durationMin + 30 + 1440);
+}

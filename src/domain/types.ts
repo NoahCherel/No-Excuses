@@ -28,6 +28,8 @@ export interface Session {
   /** Validée en direct ou déclarée après coup. */
   proof?: Proof;
   confirmedAt?: Instant;
+  /** Première réponse à la relance (J'y vais, report, abandon, excuse) : les relances s'arrêtent là. */
+  answeredAt?: Instant;
   arrivedAt?: Instant;
   endedAt?: Instant;
   durationMin?: number;

@@ -111,7 +111,7 @@ export function transition(
 
   switch (event.type) {
     case "confirmer":
-      return ok({ ...s, status: "confirmee", confirmedAt: now });
+      return ok({ ...s, status: "confirmee", confirmedAt: now, answeredAt: s.answeredAt ?? now });
 
     case "reporter": {
       const err = reasonError(event.reason, event.reasonText);
@@ -121,6 +121,7 @@ export function transition(
         status: "reportee",
         reportedTo: event.to,
         reportedAt: now,
+        answeredAt: s.answeredAt ?? now,
         reason: event.reason,
         reasonText: event.reasonText,
       });
@@ -129,12 +130,12 @@ export function transition(
     case "abandonner": {
       const err = reasonError(event.reason, event.reasonText);
       if (err) return fail(err);
-      return ok({ ...s, status: "abandonnee", reason: event.reason, reasonText: event.reasonText });
+      return ok({ ...s, status: "abandonnee", reason: event.reason, reasonText: event.reasonText, answeredAt: s.answeredAt ?? now });
     }
 
     case "excuser":
       if (!event.motive) return fail("motif_requis");
-      return ok({ ...s, status: "excusee", motive: event.motive, motiveDetail: event.detail });
+      return ok({ ...s, status: "excusee", motive: event.motive, motiveDetail: event.detail, answeredAt: s.answeredAt ?? now });
 
     case "arriver":
       return ok({ ...s, status: "en_cours", arrivedAt: now });

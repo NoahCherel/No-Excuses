@@ -1,0 +1,111 @@
+import { useMemo } from "react";
+import {
+  attendanceTrend,
+  attendanceWindow,
+  regularity,
+  weekGoal,
+  weekSummary,
+  type WeekSummary,
+} from "@/domain/attendance";
+import { addDays, instant, instantDate, isoWeek, weekStart } from "@/domain/dates";
+import { capitalize, DAY_LONG, formatDate, formatTime } from "@/domain/format";
+import { weekdayReports } from "@/domain/reports";
+import { bestStreak, consecutiveSessions, currentStreak } from "@/domain/streak";
+import { currentSession, nextSession, weekSessions, yesterdayMissed } from "@/domain/today";
+import { weekday } from "@/domain/dates";
+import type { Session } from "@/domain/types";
+import { calendarOf, useApp, type AppState } from "./app";
+
+/** Chiffres dérivés des séances : tout passe par domain/, rien n'est recalculé dans les composants. */
+
+export interface Stats {
+  today: string;
+  weekNumber: number;
+  week: Session[];
+  summary: WeekSummary;
+  held: number;
+  goal: number;
+  current: Session | null;
+  missedYesterday: Session | null;
+  next: Session | null;
+  /** « Mercredi, 19 h 30 » ou « Lundi prochain, 19 h 30 ». */
+  nextLong: string | null;
+  /** « mercredi » */
+  nextDay: string | null;
+  attendance8: { held: number; counted: number; rate: number | null };
+  trend: number | null;
+  regularity: ReturnType<typeof regularity> | null;
+  streak: number;
+  record: { weeks: number; from: string | null; to: string | null };
+  consecutive: { count: number; since: string | null };
+  mondays: { reported: number; total: number };
+  last8: { label: string; held: number; failed: number; excused: number; paused: boolean }[];
+  recent: Session[];
+}
+
+export function deriveStats(s: Pick<AppState, "sessions" | "now" | "profile" | "program" | "goals" | "pauses" | "firstDay">): Stats {
+  const cal = calendarOf(s);
+  const day = instantDate(s.now);
+  const monday = weekStart(day);
+  const week = weekSessions(s.sessions, day);
+  const summary = weekSummary(monday, s.sessions, cal, s.now);
+  const goal = Math.max(1, weekGoal(monday, s.sessions, cal).goal || summary.goal);
+  const current = currentSession(s.sessions, day);
+  const next = nextSession(s.sessions, s.now, current);
+  const p0 = s.program[0];
+  const nextLong = next
+    ? `${capitalize(DAY_LONG[weekday(next.date)]!)}, ${formatTime(next.time)}`
+    : p0
+      ? `${capitalize(DAY_LONG[p0.weekday]!)} prochain, ${formatTime(p0.time)}`
+      : null;
+  const att = attendanceWindow(s.sessions, s.now, 8);
+  const trend = attendanceTrend(s.sessions, s.now, 4);
+  const reg4 = attendanceWindow(s.sessions, s.now, 4).rate;
+  const last8 = Array.from({ length: 8 }, (_, i) => {
+    const w = addDays(monday, -7 * (8 - i));
+    const ws = weekSummary(w, s.sessions, cal, s.now);
+    return { label: `S${isoWeek(w)}`, held: ws.held, failed: ws.failed, excused: ws.excused, paused: ws.state === "pause" };
+  });
+  const recent = s.sessions
+    .filter((x) => x.status === "terminee" && instant(x.date, x.time) <= s.now)
+    .sort((a, b) => instant(b.date, b.time).localeCompare(instant(a.date, a.time)))
+    .slice(0, 3);
+  return {
+    today: day,
+    weekNumber: isoWeek(day),
+    week,
+    summary,
+    held: summary.held,
+    goal,
+    current,
+    missedYesterday: current ? null : yesterdayMissed(s.sessions, day),
+    next,
+    nextLong,
+    nextDay: next ? DAY_LONG[weekday(next.date)]! : p0 ? DAY_LONG[p0.weekday]! : null,
+    attendance8: { held: att.held, counted: att.counted, rate: att.rate },
+    trend: trend.delta,
+    regularity: reg4 === null ? null : regularity(reg4),
+    streak: currentStreak(s.sessions, cal, s.now).weeks,
+    record: bestStreak(s.sessions, cal, s.now),
+    consecutive: consecutiveSessions(s.sessions),
+    mondays: weekdayReports(s.sessions, 0, 6),
+    last8,
+    recent,
+  };
+}
+
+export function useStats(): Stats {
+  const sessions = useApp((s) => s.sessions);
+  const now = useApp((s) => s.now);
+  const profile = useApp((s) => s.profile);
+  const program = useApp((s) => s.program);
+  const goals = useApp((s) => s.goals);
+  const pauses = useApp((s) => s.pauses);
+  const firstDay = useApp((s) => s.firstDay);
+  return useMemo(
+    () => deriveStats({ sessions, now, profile, program, goals, pauses, firstDay }),
+    [sessions, now, profile, program, goals, pauses, firstDay],
+  );
+}
+
+export const sessionTitle = (s: Session) => `${capitalize(formatDate(s.date))} · ${formatTime(s.time)}`;

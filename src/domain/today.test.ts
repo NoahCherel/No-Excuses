@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import { mk } from "./__fixtures__/session";
+import { addOptions, currentSession, homeMode, nextSession, reminderPhase, yesterdayMissed, type HomeInput } from "./today";
+
+const base = (p: Partial<HomeInput> = {}): HomeInput => ({
+  week: [],
+  current: null,
+  missedYesterday: null,
+  paused: false,
+  firstDay: false,
+  held: 0,
+  goal: 3,
+  ...p,
+});
+
+describe("haut de l'accueil : la situation", () => {
+  it("mode pause et premier jour passent avant tout", () => {
+    expect(homeMode(base({ paused: true, current: mk() }))).toBe("pause");
+    expect(homeMode(base({ firstDay: true, current: mk() }))).toBe("premier");
+  });
+
+  it("la séance du jour donne son statut", () => {
+    for (const status of ["prevue", "confirmee", "en_cours", "a_valider", "terminee", "reportee", "abandonnee", "manquee", "excusee"] as const) {
+      expect(homeMode(base({ current: mk({ status }), held: 0 }))).toBe(status);
+    }
+  });
+
+  it("objectif atteint : « 3 sur 3 », quand la séance du jour est terminée ou absente", () => {
+    expect(homeMode(base({ held: 3, current: mk({ status: "terminee" }) }))).toBe("objectif");
+    expect(homeMode(base({ held: 3 }))).toBe("objectif");
+    expect(homeMode(base({ held: 3, current: mk({ status: "prevue" }) }))).toBe("prevue");
+  });
+
+  it("lendemain d'une manquée : le constat", () => {
+    expect(homeMode(base({ missedYesterday: mk({ status: "manquee" }) }))).toBe("manquee");
+  });
+
+  it("semaine compromise : l'objectif n'est plus atteignable avec les séances restantes", () => {
+    const week = [mk({ status: "manquee" }), mk({ status: "abandonnee" }), mk({ status: "prevue" })];
+    expect(homeMode(base({ week }))).toBe("compromise");
+  });
+
+  it("jour de repos sinon", () => {
+    expect(homeMode(base({ week: [mk({ status: "terminee" }), mk(), mk()], held: 1 }))).toBe("repos");
+  });
+});
+
+describe("lecture de la journée", () => {
+  it("la séance du jour préfère la séance recréée à la trace de report", () => {
+    const trace = mk({ status: "reportee" });
+    const extra = mk({ time: "21:00" });
+    expect(currentSession([trace, extra], "2026-11-09")).toBe(extra);
+    expect(currentSession([trace], "2026-11-09")).toBe(trace);
+  });
+
+  it("la manquée d'hier", () => {
+    const m = mk({ date: "2026-11-09", status: "manquee" });
+    expect(yesterdayMissed([m], "2026-11-10")).toBe(m);
+  });
+
+  it("la prochaine séance prévue, hors séance du jour", () => {
+    const mon = mk();
+    const wed = mk({ date: "2026-11-11" });
+    expect(nextSession([mon, wed], "2026-11-09T18:12", mon)).toBe(wed);
+  });
+});
+
+describe("phases de relance (séance à 19 h 30)", () => {
+  it.each([
+    ["17:59", 0],
+    ["18:00", 1],
+    ["18:59", 1],
+    ["19:00", 2],
+    ["19:30", 3],
+    ["20:30", 4],
+    ["21:00", 5],
+  ])("à %s : phase %s", (t, p) => {
+    expect(reminderPhase(mk(), `2026-11-09T${t}`)).toBe(p);
+  });
+});
+
+describe("ajouter une séance cette semaine", () => {
+  it("jours libres jusqu'à dimanche : 19 h 30 en semaine, 10 h le week-end", () => {
+    const list = [mk(), mk({ date: "2026-11-11" }), mk({ date: "2026-11-13" })];
+    expect(addOptions(list, "2026-11-10T08:00")).toEqual([
+      { date: "2026-11-10", time: "19:30" },
+      { date: "2026-11-12", time: "19:30" },
+      { date: "2026-11-14", time: "10:00" },
+      { date: "2026-11-15", time: "10:00" },
+    ]);
+  });
+
+  it("aujourd'hui en soirée : la demi-heure d'après la suivante, jamais après 22 h 30", () => {
+    expect(addOptions([], "2026-11-12T19:10")[0]).toEqual({ date: "2026-11-12", time: "20:00" });
+    expect(addOptions([], "2026-11-12T22:00")[0]?.date).toBe("2026-11-13");
+  });
+});
