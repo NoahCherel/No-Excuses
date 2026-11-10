@@ -1,0 +1,78 @@
+import { dayNumber, timeToMinutes, weekday } from "./dates";
+import type { HourMinute, IsoDate } from "./types";
+
+export const DAY_SHORT = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."] as const;
+export const DAY_LONG = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"] as const;
+export const MONTH_SHORT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."] as const;
+export const MONTH_LONG = [
+  "janvier", "février", "mars", "avril", "mai", "juin",
+  "juillet", "août", "septembre", "octobre", "novembre", "décembre",
+] as const;
+
+const NBSP = " ";
+
+export function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function parts(date: IsoDate) {
+  const d = new Date(dayNumber(date) * 86_400_000);
+  return { day: d.getUTCDate(), month: d.getUTCMonth(), year: d.getUTCFullYear() };
+}
+
+/** « lun. 9 nov. » */
+export function formatDate(date: IsoDate): string {
+  const { day, month } = parts(date);
+  return `${DAY_SHORT[weekday(date)]} ${day} ${MONTH_SHORT[month]}`;
+}
+
+/** « 9 nov. » */
+export function formatDayMonth(date: IsoDate): string {
+  const { day, month } = parts(date);
+  return `${day} ${MONTH_SHORT[month]}`;
+}
+
+/** « lundi 9 novembre » */
+export function formatDateLong(date: IsoDate): string {
+  const { day, month } = parts(date);
+  return `${DAY_LONG[weekday(date)]} ${day} ${MONTH_LONG[month]}`;
+}
+
+/** « 19 h 30 », « 19 h » */
+export function formatTime(time: HourMinute): string {
+  const m = timeToMinutes(time);
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return r ? `${h} h ${String(r).padStart(2, "0")}` : `${h} h`;
+}
+
+/** « 54 min », « 1 h 07 », « 2 h » */
+export function formatDuration(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const r = minutes % 60;
+  return r ? `${h} h ${String(r).padStart(2, "0")}` : `${h} h`;
+}
+
+/** « 83 % » (espace insécable) */
+export function formatPercent(value: number): string {
+  return `${Math.round(value)}${NBSP}%`;
+}
+
+/** « + 33 points », « − 5 points », « 0 point » */
+export function formatPoints(delta: number): string {
+  const n = Math.round(delta);
+  if (n === 0) return "0 point";
+  const unit = Math.abs(n) > 1 ? "points" : "point";
+  return `${n > 0 ? "+" : "−"} ${Math.abs(n)} ${unit}`;
+}
+
+/** « 2,4 » */
+export function formatDecimal(value: number, digits = 1): string {
+  return value.toFixed(digits).replace(".", ",");
+}
+
+/** « 4 sur 3 » */
+export function formatCount(held: number, goal: number): string {
+  return `${held} sur ${goal}`;
+}

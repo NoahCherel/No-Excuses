@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>No Excuses — notifications</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,100..900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.ne{--fond:#0B0D0C;--surface-1:#151917;--surface-2:#1E2320;--bordure:#2A302C;--contour:#4A524C;--texte:#F4F6F1;--texte-2:#8E968F;--accent:#B6FF2E;--tension:#FF6A2B;--echec:#FF4D4D;font-family:'Geist',system-ui,-apple-system,sans-serif;color:var(--texte);background:var(--fond);font-size:16px;line-height:1.4;-webkit-font-smoothing:antialiased}
+.ne *{box-sizing:border-box}
+.ne .d{font-family:'Big Shoulders','Big Shoulders Display','Arial Narrow',Impact,sans-serif;font-weight:900;text-transform:uppercase;font-variant-numeric:tabular-nums;line-height:.95;letter-spacing:.005em}
+.ne .lab{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--texte-2);font-weight:600}
+</style>
+</helmet>
+<div class="ne" style="width: 1280px; height: 900px; padding: 28px; display: flex; gap: 48px">
+
+  <!-- Écran verrouillé : soirée sans réponse, 20 h 31 -->
+  <div style="width: 390px; height: 844px; flex: none; border-radius: 44px; border: 1px solid var(--bordure); background: #050605; padding: 84px 12px 34px; display: flex; flex-direction: column; gap: 8px; overflow: hidden">
+    <div style="text-align: center; display: flex; flex-direction: column; gap: 2px; margin-bottom: 18px">
+      <span style="font-size: 18px; font-weight: 500">lundi 9 novembre</span>
+      <span style="font-size: 92px; font-weight: 600; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums">20:31</span>
+    </div>
+    <sc-for list="{{stack}}" as="n" hint-placeholder-count="4">
+      <div style="display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: 22px; background: var(--surface-2)">
+        <svg width="40" height="40" viewBox="0 0 100 100" aria-hidden="true" style="flex: none"><rect width="100" height="100" rx="22" fill="#B6FF2E"></rect><path d="M20 78V22h16l22 31V22h14v56H57L34 46v32z" fill="#0B0D0C"></path><rect x="76" y="64" width="14" height="14" fill="#0B0D0C"></rect></svg>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0">
+          <div style="display: flex; justify-content: space-between; gap: 8px; align-items: baseline">
+            <span style="font-weight: 600; font-size: 15px">{{n.t}}</span>
+            <span style="font-size: 12px; color: var(--texte-2); white-space: nowrap">{{n.ago}}</span>
+          </div>
+          <span style="font-size: 14px; opacity: .86">{{n.b}}</span>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+
+  <!-- Scénario complet -->
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 20px; padding-top: 8px">
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span class="lab">Notifications · séance à 19 h 30</span>
+      <h1 class="d" style="margin: 0; font-size: 56px; color: var(--tension)">Un titre, un corps. Pas de bouton.</h1>
+      <p style="margin: 0; color: var(--texte-2); max-width: 640px">Sur iPhone, une notification web ne porte ni action ni image. Un toucher ouvre l'écran d'interpellation, où la réponse tient en un geste. Titre : 50 caractères au plus. Corps : 120 au plus.</p>
+    </div>
+
+    <div style="display: flex; flex-direction: column">
+      <div style="display: grid; grid-template-columns: 170px 64px minmax(0, 1fr) 190px; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--contour)">
+        <span class="lab">Moment</span><span class="lab">Heure</span><span class="lab">Titre et corps</span><span class="lab">Ouvre</span>
+      </div>
+      <sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+        <div style="display: grid; grid-template-columns: 170px 64px minmax(0, 1fr) 190px; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--bordure); align-items: start">
+          <span style="font-size: 14px; color: var(--texte-2)">{{r.m}}</span>
+          <span class="d" style="font-size: 20px">{{r.h}}</span>
+          <span style="display: flex; flex-direction: column; gap: 2px">
+            <span style="font-weight: 600; font-size: 15px">{{r.t}}</span>
+            <span style="font-size: 14px; color: var(--texte-2)">{{r.b}}</span>
+          </span>
+          <span style="font-size: 14px; color: {{r.c}}">{{r.o}}</span>
+        </div>
+      </sc-for>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 32px; font-size: 14px; color: var(--texte-2)">
+      <span>Je confirme : les relances s'arrêtent jusqu'au bilan.</span>
+      <span>Je reporte, j'abandonne ou je suis excusé : tout s'arrête pour cette séance.</span>
+      <span>Aucune réponse : Manquée à 21 h, sans notification de plus ce soir-là.</span>
+      <span>Rien ne part de 22 h à 8 h, ni au-delà de 6 relances par jour.</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const T = "#FF6A2B", N = "#8E968F";
+    const rows = [
+      { m: "T − 1 h 30, rappel", h: "18 h", t: "19 h 30, toujours d'actualité ?", b: "Sac prêt ou excuse prête ? Réponds maintenant.", o: "Interpellation · avant la séance", c: T },
+      { m: "T − 30 min, confirmation", h: "19 h", t: "Tu pars quand ?", b: "Dans 30 minutes, c'est l'heure. Dis-moi si tu y vas.", o: "Interpellation · avant la séance", c: T },
+      { m: "T, sans réponse", h: "19 h 30", t: "Silence radio.", b: "Ta séance commence. Tu y vas ou tu m'expliques.", o: "Interpellation · séance commencée", c: T },
+      { m: "T + 1 h, dernière vérification", h: "20 h 30", t: "Dernière chance pour ce soir.", b: "Sans réponse à 21 h, je note cette séance comme manquée.", o: "Interpellation · séance commencée", c: T },
+      { m: "T + 1 h 30, bilan", h: "21 h", t: "Alors, c'est fait ?", b: "Valide ta séance, ça prend 5 secondes.", o: "Interpellation · bilan", c: T },
+      { m: "Jour d'une séance reportée", h: "18 h", t: "Séance reportée : c'est ce soir.", b: "Hier, tu as dit mardi. On est mardi. 19 h 30.", o: "Interpellation · avant la séance", c: T },
+      { m: "Lendemain d'une séance manquée", h: "9 h", t: "Hier n'a pas eu lieu.", b: "On en parle deux minutes ?", o: "Coach", c: N },
+      { m: "Bilan du dimanche (V2)", h: "19 h", t: "Ta semaine : 3 sur 3.", b: "5 semaines de suite. Ton bilan est prêt.", o: "Bilan hebdomadaire", c: N }
+    ];
+    const stack = [
+      { t: rows[3].t, b: rows[3].b, ago: "il y a 1 min" },
+      { t: rows[2].t, b: rows[2].b, ago: "il y a 1 h 01" },
+      { t: rows[1].t, b: rows[1].b, ago: "il y a 1 h 31" },
+      { t: rows[0].t, b: rows[0].b, ago: "il y a 2 h 31" }
+    ];
+    return { rows: rows, stack: stack };
+  }
+}
+</script>
+</body>
+</html>

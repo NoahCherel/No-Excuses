@@ -1,0 +1,74 @@
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/big-shoulders";
+@import "tailwindcss";
+@import "./tokens.css";
+
+/* Les tokens de rôle deviennent des utilitaires Tailwind : bg-fond, text-accent, border-bordure… */
+@theme inline {
+  --color-fond: var(--fond);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-bordure: var(--bordure);
+  --color-contour: var(--contour);
+  --color-texte: var(--texte);
+  --color-texte-2: var(--texte-2);
+  --color-neutre: var(--neutre);
+  --color-accent: var(--accent);
+  --color-sur-accent: var(--sur-accent);
+  --color-tension: var(--tension);
+  --color-echec: var(--echec);
+  --color-hachure: var(--hachure);
+
+  --font-titre: var(--police-titre);
+  --font-texte: var(--police-texte);
+
+  --radius-carte: var(--rayon-carte);
+  --radius-bouton: var(--rayon-bouton);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--fond);
+    color: var(--texte);
+    font-family: var(--police-texte);
+    font-size: 16px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+  button {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  /* Titres et chiffres : Big Shoulders 900, majuscules, chiffres tabulaires. */
+  .affiche {
+    font-family: var(--police-titre);
+    font-weight: 900;
+    text-transform: uppercase;
+    font-variant-numeric: tabular-nums;
+    line-height: 0.95;
+    letter-spacing: 0.005em;
+  }
+  .libelle {
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--texte-2);
+    font-weight: 600;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

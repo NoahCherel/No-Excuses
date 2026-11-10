@@ -1,0 +1,36 @@
+/* Couleurs nommées par rôle : un thème clair se fera en redéfinissant ces variables. */
+:root {
+  --fond: #0B0D0C;
+  --surface-1: #151917;
+  --surface-2: #1E2320;
+  --bordure: #2A302C;
+  --contour: #4A524C;
+  --texte: #F4F6F1;
+  --texte-2: #8E968F;
+  --neutre: #8E968F;
+  --accent: #B6FF2E;
+  --sur-accent: #0B0D0C;
+  --tension: #FF6A2B;
+  --echec: #FF4D4D;
+  --hachure: #3A413C;
+
+  --police-titre: "Big Shoulders Variable", "Big Shoulders", "Arial Narrow", Impact, sans-serif;
+  --police-texte: "Geist Variable", "Geist", system-ui, -apple-system, sans-serif;
+
+  --rayon-carte: 20px;
+  --rayon-bouton: 14px;
+  --marge-ecran: 20px;
+  --cible: 44px;
+
+  --duree-courte: 150ms;
+  --duree: 200ms;
+  --duree-longue: 250ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duree-courte: 0ms;
+    --duree: 0ms;
+    --duree-longue: 0ms;
+  }
+}

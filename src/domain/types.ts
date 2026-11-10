@@ -1,0 +1,221 @@
+/** Modèle de données (docs/HANDOFF.md §5). Dates 'AAAA-MM-JJ', heures 'HH:mm', instants 'AAAA-MM-JJTHH:mm' en heure locale. */
+
+export type IsoDate = string;
+export type HourMinute = string;
+export type Instant = string;
+
+export type SessionStatus =
+  | "prevue"
+  | "confirmee"
+  | "en_cours"
+  | "a_valider"
+  | "terminee"
+  | "reportee"
+  | "abandonnee"
+  | "manquee"
+  | "excusee";
+
+export type ExcuseReason = "Fatigue" | "Manque de temps" | "Manque de motivation" | "Report au lendemain" | "Autre";
+export type ConstraintMotive = "Maladie" | "Blessure" | "Déplacement" | "Imprévu sérieux";
+export type Proof = "direct" | "apres";
+export type Feel = 1 | 2 | 3 | 4 | 5;
+
+export interface Session {
+  id: string;
+  date: IsoDate;
+  time: HourMinute;
+  status: SessionStatus;
+  /** Validée en direct ou déclarée après coup. */
+  proof?: Proof;
+  confirmedAt?: Instant;
+  arrivedAt?: Instant;
+  endedAt?: Instant;
+  durationMin?: number;
+  feel?: Feel;
+  note?: string;
+  /** Entrée en « À valider » : point de départ du délai de 24 h. */
+  awaitingSince?: Instant;
+  /** Passage en « Manquée » : point de départ de la correction possible pendant 24 h. */
+  missedAt?: Instant;
+  /** Manquée sans réponse aux relances (par opposition à « Je n'y suis pas allé »). */
+  autoMissed?: boolean;
+  /** Trace de report : où la séance est partie. */
+  reportedTo?: { date: IsoDate; time: HourMinute };
+  reportedAt?: Instant;
+  /** Séance recréée par un report : identifiant de la séance d'origine. */
+  reportedFrom?: string;
+  /** Nombre de reports déjà subis par cette séance (2 au plus). */
+  reportCount?: number;
+  /** Raison d'un report ou d'un abandon. */
+  reason?: ExcuseReason;
+  reasonText?: string;
+  /** Motif d'une séance excusée. */
+  motive?: ConstraintMotive;
+  motiveDetail?: string;
+  /** Raison donnée après coup à une séance manquée. */
+  lateExcuse?: ExcuseReason;
+  lateExcuseText?: string;
+  /** Séance exceptionnelle, ajoutée à la main. */
+  extra?: boolean;
+  templateId?: string;
+  plan?: SessionPlan;
+  log?: SetLog[][];
+  pendingSync?: boolean;
+}
+
+export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export interface ProgramDay {
+  /** 0 = lundi … 6 = dimanche. */
+  weekday: Weekday;
+  time: HourMinute;
+  templateId?: string;
+}
+
+export type Muscle =
+  | "Pectoraux"
+  | "Dos"
+  | "Épaules"
+  | "Biceps"
+  | "Triceps"
+  | "Quadriceps"
+  | "Ischios"
+  | "Fessiers"
+  | "Mollets"
+  | "Abdos"
+  | "Cardio";
+export type Equipment = "Barre" | "Haltères" | "Machine" | "Poulie" | "Poids du corps" | "Cardio";
+export type Intensity = "Léger" | "Modéré" | "Soutenu";
+
+export interface PlanItem {
+  exerciseId: string;
+  sets?: number;
+  reps?: number;
+  weightKg?: number;
+  seconds?: number;
+  minutes?: number;
+  intensity?: Intensity;
+  previousWeightKg?: number;
+  why?: string;
+}
+
+export interface SessionPlan {
+  templateId?: string;
+  name: string;
+  items: PlanItem[];
+  accepted?: boolean;
+}
+
+export interface Template {
+  id: string;
+  name: string;
+  items: PlanItem[];
+}
+
+export interface ExerciseMediaRef {
+  kind: "illustration" | "photo" | "video" | "gif";
+  src?: string;
+}
+
+export interface Exercise {
+  id: string;
+  name: string;
+  muscle: Muscle;
+  secondary: Muscle[];
+  equipment: Equipment;
+  kind: "force" | "temps" | "cardio";
+  level: 1 | 2 | 3;
+  tip: string;
+  own?: boolean;
+  media?: ExerciseMediaRef;
+}
+
+export interface SetLog {
+  reps?: number;
+  weightKg?: number;
+  seconds?: number;
+  minutes?: number;
+  done: boolean;
+}
+
+export type MemoryCategory = "Habitudes" | "Excuses" | "Ce qui marche" | "Contraintes";
+
+export interface Memory {
+  id: string;
+  category: MemoryCategory;
+  text: string;
+  origin: string;
+  date: IsoDate;
+}
+
+export interface Commitment {
+  text: string;
+  signedAt: IsoDate;
+}
+
+export interface PausePeriod {
+  from: IsoDate;
+  /** Dernier jour inclus. */
+  to: IsoDate;
+  motive: "Vacances" | "Blessure" | "Maladie" | "Autre";
+}
+
+export interface GoalChange {
+  /** Lundi à partir duquel l'objectif s'applique. */
+  from: IsoDate;
+  goal: number;
+}
+
+export type Demand = "souple" | "normale" | "stricte";
+export type Personality = "lucide" | "sergent" | "mentor";
+export type Tone = "pose" | "direct" | "sansfiltre";
+export type Frequency = "min" | "normale" | "soutenue";
+
+export interface CoachSettings {
+  personality: Personality;
+  tone: Tone;
+  demand: Demand;
+  frequency: Frequency;
+}
+
+export type ReminderKey = "rappel" | "confirmation" | "relance" | "insist" | "derniere" | "bilan";
+
+export interface ReminderStep {
+  key: ReminderKey;
+  label: string;
+  /** Décalage par rapport à T, en minutes. */
+  offsetMin: number;
+  enabled: boolean;
+}
+
+export interface NotificationSettings {
+  enabled: boolean;
+  permission: "granted" | "denied" | "default";
+  intensity: "legere" | "normale" | "insistante";
+  scenario: ReminderStep[];
+  maxPerDay: number;
+  quietFrom: HourMinute;
+  quietTo: HourMinute;
+  mutedWeekdays: Weekday[];
+  /** null : le ton du coach. */
+  tone: Tone | null;
+  sessionRecap: boolean;
+  sundayRecap: boolean;
+}
+
+/** Élément du fil du coach. */
+export type ThreadItem =
+  | { kind: "coach"; id: string; at: Instant; text: string; tag?: "Relance" }
+  | { kind: "me"; id: string; at: Instant; text: string }
+  | { kind: "action"; id: string; at: Instant; status: SessionStatus; title: string; detail: string }
+  | { kind: "graph"; id: string; at: Instant }
+  | { kind: "memory"; id: string; at: Instant; text: string };
+
+/** Ce dont le domaine a besoin pour juger une semaine. */
+export interface CalendarContext {
+  signupDate: IsoDate;
+  program: ProgramDay[];
+  /** Objectif hebdomadaire, éventuellement modifié au fil du temps. */
+  goals: GoalChange[];
+  pauses: PausePeriod[];
+}

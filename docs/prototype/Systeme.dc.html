@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>No Excuses — système visuel</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,100..900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.ne{--fond:#0B0D0C;--surface-1:#151917;--surface-2:#1E2320;--bordure:#2A302C;--contour:#4A524C;--texte:#F4F6F1;--texte-2:#8E968F;--accent:#B6FF2E;--tension:#FF6A2B;--echec:#FF4D4D;--neutre:#8E968F;--sur-accent:#0B0D0C;font-family:'Geist',system-ui,-apple-system,sans-serif;color:var(--texte);background:var(--fond);font-size:16px;line-height:1.4;-webkit-font-smoothing:antialiased}
+.ne *{box-sizing:border-box}
+.ne button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;margin:0}
+.ne .d{font-family:'Big Shoulders','Big Shoulders Display','Arial Narrow',Impact,sans-serif;font-weight:900;text-transform:uppercase;font-variant-numeric:tabular-nums;line-height:.95;letter-spacing:.005em}
+.ne .lab{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--texte-2);font-weight:600}
+.ne .ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ne .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;padding:0 16px;border-radius:14px;font-weight:600;font-size:16px}
+.ne .btn-p{background:var(--accent);color:var(--sur-accent);min-height:56px;font-size:17px;font-weight:700}
+.ne .btn-s{border:1px solid var(--contour);color:var(--texte)}
+.ne .btn-t{color:var(--texte);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--contour)}
+.ne .btn-d{background:var(--echec);color:var(--sur-accent);min-height:56px;font-weight:700}
+.ne .chip{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--contour);font-size:15px;font-weight:500}
+.ne .chip.on{background:var(--texte);color:var(--fond);border-color:var(--texte)}
+.ne .badge{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;border:1px solid currentColor;font-size:13px;font-weight:600;white-space:nowrap}
+.ne .sw{height:72px;border-radius:14px;border:1px solid var(--bordure)}
+@keyframes ne-spin{to{transform:rotate(360deg)}}
+@keyframes ne-pulse{0%,100%{box-shadow:0 0 0 0 rgba(182,255,46,.55)}50%{box-shadow:0 0 0 5px rgba(182,255,46,0)}}
+.ne .spin{animation:ne-spin .8s linear infinite}
+.ne .pulse{animation:ne-pulse 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.ne *{animation:none !important}}
+</style>
+</helmet>
+<div class="ne" style="width: 1280px; height: 1960px; padding: 48px; display: flex; flex-direction: column; gap: 40px">
+
+  <!-- Titre -->
+  <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 32px">
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span class="lab">Système visuel · lot 1</span>
+      <h1 class="d" style="margin: 0; font-size: 88px; color: var(--accent)">Noir. Typographique. Tendu.</h1>
+    </div>
+    <p style="margin: 0; max-width: 380px; color: var(--texte-2); font-size: 14px">Une seule couleur qui claque. Les couleurs portent un rôle, pas un nom de teinte : un thème clair reste possible en changeant neuf variables.</p>
+  </div>
+
+  <!-- Couleurs par rôle -->
+  <div style="display: flex; flex-direction: column; gap: 12px">
+    <span class="lab">Couleurs par rôle</span>
+    <div style="display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 12px">
+      <div style="display: flex; flex-direction: column; gap: 6px"><div class="sw" style="background: #0B0D0C"></div><span style="font-weight: 600; font-size: 14px">fond</span><span style="font-size: 12px; color: var(--texte-2)">#0B0D0C · écran</span></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div class="sw" style="background: #151917"></div><span style="font-weight: 600; font-size: 14px">surface-1</span><span style="font-size: 12px; color: var(--texte-2)">#151917 · cartes, feuilles</span></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div class="sw" style="background: #1E2320"></div><span style="font-weight: 600; font-size: 14px">surface-2</span><span style="font-size: 12px; color: var(--texte-2)">#1E2320 · surélevé</span></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div class="sw" style="background: #2A302C"></div><span style="font-weight: 600; font-size: 14px">bordure</span><span style="font-size: 12px; color: var(--texte-2)">#2A302C · 1 px</span></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div class="sw" style="background: #F4F6F1"></div><span style="font-weight: 600; font-size: 14px">texte</span><span style="font-size: 12px; color: var(--texte-2)">#F4F6F1</span></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div class="sw" style="background: #8E968F"></div><span style="font-weight: 600; font-size: 14px">texte-2 · neutre</span><span style="font-size: 12px; color: var(--texte-2)">#8E968F · à venir, excusée, pause</span></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div class="sw" style="background: #B6FF2E"></div><span style="font-weight: 600; font-size: 14px">accent</span><span style="font-size: 12px; color: var(--texte-2)">#B6FF2E · action, réussite</span></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div class="sw" style="background: #FF6A2B"></div><span style="font-weight: 600; font-size: 14px">tension</span><span style="font-size: 12px; color: var(--texte-2)">#FF6A2B · relance, report, à valider</span></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div class="sw" style="background: #FF4D4D"></div><span style="font-weight: 600; font-size: 14px">échec</span><span style="font-size: 12px; color: var(--texte-2)">#FF4D4D · manquée, abandon, destructif</span></div>
+    </div>
+  </div>
+
+  <!-- Typographie et composants -->
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px">
+    <div style="display: flex; flex-direction: column; gap: 16px">
+      <span class="lab">Typographie</span>
+      <div style="display: flex; flex-direction: column; gap: 4px"><span class="d" style="font-size: 56px">Tu y vas ou tu m'expliques.</span><span style="font-size: 12px; color: var(--texte-2)">Réplique du coach · Big Shoulders 900 · 56 pt, réduite à 46, 40 puis 36 selon la longueur</span></div>
+      <div style="display: flex; flex-direction: column; gap: 4px"><span class="d" style="font-size: 40px">83 % · 19 h 30 · 0 sur 3</span><span style="font-size: 12px; color: var(--texte-2)">Chiffres clés · 40 pt, chiffres tabulaires</span></div>
+      <div style="display: flex; flex-direction: column; gap: 4px"><span class="d" style="font-size: 28px">Titre d'écran et de feuille</span><span style="font-size: 12px; color: var(--texte-2)">Titres · 28 pt</span></div>
+      <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 16px">Texte courant en Geist, 16 pt. Lisible, neutre, il laisse la voix aux titres.</span><span style="font-size: 13px; color: var(--texte-2)">Légende en 13 pt. Jamais sous 12 pt.</span></div>
+      <div style="display: flex; flex-direction: column; gap: 4px"><span class="lab">Libellé de rubrique</span><span style="font-size: 12px; color: var(--texte-2)">13 pt, capitales espacées · base 4 pt · marges d'écran 20 pt · 16 pt entre les blocs · rayons 20, 14 et pastille</span></div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 16px">
+      <span class="lab">Boutons et états</span>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+        <button class="btn btn-p">J'y vais</button>
+        <button class="btn btn-p" style="transform: scale(.98); opacity: .8">Pressé</button>
+        <button class="btn btn-p" aria-label="Chargement"><svg class="ic spin" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"></path></svg><span>Envoi</span></button>
+        <button class="btn btn-p" disabled style="opacity: .35">Désactivé</button>
+        <button class="btn btn-s">Je reporte</button>
+        <button class="btn btn-t">Je n'irai pas</button>
+        <button class="btn btn-d">Abandonner la séance</button>
+        <div style="display: flex; gap: 8px; align-items: center"><span class="chip on">Fatigue</span><span class="chip">Manque de temps</span></div>
+      </div>
+      <span style="font-size: 12px; color: var(--texte-2)">Principal : plein, 56 pt, pleine largeur. Secondaire : contour. Tertiaire : texte. Destructif : rouge, toujours derrière une modale. Cibles de 44 pt au minimum.</span>
+      <span class="lab" style="margin-top: 8px">Confirmation brève et bandeau</span>
+      <div style="display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 4px 16px; border-radius: 14px; background: var(--texte); color: var(--fond)"><span style="flex: 1; font-size: 14px; font-weight: 600">Confirmée pour 19 h 30.</span><span style="font-weight: 700; text-decoration: underline; text-underline-offset: 3px">Annuler</span></div>
+      <div style="display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 20px; background: var(--surface-2); border: 1px solid var(--tension)">
+        <svg width="36" height="36" viewBox="0 0 100 100" aria-hidden="true" style="flex: none"><rect width="100" height="100" rx="22" fill="#B6FF2E"></rect><path d="M20 78V22h16l22 31V22h14v56H57L34 46v32z" fill="#0B0D0C"></path><rect x="76" y="64" width="14" height="14" fill="#0B0D0C"></rect></svg>
+        <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600; font-size: 15px">Tu pars quand ?</span><span style="font-size: 13px; color: var(--texte-2)">Relance en bandeau quand l'app est déjà ouverte.</span></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Les neuf statuts -->
+  <div style="display: flex; flex-direction: column; gap: 4px">
+    <span class="lab">Les neuf statuts de séance · couleur, icône et libellé, jamais la couleur seule</span>
+    <div style="display: grid; grid-template-columns: 170px 96px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 24px; padding: 10px 0; border-bottom: 1px solid var(--contour)">
+      <span class="lab">Badge</span><span class="lab">Case</span><span class="lab">Signification</span><span class="lab">Action principale</span><span class="lab">Effet sur l'assiduité</span>
+    </div>
+    <sc-for list="{{statuts}}" as="s" hint-placeholder-count="9">
+      <div style="display: grid; grid-template-columns: 170px 96px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 24px; padding: 8px 0; border-bottom: 1px solid var(--bordure); align-items: center">
+        <span><span class="badge" style="color: {{s.c}}"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{s.i}}"></path></svg><span>{{s.l}}</span></span></span>
+        <span class="{{s.cls}}" style="width: 84px; height: 68px; border-radius: 14px; border-width: 2px; border-style: {{s.bs}}; border-color: {{s.c}}; background: {{s.bg}}; color: {{s.fg}}; padding: 6px 8px; display: flex; flex-direction: column; justify-content: space-between">
+          <span style="display: flex; justify-content: space-between; align-items: center"><span class="d" style="font-size: 15px">Lun</span><svg class="ic" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" style="color: {{s.ic}}"><path d="{{s.i}}"></path></svg></span>
+          <span class="d" style="font-size: 24px">9</span>
+        </span>
+        <span style="font-size: 14px">{{s.sens}}</span>
+        <span style="font-size: 14px; font-weight: 600">{{s.action}}</span>
+        <span style="font-size: 14px; color: var(--texte-2)">{{s.effet}}</span>
+      </div>
+    </sc-for>
+  </div>
+
+  <!-- Monogramme -->
+  <div style="display: flex; gap: 48px; align-items: center">
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      <span class="lab">Icône d'écran d'accueil</span>
+      <div style="display: flex; gap: 20px; align-items: flex-end">
+        <svg width="120" height="120" viewBox="0 0 100 100" role="img" aria-label="Icône No Excuses, 120 px"><rect width="100" height="100" rx="22" fill="#B6FF2E"></rect><path d="M20 78V22h16l22 31V22h14v56H57L34 46v32z" fill="#0B0D0C"></path><rect x="76" y="64" width="14" height="14" fill="#0B0D0C"></rect></svg>
+        <svg width="60" height="60" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="22" fill="#B6FF2E"></rect><path d="M20 78V22h16l22 31V22h14v56H57L34 46v32z" fill="#0B0D0C"></path><rect x="76" y="64" width="14" height="14" fill="#0B0D0C"></rect></svg>
+        <svg width="29" height="29" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="22" fill="#B6FF2E"></rect><path d="M20 78V22h16l22 31V22h14v56H57L34 46v32z" fill="#0B0D0C"></path><rect x="76" y="64" width="14" height="14" fill="#0B0D0C"></rect></svg>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      <span class="lab">Écran de lancement</span>
+      <div style="width: 150px; height: 190px; border-radius: 20px; border: 1px solid var(--bordure); background: var(--fond); display: flex; align-items: center; justify-content: center">
+        <svg width="56" height="56" viewBox="0 0 100 100" role="img" aria-label="Monogramme seul sur fond noir"><path d="M20 78V22h16l22 31V22h14v56H57L34 46v32z" fill="#B6FF2E"></path><rect x="76" y="64" width="14" height="14" fill="#B6FF2E"></rect></svg>
+      </div>
+    </div>
+    <p style="margin: 0; flex: 1; color: var(--texte-2); font-size: 14px; max-width: 420px">Le monogramme : un N suivi d'un point carré. « Non. » Point final, pas de négociation. Lisible à 29 px, il se pose noir sur vert pour l'icône et vert sur noir au lancement. Le nom « No Excuses » est déclaré à un seul endroit du prototype.</p>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const V = "#B6FF2E", O = "#FF6A2B", R = "#FF4D4D", N = "#8E968F", T = "#F4F6F1", F = "#0B0D0C";
+    const RING = "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0";
+    const HATCH = "repeating-linear-gradient(135deg, #3A413C 0 5px, transparent 5px 10px)";
+    const row = (l, c, i, sens, action, effet, o) => Object.assign({ l: l, c: c, i: i, sens: sens, action: action, effet: effet, bs: "solid", bg: "transparent", fg: T, ic: c, cls: "" }, o || {});
+    return {
+      statuts: [
+        row("Prévue", N, RING, "Créneau à venir, sans réponse", "J'y vais", "Aucun pour l'instant"),
+        row("Confirmée", V, RING + "M9 12l2 2 4-4", "J'ai dit « J'y vais »", "J'arrive à la salle", "Aucun pour l'instant"),
+        row("En cours", V, "M10 2h4M12 14l3-3M4 14a8 8 0 1 0 16 0a8 8 0 1 0-16 0", "J'ai signalé mon arrivée", "Séance terminée", "Aucun pour l'instant", { cls: "pulse" }),
+        row("À valider", O, RING + "M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01", "Créneau passé après confirmation, sans bilan", "Je l'ai faite · Je n'y suis pas allé", "Aucun pour l'instant"),
+        row("Terminée", V, "M20 6L9 17l-5-5", "Séance validée", "Voir le bilan", "Compte comme tenue", { bg: V, fg: F, ic: F }),
+        row("Reportée", O, "M5 12h14M12 5l7 7-7 7", "Déplacée à une date et une heure précises", "Voir la nouvelle séance", "Neutre, le report reste enregistré", { bs: "dashed", fg: N }),
+        row("Abandonnée", R, RING + "M5.6 5.6l12.8 12.8", "Annulée par moi, sans nouvelle date", "Ajouter une séance de rattrapage", "Compte comme ratée", { bg: R, fg: F, ic: F }),
+        row("Manquée", R, "M18 6L6 18M6 6l12 12", "Créneau passé sans réponse, ou ratée déclarée", "En parler au coach", "Compte comme ratée", { bg: R, fg: F, ic: F }),
+        row("Excusée", N, "M5 12h14", "Vraie contrainte : maladie, blessure, déplacement, imprévu sérieux", "Voir la raison", "Retirée du calcul, ne casse pas la série", { bg: HATCH })
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
