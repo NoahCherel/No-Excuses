@@ -28,10 +28,15 @@ src/
   app/                 routes, layout iPhone (barre du bas) et ordinateur (barre latérale ≥ 1024 px)
   config/brand.ts      nom « No Excuses » déclaré ici, et nulle part ailleurs
   styles/tokens.css    couleurs par rôle (voir §2), polices
-  domain/              fonctions pures + tests : statuts, transitions, assiduité, série, reports, excuses
-  data/mock.ts         TOUTES les données fictives (un seul fichier, remplaçable par l'API)
-  api/                 interfaces + adaptateur mock (sessions, coach, notifications, auth)
+  domain/              fonctions pures + tests : statuts, transitions, assiduité, série, reports, excuses,
+                       progression des charges, programmes, actions du coach, séance en cours, conversations
+  data/mock.ts         TOUTES les données fictives de la démo (un seul fichier)
+  data/library.ts      bibliothèque d'exercices, commune à tous les comptes (pas des données fictives)
+  data/programs.ts     programmes prêts à l'emploi
+  api/                 interfaces, adaptateur de démo, Supabase, copie locale, push
   coach/               répliques de secours, réglages (personnalité, ton, exigence, fréquence), adaptateur IA
+  server/              logique des fonctions serveur (cron, push, prompt et réponses du coach)
+  store/               état (Zustand) : app, account, sync, cache, coach, planning, workout
   features/            accueil, seances, coach, historique, parametres, interpellation, workout, entree
   components/          StatusBadge, WeekCases, ActionCard, ContextCard, Sheet, Toast, Banner, Stepper,
                        ExerciseMedia, BodyMap, HoldToSign…
@@ -84,23 +89,27 @@ Transitions, règles de calcul et délais : `BRIEF.md`, sections « Statuts de s
 Ces points s'écartent du brief ou le précisent. Ils priment sur le brief.
 
 **Navigation et accueil**
-- L'onglet « Planning » s'appelle **« Séances »** et contient trois vues : Calendrier, Séances types, Exercices.
+- L'onglet « Planning » s'appelle **« Séances »** et contient quatre vues sur un seul niveau d'onglets : Semaine, Mois, Séances types, Exercices.
+- L'accueil montre, dans l'ordre : la réplique du coach et l'action du moment, l'assiduité et la série (visibles sans défiler), la semaine, les huit dernières semaines.
 - La couleur de « tension du jour » s'applique à la réplique du coach elle-même (vert → orange → vert).
 - Sous l'heure, une ligne « Ce soir : Haut du corps · 6 exercices, proposée par le coach » ouvre le contenu de la séance.
 
 **Contenu des séances** (ajouté au brief, qui le mettait hors périmètre)
 - L'assiduité reste le seul chiffre de l'accueil. Une séance sans aucune saisie compte comme tenue.
 - Le coach **propose** la séance du jour à partir de la séance type rattachée au jour, avec des ajustements de charge justifiés (« 62,5 kg au lieu de 60 kg : 4 × 8 tenues deux lundis de suite »). L'utilisateur accepte, ajuste ou choisit une autre séance type. Sans IA, la séance type s'affiche telle quelle.
-- Bibliothèque de 25 exercices (muscle principal, secondaires, matériel, niveau, consigne en étapes), exercices perso.
+- Bibliothèque d'une centaine d'exercices (muscle principal, secondaires, matériel, niveau, charge de référence, consigne), exercices perso. Sept programmes prêts à l'emploi.
 - Saisie : séries, répétitions, charge ; cardio en durée et intensité ; gainage en secondes.
-- **Mode séance** : un exercice à la fois, séries préremplies, un toucher par série, minuteur de repos 90 s, la dernière série d'un exercice enchaîne seule sur le suivant, la dernière de la séance ouvre le récapitulatif.
+- **Mode séance** : un exercice à la fois, séries préremplies, un toucher par série, minuteur de repos (90 s par défaut, réglable par exercice), la dernière série d'un exercice enchaîne seule sur le suivant, la dernière de la séance ouvre le récapitulatif.
 - **Récapitulatif** remplace le bilan rapide pour une séance suivie : durée, séries, volume, charges jamais atteintes, carte du corps, ressenti sur 5 en un toucher.
 - Les records ne sont **pas** un moment fort animé : une confirmation brève en séance et une phrase du coach.
 - Historique : carte des muscles travaillés (semaine en cours ou précédente) et progression de charge par exercice sur 8 semaines.
 - **Illustrations** : les pictogrammes animés de la maquette sont des placeholders dessinés en SVG. Prévoir un composant `ExerciseMedia` qui prendra plus tard des photos, vidéos ou GIF sous licence, sans toucher aux écrans.
 
 **Coach**
-- Le texte libre est reconnu par mots-clés dans la maquette ; en production, adaptateur IA derrière une interface, avec les répliques de secours de `coach/` quand l'IA est indisponible.
+- Le texte libre part vers l'IA (GLM via NanoGPT) quand elle est disponible ; les statuts de séance, la douleur et la maladie restent reconnus par mots-clés et traités sans elle. Sans IA : mots-clés et répliques de secours de `coach/`.
+- Le coach peut agir (contenu des séances, charges, programme, réglages) : voir la section 8.
+- Le fil principal s'appelle « Suivi » ; une question à part ouvre sa propre conversation.
+- La voix du coach tient en quatre phrases, sauf pour une explication demandée : jusqu'à quatorze lignes, en liste.
 - Une proposition acceptée (ex. « lundi devient mardi ») modifie réellement le programme.
 
 **Paramètres**
@@ -114,7 +123,8 @@ Ces points s'écartent du brief ou le précisent. Ils priment sur le brief.
 - Connexion par code à 6 chiffres (pas de lien magique). États : e-mail invalide, envoi, code faux, code expiré, renvoi après 30 s.
 - Onboarding en 7 étapes ; l'étape « objectif » passe seule à la suivante après le choix.
 - Signature : phrase générée, complément « Pas de négociation le soir même. » ou phrase libre, appui long 2 s.
-- Un nouvel inscrit reçoit les trois séances types par défaut, réparties sur ses jours.
+- L'étape « salle » demande aussi le niveau (débutant, intermédiaire, confirmé), qui règle les charges de départ.
+- Un nouvel inscrit reçoit le programme conseillé pour son objectif, son nombre de séances et son niveau, réparti sur ses jours (en démo : les trois séances types de la maquette).
 - Sur ordinateur : ni guide d'installation ni demande de notifications.
 
 **Ordinateur (≥ 1024 px)**
@@ -153,6 +163,8 @@ Les données fictives (Léo, S38 à S46, casier des excuses, mémoire, fil du co
 
 ## 6. Ordre de construction conseillé
 
+Cet ordre a servi au premier passage ; tout est construit. La suite se décrit en section 8.
+
 1. **Fondations** : projet, tokens, polices, composants de base, `brand.ts`, `data/mock.ts`, domaine (statuts, transitions, assiduité, série, reports) avec tests.
 2. **Accueil et interpellation** : toutes les situations du haut de l'accueil, semaine en cases, confirmations avec Annuler, feuilles de report, d'abandon et de vraie contrainte, confrontation.
 3. **Coach** : fil, réponses rapides et suggestions, cartes d'action et de contexte, répliques de secours, états d'indisponibilité.
@@ -178,10 +190,13 @@ Comptes, données, relances push et IA sont réels (Supabase, Vercel, NanoGPT) :
 - **Le coach agit** (`domain/coachActions.ts`) : l'IA renvoie un JSON `{ text, actions }` ; chaque action est validée avant d'être appliquée. Un changement de séance s'applique avec une carte « avant → après » annulable ; un changement durable (séance type, programme, recalage des charges) se propose et s'accepte. Les statuts de séance ne se règlent jamais directement : l'action `intent` lance le même parcours que les boutons (raison d'un report, confrontation). Douleur, blessure et maladie ne passent jamais par l'IA.
 - **Mode séance** (`domain/workout.ts`) : série en plus ou en moins, remplacement d'un exercice pas commencé, repos réglable par exercice, note, écran qui reste allumé, et le coach en direct (il connaît l'exercice et la série en cours).
 - **Écrans** : accueil recentré (assiduité et série visibles sans défiler), Séances sur un seul niveau d'onglets avec des cartes détaillées, Historique en quatre onglets (assiduité, excuses, corps, séances).
+- **Actions du coach, en entier** : régler, ajouter, retirer, remplacer un exercice ; alléger ; changer de séance type ; composer une séance ; déplacer une séance à plus de 24 h ; modifier ou créer une séance type ; recaler toutes les charges à partir d'une seule ; proposer un programme prêt ; changer un jour du programme ; créer un exercice ; changer un réglage ; retenir une observation ; lancer un parcours (j'y vais, report, abandon, terminée…) ; et, pendant la séance, régler les séries restantes, ajouter ou retirer une série, remplacer, noter, régler le repos, passer à la suite. Vingt actions au plus par message. Interdits : excuser une séance, toucher à une séance close, supprimer des données, donner un avis médical.
 
 - **Bibliothèque** (`data/library.ts`) : une centaine d'exercices de salle, chacun avec son illustration animée (`components/exercise/figures.ts` : deux poses par exercice ; `like` et `back` réutilisent un mouvement déjà dessiné) et sa charge de référence (`refKg`, niveau intermédiaire). Ces charges de référence servent au niveau de départ, au recalage et à la charge d'un exercice ajouté ou remplacé. Ajouter un exercice : une ligne dans `library.ts`, une entrée dans `figures.ts` (un test vérifie que rien ne manque).
 - **Programmes prêts** (`data/programs.ts`, `domain/programs.ts`) : corps entier, recomposition, haut et bas, pousser-tirer-jambes, perte de poids, machines, express. Le programme conseillé dépend de l'objectif, du nombre de séances et du niveau ; un nouvel inscrit le reçoit, et il se change dans Séances → Séances types → Programmes prêts, ou en le demandant au coach.
 - **Conversations** (`domain/conversations.ts`) : le fil principal (« Suivi ») garde les relances et les réponses de séance ; une question à part ouvre sa propre conversation (`conv` sur chaque message, aucun changement de base de données). Le coach du mode séance a une conversation par séance.
 - **Réponses mises en forme** (`components/CoachText.tsx`, `cleanLongReply`) : pour une explication, le coach renvoie `"long": true` et un texte avec des lignes « - », des étapes « 1. » et du `**gras**`. Tout le reste reste sur une ligne de quatre phrases.
+
+**Vérifier le coach en vrai** : les tests ne parlent pas à l'IA. Pour essayer un changement de prompt, envoyer la même requête que l'app (`chatMessages` de `server/coach.ts`, contexte de `actionContext()`) à NanoGPT et lire le résultat avec `parseCoachReply` puis `planActions` ; la clé reste dans un fichier hors du dépôt.
 
 Ajouter une action au coach : son type et sa validation dans `domain/coachActions.ts` (avec un test), sa description dans le prompt (`server/coach.ts`), son effet dans `applyReply` (`store/coach.ts`), puis `npm run build:functions` et le déploiement de `coach`.
