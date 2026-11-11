@@ -9,6 +9,7 @@ import {
 } from "@/domain/attendance";
 import { addDays, instant, instantDate, isoWeek, weekStart } from "@/domain/dates";
 import { capitalize, DAY_LONG, formatDate, formatTime } from "@/domain/format";
+import { adjustmentsFrom, bestLoads, loadsFromSessions } from "@/domain/progression";
 import { weekdayReports } from "@/domain/reports";
 import { bestStreak, consecutiveSessions, currentStreak } from "@/domain/streak";
 import { currentSession, nextSession, weekSessions, yesterdayMissed } from "@/domain/today";
@@ -109,3 +110,27 @@ export function useStats(): Stats {
 }
 
 export const sessionTitle = (s: Session) => `${capitalize(formatDate(s.date))} · ${formatTime(s.time)}`;
+
+/* ---------- Charges ---------- */
+
+type LoadState = Pick<AppState, "loads" | "sessions" | "exercises" | "now">;
+
+/** Charges semaine après semaine : celles de la démo, sinon celles des séances saisies. */
+export function weeklyLoads(s: LoadState): Record<string, number[]> {
+  return Object.keys(s.loads).length ? s.loads : loadsFromSessions(s.sessions, s.exercises, weekStart(instantDate(s.now)));
+}
+
+/** Base d'un record : tout ce qui a déjà été tenu, hors la séance en cours. */
+export function recordLoads(s: LoadState, exceptId?: string): Record<string, number[]> {
+  const out: Record<string, number[]> = { ...s.loads };
+  for (const [id, v] of Object.entries(bestLoads(s.sessions, s.exercises, exceptId))) out[id] = [...(out[id] ?? []), ...v];
+  return out;
+}
+
+let adjustCache: { sessions: Session[]; value: ReturnType<typeof adjustmentsFrom> } | null = null;
+
+/** Charges proposées d'après les séances saisies (recalculées seulement quand les séances changent). */
+export function realAdjustments(s: Pick<AppState, "sessions" | "exercises">) {
+  if (adjustCache?.sessions !== s.sessions) adjustCache = { sessions: s.sessions, value: adjustmentsFrom(s.sessions, s.exercises) };
+  return adjustCache.value;
+}

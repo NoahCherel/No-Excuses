@@ -32,11 +32,14 @@ import { Button } from "@/components/ui/button";
 import { brand } from "@/config/brand";
 import { addDays, instantDate, minutesToTime, timeToMinutes } from "@/domain/dates";
 import { capitalize, DAY_LONG, DAY_SHORT, formatDate, formatDuration, formatTime } from "@/domain/format";
+import { LEVELS } from "@/domain/progression";
 import { applyIntensity, inQuietHours, intensityOf, overDailyMax } from "@/domain/reminders";
 import type { MemoryCategory, NotificationSettings, ReminderStep, Weekday } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { askConfirm, openSheet, setConditions, toast, useApp } from "@/store/app";
-import { deleteAccount, deleteMemory, exportData, logout, nextGoal, resetMemories, resumeNow, saved, startPause } from "@/store/settings";
+import { deleteAccount, deleteMemory, exportData, logout, nextGoal, resetLoads, resetMemories, resumeNow, saved, startPause } from "@/store/settings";
+
+const VERSION = demoMode ? "0.5 · prototype" : "1.0";
 
 const SECTIONS: Record<string, string> = {
   profil: "Profil",
@@ -169,12 +172,15 @@ function Root() {
           sub={n.permission === "denied" ? "Refusées sur l'iPhone" : !n.enabled ? "Coupées" : `Silence de ${formatTime(n.quietFrom)} à ${formatTime(n.quietTo)}`}
           tone={n.permission === "denied" || !n.enabled ? "text-tension" : undefined}
         />
-        <Row
-          to="verification"
-          icon={MapPin}
-          title="Vérification · V2"
-          sub={s.verification.photo || s.verification.gps ? `${[s.verification.photo && "Photo", s.verification.gps && "GPS"].filter(Boolean).join(" et ")} activés` : "Photo et GPS désactivés"}
-        />
+        {/* Photo et GPS : prévus en V2, visibles seulement dans la démo. */}
+        {demoMode && (
+          <Row
+            to="verification"
+            icon={MapPin}
+            title="Vérification · V2"
+            sub={s.verification.photo || s.verification.gps ? `${[s.verification.photo && "Photo", s.verification.gps && "GPS"].filter(Boolean).join(" et ")} activés` : "Photo et GPS désactivés"}
+          />
+        )}
       </section>
       <section className="flex flex-col gap-0.5">
         <h2 className="libelle m-0">Tes données</h2>
@@ -183,7 +189,7 @@ function Root() {
         <Row to="compte" icon={Mail} title="Compte" sub={s.profile.email} />
       </section>
       <DeleteButton />
-      <span className="text-center text-xs text-texte-2">{brand.name} · version 0.5 · prototype</span>
+      <span className="text-center text-xs text-texte-2">{brand.name} · version {VERSION}</span>
     </div>
   );
 }
@@ -303,6 +309,22 @@ function Profil() {
             Modifier le programme
           </Button>
         </div>
+      </div>
+      <div className="flex flex-col gap-2">
+        <Chips
+          label="Recaler mes charges"
+          value={undefined}
+          items={LEVELS.map(([k, l]) => ({ key: k, label: l }))}
+          onChange={(k) =>
+            askConfirm({
+              title: `Charges niveau ${labelOf(LEVELS, k).toLowerCase()} ?`,
+              body: "Les charges de tes séances types repartent de ce niveau. Séries et répétitions ne bougent pas, ton historique non plus.",
+              okLabel: "Recaler",
+              onOk: () => resetLoads(k),
+            })
+          }
+        />
+        <span className="text-[13px] text-texte-2">Trop lourd ou trop léger au départ ? Ensuite, chaque séance saisie ajuste la suivante.</span>
       </div>
       <div className="flex flex-col gap-2">
         <span className="libelle">Engagement signé</span>
@@ -844,7 +866,7 @@ function Compte() {
         rows={[
           { k: "E-mail", v: email },
           { k: "Connexion", v: "Code à 6 chiffres" },
-          { k: "Version", v: "0.5 · prototype" },
+          { k: "Version", v: VERSION },
         ]}
       />
       <Button

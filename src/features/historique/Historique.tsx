@@ -14,7 +14,7 @@ import { kpis, loadSeries, lockerVerdict, monthlyAttendance, periodLocker, perio
 import type { Session } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { calendarOf, openSheet, setConditions, useApp } from "@/store/app";
-import { useStats } from "@/store/derived";
+import { useStats, weeklyLoads } from "@/store/derived";
 import { Sticks } from "../coach/Coach";
 
 const TONE_TEXT = { accent: "text-accent", tension: "text-tension", echec: "text-echec" } as const;
@@ -488,14 +488,15 @@ function Progression() {
   const [sel, setSel] = useState<number | null>(null);
   const t = state.templates.find((x) => x.id === tpl) ?? state.templates[0];
   const monday = weekStart(instantDate(state.now));
-  const ids = (t?.items ?? []).map((i) => i.exerciseId).filter((id, k, a) => state.loads[id] && a.indexOf(id) === k);
+  const loads = weeklyLoads(state);
+  const ids = (t?.items ?? []).map((i) => i.exerciseId).filter((id, k, a) => loads[id] && a.indexOf(id) === k);
   const id = ex && ids.includes(ex) ? ex : ids[0];
-  const series = id ? loadSeries(id, state.loads, state.sessions, monday) : [];
+  const series = id ? loadSeries(id, loads, state.sessions, monday) : [];
   const e = id ? exerciseOf(id, state.exercises) : null;
   const min = Math.min(...series);
   const max = Math.max(...series);
   const i = sel !== null && sel < series.length ? sel : series.length - 1;
-  const first = isoWeek(addDays(monday, -7 * (state.loads[id ?? ""]?.length ?? 8)));
+  const first = isoWeek(addDays(monday, -7 * (loads[id ?? ""]?.length ?? 8)));
   return (
     <section className="flex flex-col gap-3">
       <h2 className="libelle m-0">Progression · 8 semaines</h2>
@@ -523,7 +524,7 @@ function Progression() {
           />
           <Nav
             label="Semaine"
-            read={`S${first + i} : ${kg(series[i]!)}${i === (state.loads[id!]?.length ?? 8) ? " · cette semaine" : ""}`}
+            read={`S${first + i} : ${kg(series[i]!)}${i === (loads[id!]?.length ?? 8) ? " · cette semaine" : ""}`}
             onPrev={() => setSel(Math.max(0, i - 1))}
             onNext={() => setSel(Math.min(series.length - 1, i + 1))}
             prevOff={i === 0}
@@ -531,7 +532,7 @@ function Progression() {
           />
           <div className="flex flex-col">
             {ids.map((x) => {
-              const s = loadSeries(x, state.loads, state.sessions, monday);
+              const s = loadSeries(x, loads, state.sessions, monday);
               const d = s.at(-1)! - s[0]!;
               const xe = exerciseOf(x, state.exercises);
               return (

@@ -1,3 +1,4 @@
+import { recordLoads } from "@/store/derived";
 import { useNavigate } from "react-router-dom";
 import { Note, Options, Rows } from "@/components/Choices";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
@@ -13,7 +14,6 @@ import { templateSummary } from "../seances/Templates";
 export function ContentSheet({ sheet }: { sheet: SheetState }) {
   const s = useApp((st) => sessionById(sheet.id as string, st));
   const library = useApp((st) => st.exercises);
-  const loads = useApp((st) => st.loads);
   const templates = useApp((st) => st.templates);
   useApp((st) => st.conditions);
   const navigate = useNavigate();
@@ -32,7 +32,7 @@ export function ContentSheet({ sheet }: { sheet: SheetState }) {
     );
   }
   if (s.log && s.plan) {
-    const r = recap(s.plan, s.log, library, loads);
+    const r = recap(s.plan, s.log, library, recordLoads(useApp.getState(), s.id));
     return (
       <Sheet open onClose={closeSheet} title={p.name}>
         <p className="m-0 text-[15px] text-texte-2">

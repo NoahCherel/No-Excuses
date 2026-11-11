@@ -1,0 +1,126 @@
+import { addDays, weekStart } from "./dates";
+import { exerciseOf, kg } from "./content";
+import type { Exercise, IsoDate, Session, Template } from "./types";
+
+/** Charges réelles : ce que les séances saisies disent des charges, des records et de la suite. */
+
+interface Perf {
+  date: IsoDate;
+  sets: number;
+  reps: number;
+  /** Charge la plus lourde tenue ce jour-là. */
+  weight: number;
+  /** Toutes les séries prévues faites, aux répétitions prévues, à cette charge. */
+  held: boolean;
+}
+
+/** Séances terminées avec saisie, de la plus ancienne à la plus récente. */
+const played = (sessions: Session[]) =>
+  sessions.filter((s) => s.status === "terminee" && s.plan && s.log).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+
+function perfsOf(sessions: Session[], library: Exercise[]): Record<string, Perf[]> {
+  const out: Record<string, Perf[]> = {};
+  for (const s of played(sessions)) {
+    s.plan!.items.forEach((it, k) => {
+      if (exerciseOf(it.exerciseId, library).kind !== "force") return;
+      const log = s.log![k] ?? [];
+      const done = log.filter((q) => q.done);
+      if (!done.length) return;
+      const weight = Math.max(...done.map((q) => q.weightKg ?? 0));
+      const reps = it.reps ?? 10;
+      const held = done.length === log.length && log.every((q) => (q.reps ?? 0) >= reps && (q.weightKg ?? 0) >= weight);
+      (out[it.exerciseId] ??= []).push({ date: s.date, sets: log.length, reps, weight, held });
+    });
+  }
+  return out;
+}
+
+/** Charges de 2,5 en 2,5 kg ; au kilo près sous 10 kg (petits haltères). */
+export function roundLoad(w: number): number {
+  return w < 10 ? Math.max(1, Math.round(w)) : Math.round(w / 2.5) * 2.5;
+}
+
+const stepOf = (e: Exercise, w: number) => (e.equipment === "Haltères" || w < 10 ? 1 : 2.5);
+
+/**
+ * Charge proposée pour la prochaine séance, par exercice (double progression) :
+ * tout tenu deux séances de suite à la même charge → un cran de plus ; deux séances incomplètes → 5 % de moins ;
+ * sinon, la charge de la dernière séance.
+ */
+export function adjustmentsFrom(sessions: Session[], library: Exercise[]): Record<string, { weightKg: number; why: string }> {
+  const out: Record<string, { weightKg: number; why: string }> = {};
+  for (const [id, perfs] of Object.entries(perfsOf(sessions, library))) {
+    const last = perfs.at(-1)!;
+    const prev = perfs.at(-2);
+    if (!last.weight) continue;
+    const e = exerciseOf(id, library);
+    const twice = prev && prev.weight === last.weight;
+    if (twice && last.held && prev.held) {
+      out[id] = { weightKg: last.weight + stepOf(e, last.weight), why: `${last.sets} × ${last.reps} tenues à ${kg(last.weight)} deux séances de suite` };
+    } else if (twice && !last.held && !prev.held) {
+      out[id] = { weightKg: roundLoad(last.weight * 0.95), why: `Séries incomplètes à ${kg(last.weight)} deux séances de suite` };
+    } else {
+      out[id] = { weightKg: last.weight, why: "Ta charge de la dernière séance" };
+    }
+  }
+  return out;
+}
+
+/**
+ * Meilleure charge par exercice, semaine après semaine, jusqu'à la semaine précédant `monday`.
+ * La série démarre à la première semaine saisie ; une semaine sans saisie reprend la précédente.
+ */
+export function loadsFromSessions(sessions: Session[], library: Exercise[], monday: IsoDate, weeks = 8): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const [id, perfs] of Object.entries(perfsOf(sessions, library))) {
+    const byWeek = new Map<IsoDate, number>();
+    for (const p of perfs) {
+      const w = weekStart(p.date);
+      if (w < monday) byWeek.set(w, Math.max(byWeek.get(w) ?? 0, p.weight));
+    }
+    if (!byWeek.size) continue;
+    const first = [...byWeek.keys()].sort()[0]!;
+    const series: number[] = [];
+    for (let w = first; w < monday; w = addDays(w, 7)) series.push(byWeek.get(w) ?? series.at(-1)!);
+    out[id] = series.slice(-weeks);
+  }
+  return out;
+}
+
+/** Meilleure charge jamais tenue par exercice, hors la séance en cours : la base d'un record. */
+export function bestLoads(sessions: Session[], library: Exercise[], exceptId?: string): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const [id, perfs] of Object.entries(perfsOf(sessions.filter((s) => s.id !== exceptId), library))) out[id] = [Math.max(...perfs.map((p) => p.weight))];
+  return out;
+}
+
+/** La dernière fois sur cet exercice : « 4 × 8 à 60 kg ». */
+export function lastPerf(sessions: Session[], library: Exercise[], exerciseId: string, exceptId?: string): { date: IsoDate; text: string } | null {
+  const p = perfsOf(sessions.filter((s) => s.id !== exceptId), library)[exerciseId]?.at(-1);
+  return p ? { date: p.date, text: `${p.sets} × ${p.reps}${p.weight ? ` à ${kg(p.weight)}` : ""}` } : null;
+}
+
+/* ---------- Charges de départ ---------- */
+
+export type Level = "debutant" | "intermediaire" | "confirme";
+
+export const LEVELS: [Level, string, string][] = [
+  ["debutant", "Débutant", "Moins de six mois de salle, ou une longue coupure."],
+  ["intermediaire", "Intermédiaire", "Tu connais les mouvements et tes charges."],
+  ["confirme", "Confirmé", "Plusieurs années régulières."],
+];
+
+const FACTOR: Record<Level, number> = { debutant: 0.5, intermediaire: 1, confirme: 1.4 };
+
+/** Charges des séances types selon le niveau, à partir des charges de référence (niveau intermédiaire). */
+export function scaleTemplates(templates: Template[], reference: Template[], level: Level): Template[] {
+  const ref = new Map<string, number>();
+  for (const t of reference) for (const it of t.items) if (it.weightKg) ref.set(it.exerciseId, it.weightKg);
+  return templates.map((t) => ({
+    ...t,
+    items: t.items.map((it) => {
+      const base = ref.get(it.exerciseId);
+      return base && it.weightKg != null ? { ...it, weightKg: level === "intermediaire" ? base : roundLoad(base * FACTOR[level]) } : it;
+    }),
+  }));
+}

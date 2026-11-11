@@ -1,4 +1,6 @@
+import { demoMode } from "@/api/mode";
 import { coachAdjustments } from "@/data/mock";
+import { realAdjustments } from "./derived";
 import { defaultItem, planOf } from "@/domain/content";
 import { addDays, instantDate, weekday, weekStart } from "@/domain/dates";
 import { DAY_LONG, formatDate, formatTime } from "@/domain/format";
@@ -147,6 +149,8 @@ export function itemsOf(t: ItemsTarget): PlanItem[] {
 
 export function proposedPlan(x: Session) {
   const s = get();
+  // Démo : les ajustements fictifs du coach. Vrai compte : la progression calculée sur les séances saisies.
+  if (!demoMode) return planOf(x, s.program, s.templates, realAdjustments(s), true);
   const coach = s.conditions.ia && !s.conditions.offline && !s.conditions.limit;
   return planOf(x, s.program, s.templates, coachAdjustments, coach);
 }

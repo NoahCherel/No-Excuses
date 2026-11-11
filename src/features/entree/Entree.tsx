@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { brand } from "@/config/brand";
 import { capitalize, DAY_LONG, formatDuration, formatTime } from "@/domain/format";
 import { minutesToTime } from "@/domain/dates";
+import { LEVELS } from "@/domain/progression";
 import type { Weekday } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { toast } from "@/store/app";
@@ -359,21 +360,24 @@ export function Onboarding() {
       </>
     );
   } else if (st === 6) {
-    q = "Ta salle ?";
-    sub = "Son nom suffit.";
+    q = "Ta salle, ton niveau ?";
+    sub = "Le niveau règle tes charges de départ. Ta première séance les corrige.";
     onNext = () => (o.gym.trim() ? next() : setErr(true));
     body = (
-      <Field
-        label="Nom de la salle"
-        autoComplete="organization"
-        value={o.gym}
-        onChange={(v) => {
-          set({ gym: v });
-          setErr(false);
-        }}
-        onEnter={onNext}
-        error={err ? "Le nom de ta salle, même approximatif." : null}
-      />
+      <>
+        <Field
+          label="Nom de la salle"
+          autoComplete="organization"
+          value={o.gym}
+          onChange={(v) => {
+            set({ gym: v });
+            setErr(false);
+          }}
+          onEnter={onNext}
+          error={err ? "Le nom de ta salle, même approximatif." : null}
+        />
+        <Options label="Niveau" items={LEVELS.map(([k, t, d]) => ({ key: k, title: t, detail: d, selected: o.level === k, onSelect: () => set({ level: k }) }))} />
+      </>
     );
   } else {
     q = "Ton coach. Choisis comment il te parle.";

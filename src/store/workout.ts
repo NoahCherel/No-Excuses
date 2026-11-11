@@ -3,6 +3,7 @@ import { minutesBetween } from "@/domain/dates";
 import type { SetLog, ThreadItem } from "@/domain/types";
 import { newId, sessionById, toast, useApp } from "./app";
 import { coachSay, setPlanToday } from "./coach";
+import { recordLoads } from "./derived";
 import { proposedPlan } from "./planning";
 
 /**
@@ -62,7 +63,7 @@ export function completeSet(id: string, i: number, j: number): boolean {
   const q = s.log[i]?.[j];
   if (!q) return false;
   const e = exerciseOf(s.plan.items[i]!.exerciseId, get().exercises);
-  const best = Math.max(0, ...(get().loads[e.id] ?? []));
+  const best = Math.max(0, ...(recordLoads(get(), id)[e.id] ?? []));
   const already = s.log[i]!.some((z) => z.done && (z.weightKg ?? 0) >= (q.weightKg ?? 0));
   setLog(
     id,
@@ -86,7 +87,7 @@ export function finishWorkout(id: string) {
   const done = { ...s, status: "terminee" as const, proof: "direct" as const, endedAt: end, durationMin };
   set({ sessions: st.sessions.map((x) => (x.id === id ? done : x)) });
   if (!s.plan || !s.log) return;
-  const r = recap(s.plan, s.log, st.exercises, st.loads);
+  const r = recap(s.plan, s.log, st.exercises, recordLoads(st, id));
   const card: ThreadItem = {
     kind: "action",
     id: newId("a"),

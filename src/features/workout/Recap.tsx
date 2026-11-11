@@ -7,7 +7,7 @@ import { formatVolume, kg, recap } from "@/domain/content";
 import type { Feel } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { sessionById, useApp } from "@/store/app";
-import { useStats } from "@/store/derived";
+import { recordLoads, useStats } from "@/store/derived";
 import { FeelPicker } from "../sheets/SessionSheets";
 
 /** Récapitulatif d'une séance suivie : durée, séries, volume, charges jamais atteintes, carte du corps, ressenti. */
@@ -16,10 +16,9 @@ export function Recap() {
   const navigate = useNavigate();
   const s = useApp((st) => sessionById(id, st));
   const library = useApp((st) => st.exercises);
-  const loads = useApp((st) => st.loads);
   const st = useStats();
   if (!s?.plan || !s.log) return <Navigate to="/" replace />;
-  const r = recap(s.plan, s.log, library, loads);
+  const r = recap(s.plan, s.log, library, recordLoads(useApp.getState(), s.id));
   const low = (a: string[]) => a.map((m) => m.toLowerCase()).join(", ");
   const head = r.records[0]
     ? `${r.records[0].name} : ${kg(r.records[0].weight)}. Tu n'avais jamais mis autant.`

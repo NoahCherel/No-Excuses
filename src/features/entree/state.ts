@@ -6,6 +6,7 @@ import { connectSync } from "@/store/account";
 import { enqueueAll } from "@/store/sync";
 import type { Personality, ProgramDay, Session, ThreadItem, Tone, Weekday } from "@/domain/types";
 import { DAY_LONG, formatTime } from "@/domain/format";
+import { scaleTemplates, type Level } from "@/domain/progression";
 import { mockSnapshot } from "@/api";
 import { initialConditions, newId, toast, useApp } from "@/store/app";
 
@@ -19,6 +20,8 @@ export interface Onboarding {
   time: number;
   times: Partial<Record<Weekday, number>>;
   duration: number;
+  /** Règle les charges de départ des séances types. */
+  level: Level;
   gym: string;
   personality: Personality;
   tone: Tone;
@@ -35,6 +38,7 @@ export const freshOnboarding = (): Onboarding => ({
   time: 1170,
   times: {},
   duration: 60,
+  level: "debutant",
   gym: "",
   personality: "lucide",
   tone: "direct",
@@ -99,7 +103,7 @@ export function finishEntry(denied: boolean) {
     notifications: { ...snap.notifications, permission: denied ? "denied" : "granted" },
     memories: [],
     thread: [first],
-    templates: snap.templates,
+    templates: scaleTemplates(snap.templates, snap.templates, o.level),
     exercises: snap.exercises,
     loads: {},
     conditions: initialConditions,
