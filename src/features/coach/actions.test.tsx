@@ -163,10 +163,7 @@ describe("conversations à part", () => {
     const added = useApp.getState().thread.slice(before);
     expect(added.map((x) => x.kind)).toEqual(["me", "coach"]);
     // Sans IA, l'exercice nommé dans la question est expliqué avec son conseil.
-    expect(added[1]).toMatchObject({ kind: "coach", text: "**Squat**
-- Pieds largeur d'épaules.
-- Les hanches descendent sous les genoux, dos gainé.
-- **Muscles** : quadriceps, fessiers, ischios." });
+    expect(added[1]).toMatchObject({ kind: "coach", text: ["**Squat**", "- Pieds largeur d'épaules.", "- Les hanches descendent sous les genoux, dos gainé.", "- **Muscles** : quadriceps, fessiers, ischios."].join("\n") });
     expect(new Set(added.map((x) => x.conv)).size).toBe(1);
     expect(added[0]!.conv).toBeTruthy();
     expect(screen.queryByText("Lundi, 19 h 30. 4 reports sur tes 6 derniers lundis. Ce soir, tu y vas ou on en reparle ?")).not.toBeInTheDocument();
