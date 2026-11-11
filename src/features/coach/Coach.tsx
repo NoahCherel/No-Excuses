@@ -1,20 +1,22 @@
 import { CoachText } from "@/components/CoachText";
-import { ArrowUp, Bookmark, CalendarDays, Check, CircleAlert, Search, X } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
+import { ArrowUp, Bookmark, CalendarDays, Check, ChevronLeft, CircleAlert, MessagesSquare, Search, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { quickReplies } from "@/coach/intents";
 import { NOTICE } from "@/coach/replies";
 import { Badge } from "@/components/Badge";
 import { statusIcon, statusText } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { Sheet } from "@/components/ui/sheet";
+import { conversations, threadOf, type Conversation } from "@/domain/conversations";
 import { WeekCases } from "@/components/WeekCases";
 import { addDays, instantDate, instantTime, weekStart } from "@/domain/dates";
 import { countOnWeekday, excuseLocker } from "@/domain/excuses";
 import { capitalize, DAY_LONG, formatDate, formatPercent, formatTime } from "@/domain/format";
 import type { ThreadItem } from "@/domain/types";
 import { cn } from "@/lib/utils";
-import { openSheet, setConditions, useApp } from "@/store/app";
-import { answerProposal, canUndo, chat, retry, sendDraft, undoCard } from "@/store/coach";
+import { askConfirm, openSheet, setConditions, useApp } from "@/store/app";
+import { answerProposal, canUndo, chat, deleteConversation, newConversation, openConversation, retry, sendDraft, undoCard } from "@/store/coach";
 import { useStats, type Stats } from "@/store/derived";
 import { useHomeTop } from "../accueil/useHomeTop";
 import { PlanCard } from "./PlanCard";
@@ -23,10 +25,17 @@ import { useCoachUi } from "./ui";
 const PERSO = { lucide: "Le Lucide", sergent: "Le Sergent", mentor: "Le Mentor" } as const;
 const TONE = { pose: "Posé", direct: "Direct", sansfiltre: "Sans filtre" } as const;
 
-/** Le fil du coach : un seul fil continu, groupé par jour, avec les réponses rapides juste au-dessus du champ. */
+/**
+ * Le coach : le fil principal (« Suivi », groupé par jour, avec les réponses rapides au-dessus du champ)
+ * et des conversations à part pour une question (un exercice, une technique), ouvertes depuis l'en-tête.
+ */
 export function Coach() {
   const st = useStats();
-  const thread = useApp((s) => s.thread);
+  const all = useApp((s) => s.thread);
+  const conv = useApp((s) => s.conv);
+  const thread = useMemo(() => threadOf(all, conv), [all, conv]);
+  const list = useMemo(() => conversations(all), [all]);
+  const [picking, setPicking] = useState(false);
   const cond = useApp((s) => s.conditions);
   const coach = useApp((s) => s.coach);
   const typing = useApp((s) => s.typing);
@@ -52,20 +61,35 @@ export function Coach() {
   const notice = cond.offline ? NOTICE.offline : !cond.ia ? NOTICE.ia : cond.limit ? NOTICE.limit : "";
   const items = q ? thread.filter((x) => (x.kind === "coach" || x.kind === "me") && x.text.toLowerCase().includes(q)) : thread;
   const silent = !thread.some((x) => x.kind === "me");
+  // Les réponses rapides de séance n'existent que dans le suivi ; une conversation à part garde ses suggestions.
   const chips =
     typing || streaming || cond.loading || cond.error || q
       ? []
       : (suggestions ??
-        quickReplies({ current: st.current, missedYesterday: st.missedYesterday, paused: !!pause, firstDay, silent, hasPlan: hasPlanFor(st) }));
+        (conv ? [] : quickReplies({ current: st.current, missedYesterday: st.missedYesterday, paused: !!pause, firstDay, silent, hasPlan: hasPlanFor(st) })));
+  const title = conv ? (list.find((c) => c.id === conv)?.title ?? "Nouvelle conversation") : "Coach";
+  const ask = (text: string) => {
+    useApp.setState({ coachDraft: text });
+    sendDraft();
+  };
 
   return (
     <div className="fixed inset-x-0 top-0 bottom-[calc(64px+max(34px,env(safe-area-inset-bottom)))] z-[5] flex flex-col bg-fond pt-[max(54px,env(safe-area-inset-top))] data-[kbd=true]:bottom-0 lg:bottom-0 lg:left-[240px] lg:pt-6 xl:right-[360px]" data-kbd={useApp((s) => s.keyboard)}>
       <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col overflow-hidden">
         <div className="flex items-center gap-1 border-b border-bordure pr-3 pb-2 pl-5">
-          <div className="flex flex-1 flex-col gap-0.5">
-            <h1 className="affiche m-0 text-[28px]">Coach</h1>
-            <span className={cn("text-[13px]", notice ? "text-tension" : "text-texte-2")}>{notice ? "Indisponible" : `${PERSO[coach.personality]} · ${TONE[coach.tone]}`}</span>
+          {conv && (
+            <button type="button" aria-label="Revenir au suivi" onClick={() => openConversation(null)} className="-ml-3 flex size-11 flex-none items-center justify-center rounded-full">
+              <ChevronLeft size={22} aria-hidden="true" />
+            </button>
+          )}
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <h1 className={cn("affiche m-0 truncate", conv ? "text-[20px]" : "text-[28px]")}>{title}</h1>
+            <span className={cn("text-[13px]", notice ? "text-tension" : "text-texte-2")}>{notice ? "Indisponible" : conv ? "Conversation à part" : `${PERSO[coach.personality]} · ${TONE[coach.tone]}`}</span>
           </div>
+          <button type="button" aria-label={`Conversations : ${list.length - 1} à part`} onClick={() => setPicking(true)} className="relative flex size-11 items-center justify-center rounded-full">
+            <MessagesSquare size={20} aria-hidden="true" />
+            {list.length > 1 && <span className="absolute top-1 right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-surface-2 px-1 text-[11px] font-bold">{list.length - 1}</span>}
+          </button>
           <button
             type="button"
             aria-label="Rechercher dans le fil"
@@ -78,9 +102,11 @@ export function Coach() {
           >
             <Search size={20} aria-hidden="true" />
           </button>
-          <button type="button" aria-label="Aller à une date" onClick={() => openSheet({ kind: "dates" })} className="flex size-11 items-center justify-center rounded-full">
-            <CalendarDays size={20} aria-hidden="true" />
-          </button>
+          {!conv && (
+            <button type="button" aria-label="Aller à une date" onClick={() => openSheet({ kind: "dates" })} className="flex size-11 items-center justify-center rounded-full">
+              <CalendarDays size={20} aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         {search && (
@@ -125,6 +151,19 @@ export function Coach() {
           ) : (
             <>
               {q && !items.length && <span className="py-3 text-sm text-texte-2">Rien pour cette recherche. Pourtant, je n'oublie pas grand-chose.</span>}
+              {conv && !thread.length && !typing && (
+                <div className="flex flex-col gap-3 py-6">
+                  <span className="affiche text-[34px]">Pose ta question.</span>
+                  <span className="text-sm text-texte-2">Un exercice, une technique, une séance à composer. Cette conversation reste à part de ton suivi.</span>
+                  <div className="flex flex-col gap-2">
+                    {STARTERS.map((x) => (
+                      <button key={x} type="button" className="row flex min-h-12 items-center rounded-bouton border border-contour px-3.5 text-left" disabled={!!notice} onClick={() => ask(x)}>
+                        {x}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <ThreadList items={items} searching={!!q} stats={st} />
               {typing && (
                 <div role="status" aria-label="Le coach écrit" className="flex gap-[5px] self-start rounded-[20px_20px_20px_6px] border border-bordure bg-surface-1 p-4">
@@ -177,7 +216,50 @@ export function Coach() {
         </div>
       </div>
       <ContextPanel stats={st} />
+      <ConversationsSheet open={picking} onClose={() => setPicking(false)} list={list} current={conv} />
     </div>
+  );
+}
+
+const STARTERS = ["Comment bien faire un squat ?", "Propose-moi une séance pour les épaules", "Quel échauffement avant une séance haut du corps ?"];
+
+/** Les conversations : le suivi, les questions à part, et une nouvelle conversation. */
+function ConversationsSheet({ open, onClose, list, current }: { open: boolean; onClose: () => void; list: Conversation[]; current: string | null }) {
+  const go = (id: string | null) => {
+    openConversation(id);
+    onClose();
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title="Conversations">
+      <Button
+        onClick={() => {
+          newConversation();
+          onClose();
+        }}
+      >
+        Nouvelle conversation
+      </Button>
+      <div className="flex flex-col">
+        {list.map((c) => (
+          <div key={c.id ?? "suivi"} className="flex items-center gap-1 border-t border-bordure">
+            <button type="button" aria-current={c.id === current ? "true" : undefined} onClick={() => go(c.id)} className="row flex min-h-[60px] min-w-0 flex-1 flex-col justify-center gap-0.5 py-2 text-left">
+              <span className={cn("truncate font-semibold", c.id === current && "text-accent")}>{c.title}</span>
+              <span className="truncate text-[13px] text-texte-2">{c.id === null ? c.preview || "Relances, réponses et séances." : `${capitalize(formatDate(instantDate(c.at)))} · ${c.preview}`}</span>
+            </button>
+            {c.id !== null && (
+              <button
+                type="button"
+                aria-label={`Supprimer la conversation « ${c.title} »`}
+                onClick={() => askConfirm({ title: "Supprimer cette conversation ?", body: `« ${c.title} ». Ses messages disparaissent. Les changements faits sur tes séances restent.`, okLabel: "Supprimer", danger: true, onOk: () => deleteConversation(c.id!) })}
+                className="flex size-11 flex-none items-center justify-center rounded-full text-texte-2"
+              >
+                <Trash2 size={18} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </Sheet>
   );
 }
 

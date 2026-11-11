@@ -85,7 +85,7 @@ describe("mode séance : le coach", () => {
     click("Trop facile");
     expect(monday().log![0]![0]!.weightKg).toBe(65);
     click("Explique cet exercice");
-    expect(screen.getByText("Développé couché").tagName).toBe("STRONG");
+    expect(screen.getAllByText("Développé couché").some((el) => el.tagName === "STRONG")).toBe(true);
     expect(screen.getByText("Omoplates serrées, pieds au sol.")).toBeInTheDocument();
     expect(screen.getByText(": pectoraux, triceps, épaules.", { exact: false })).toBeInTheDocument();
   });

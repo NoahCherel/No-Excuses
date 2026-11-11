@@ -28,6 +28,8 @@ export interface CoachRequest {
   program?: string;
   /** En mode séance : la séance, l'exercice et la série en cours. */
   workout?: string;
+  /** Conversation à part : il pose une question, hors du suivi de ses séances. */
+  aside?: boolean;
 }
 
 const PERSONALITY: Record<Personality, string> = {
@@ -70,6 +72,7 @@ const ACTIONS = [
   "Limites :",
   "- Utilise uniquement les identifiants fournis ci-dessous, ou ceux que tu crées avec create_exercise. N'invente pas de séance.",
   "- Bornes : 1 à 10 séries, 1 à 50 répétitions, 0 à 400 kg. Vingt actions au plus.",
+  "- Dans \"text\", écris toujours le nom des exercices et des séances, jamais leur identifiant.",
   "- N'annonce jamais un changement sans l'action qui le fait. S'il manque une information (quelle séance, quel exercice), pose la question et ne renvoie aucune action.",
   "- Reporter, abandonner, terminer : toujours par l'action intent, jamais en réglant toi-même. Tu ne peux ni excuser une séance, ni supprimer des données. À moins de 24 h, déplacer une séance est un report.",
   "- N'augmente jamais une charge de plus de 10 % d'un coup, et jamais quand il parle de douleur ou de fatigue.",
@@ -98,6 +101,9 @@ export function systemPrompt(r: CoachRequest): string {
       ? "- Tu peux modifier le contenu de ses séances à venir avec les actions décrites plus bas. Le reste (reporter, abandonner, excuser) passe par les boutons ou les réponses rapides."
       : "- Tu ne modifies rien toi-même : pour reporter, abandonner ou excuser une séance, il passe par les boutons ou les réponses rapides.",
     "- Heures au format « 19 h 30 », dates au format « lun. 9 nov. ».",
+    ...(r.aside
+      ? ["Conversation à part : il vient poser une question (un exercice, une technique, un programme). Réponds d'abord à sa question, précisément. Ne le relance pas sur sa séance du jour et ne finis pas par une question sur son sac ou son heure, sauf s'il en parle lui-même."]
+      : []),
     `Son engagement signé : « ${r.commitment} »`,
     `Ses chiffres : ${r.context}`,
     r.memories.length ? `Ce que tu sais de lui : ${r.memories.join(" ; ")}.` : "Tu ne sais encore rien de lui.",
@@ -149,6 +155,7 @@ export function cleanLongReply(text: string): string {
     .map((l) =>
       l
         .replace(/[ \t]+/g, " ")
+        .replace(/ ([.,])/g, "$1")
         .trim()
         .replace(/^#{1,6}\s+(.*)$/, "**$1**")
         .replace(/^[*•–]\s+/, "- ")

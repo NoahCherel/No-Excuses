@@ -11,7 +11,8 @@ import { setNote, swapChoices, swapInWorkout } from "@/domain/workout";
 import { cn } from "@/lib/utils";
 import { toast, useApp } from "@/store/app";
 import type { Intent } from "@/coach/intents";
-import { canUndo, chat, sendDraft, undoCard } from "@/store/coach";
+import { threadOf, workoutConv } from "@/domain/conversations";
+import { canUndo, chat, openConversation, sendDraft, undoCard } from "@/store/coach";
 import { editWorkout } from "@/store/workout";
 
 /** Remplacer l'exercice en cours : le même muscle d'abord. */
@@ -72,27 +73,31 @@ const ASKS: [string, Intent][] = [
 ];
 
 /** Le coach pendant la séance : il sait quel exercice et quelle série sont en cours, et peut régler la suite. */
-export function CoachSheet({ open, onClose, exerciseName }: { open: boolean; onClose: () => void; exerciseName: string }) {
-  const thread = useApp((s) => s.thread);
+export function CoachSheet({ open, onClose, exerciseName, sessionId }: { open: boolean; onClose: () => void; exerciseName: string; sessionId: string }) {
+  const all = useApp((s) => s.thread);
   const typing = useApp((s) => s.typing);
   const draft = useApp((s) => s.coachDraft);
   const blocked = useApp((s) => !s.conditions.ia || s.conditions.offline || s.conditions.limit);
-  // Seuls les échanges de cette ouverture s'affichent : le fil complet reste dans l'onglet Coach.
-  const [from, setFrom] = useState(thread.length);
+  // Une conversation par séance, à part du suivi : elle se retrouve ensuite dans l'onglet Coach.
+  const conv = workoutConv(sessionId);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (open) setFrom(useApp.getState().thread.length);
-  }, [open]);
+    if (!open) return;
+    openConversation(conv);
+    return () => openConversation(null);
+  }, [open, conv]);
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "end" });
-  }, [thread, typing]);
+  }, [all, typing]);
   // Avec le coach, la demande part en texte libre (il explique mieux) ; sans lui, la réponse rapide agit seule.
   const ask = (text: string, intent: Intent) => {
     if (blocked) return chat(text, intent);
     useApp.setState({ coachDraft: text });
     sendDraft();
   };
-  const items = thread.slice(from).filter((x) => x.kind === "coach" || x.kind === "me" || x.kind === "action" || x.kind === "sys");
+  const items = threadOf(all, conv)
+    .slice(-12)
+    .filter((x) => x.kind === "coach" || x.kind === "me" || x.kind === "action" || x.kind === "sys");
   return (
     <Sheet open={open} onClose={onClose} title="Coach">
       <span className="text-sm text-texte-2">En cours : {exerciseName}. Demande, je règle la suite.</span>

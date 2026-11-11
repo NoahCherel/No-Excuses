@@ -213,8 +213,10 @@ export interface NotificationSettings {
   sundayRecap: boolean;
 }
 
-/** Élément du fil du coach. */
-export type ThreadItem =
+/** Élément du fil du coach. `conv` : la conversation à part à laquelle il appartient (absent : le fil principal). */
+export type ThreadItem = ThreadEntry & { conv?: string };
+
+type ThreadEntry =
   | { kind: "coach"; id: string; at: Instant; text: string; tag?: "Relance"; /** Caractères affichés pendant la réponse progressive. */ shown?: number }
   | { kind: "me"; id: string; at: Instant; text: string; failed?: boolean }
   | { kind: "action"; id: string; at: Instant; status: SessionStatus; title: string; detail: string; /** Détail d'un changement de contenu : « avant → après ». */ lines?: string[]; undone?: boolean }

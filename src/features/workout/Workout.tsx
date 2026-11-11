@@ -334,7 +334,7 @@ export function Workout() {
       </div>
       <SwapSheet open={panel === "swap"} onClose={() => setPanel(null)} session={s} index={i} />
       <NoteSheet open={panel === "note"} onClose={() => setPanel(null)} session={s} index={i} />
-      <CoachSheet open={panel === "coach"} onClose={() => setPanel(null)} exerciseName={e.name} />
+      <CoachSheet open={panel === "coach"} onClose={() => setPanel(null)} exerciseName={e.name} sessionId={s.id} />
     </main>
   );
 }

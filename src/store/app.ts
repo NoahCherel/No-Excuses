@@ -129,6 +129,8 @@ export interface AppState {
   demoOpen: boolean;
   /** Brouillon du champ de saisie du coach. */
   coachDraft: string;
+  /** Conversation ouverte avec le coach (null : le fil principal, « Suivi »). */
+  conv: string | null;
   /** Le coach écrit (indicateur de génération). */
   typing: boolean;
   /** Suggestions contextuelles après un message du coach (remplacent les réponses rapides). */
@@ -183,6 +185,7 @@ function fromSnapshot(s: Snapshot): Omit<AppState, "conditions"> {
     keyboard: false,
     demoOpen: false,
     coachDraft: "",
+    conv: null,
     typing: false,
     suggestions: null,
     deleted: false,

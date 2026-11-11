@@ -3,6 +3,7 @@ import { aiCoach } from "@/coach/ai";
 import { MISSED_REPLIES, parseIntent, type Intent, type Suggestion } from "@/coach/intents";
 import { FEEL_WORD, R, type ReplyContext } from "@/coach/replies";
 import { parseActions, planActions, type CoachAction } from "@/domain/coachActions";
+import { threadOf, withoutConversation } from "@/domain/conversations";
 import { dose, exerciseOf } from "@/domain/content";
 import { addDays, addMinutes, instant, instantDate, instantTime, minutesBetween, weekday } from "@/domain/dates";
 import { excusedReview, excuseEntries } from "@/domain/excuses";
@@ -47,7 +48,8 @@ const undoOf = new Map<string, Undo>();
 const prefersReduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 function push(item: ThreadItem | Omit<ThreadItem, "id" | "at">) {
-  const full = { id: newId("t"), at: get().now, ...item } as ThreadItem;
+  const conv = get().conv;
+  const full = { id: newId("t"), at: get().now, ...(conv ? { conv } : {}), ...item } as ThreadItem;
   set((s) => ({ thread: [...s.thread, full] }));
   return full;
 }
@@ -146,6 +148,25 @@ export function forgetMemoryItem(itemId: string) {
   toast("Observation retirée.");
 }
 
+/* ---------- Conversations ---------- */
+
+/** Ouvre une conversation (null : le fil principal). Les suggestions en cours ne suivent pas. */
+export function openConversation(conv: string | null) {
+  clearTimeout(typingTimer);
+  clearInterval(revealTimer);
+  set((s) => ({ conv, typing: false, suggestions: null, coachDraft: "", thread: s.thread.map((x) => (x.kind === "coach" && x.shown !== undefined ? { ...x, shown: undefined } : x)) }));
+}
+
+/** Nouvelle conversation, vide : elle n'existe vraiment qu'au premier message. */
+export function newConversation() {
+  openConversation(newId("v"));
+}
+
+export function deleteConversation(conv: string) {
+  set((s) => ({ thread: withoutConversation(s.thread, conv), conv: s.conv === conv ? null : s.conv }));
+  toast("Conversation supprimée.");
+}
+
 /* ---------- Entrées ---------- */
 
 let pendingReport: { reason: ExcuseReason; to: { date: string; time: string } } | null = null;
@@ -198,7 +219,8 @@ function answerFreeText(text: string) {
         firstName: s.profile.firstName,
         commitment: s.commitment.text,
         memories: s.memories.slice(0, 12).map((m) => m.text),
-        history: s.thread
+        aside: !!s.conv && !s.conv.startsWith("w-"),
+        history: threadOf(s.thread, s.conv)
           .filter((x) => x.kind === "coach" || x.kind === "me")
           .slice(-11, -1)
           .map((x) => ({ role: x.kind === "me" ? ("user" as const) : ("assistant" as const), content: (x as { text: string }).text })),

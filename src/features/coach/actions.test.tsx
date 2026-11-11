@@ -137,3 +137,41 @@ describe("le coach modifie une séance", () => {
     expect(screen.getByText("Réglé : Ton : posé")).toBeInTheDocument();
   });
 });
+
+describe("conversations à part", () => {
+  it("une question s'ouvre dans sa propre conversation, sans toucher au suivi", () => {
+    renderApp("/coach");
+    const before = useApp.getState().thread.length;
+    fireEvent.click(screen.getByRole("button", { name: /^Conversations/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Nouvelle conversation" }));
+    expect(screen.getByText("Pose ta question.")).toBeInTheDocument();
+    // Le panneau de contexte (ordinateur) garde ses boutons ; les réponses rapides du fil, elles, disparaissent.
+    const quick = () => screen.queryAllByRole("button", { name: "J'y vais" }).filter((b) => b.classList.contains("chip"));
+    expect(quick()).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Comment bien faire un squat ?" }));
+    const added = useApp.getState().thread.slice(before);
+    expect(added.map((x) => x.kind)).toEqual(["me", "coach"]);
+    expect(new Set(added.map((x) => x.conv)).size).toBe(1);
+    expect(added[0]!.conv).toBeTruthy();
+    expect(screen.queryByText("Lundi, 19 h 30. 4 reports sur tes 6 derniers lundis. Ce soir, tu y vas ou on en reparle ?")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Revenir au suivi" }));
+    expect(screen.getByText("Lundi, 19 h 30. 4 reports sur tes 6 derniers lundis. Ce soir, tu y vas ou on en reparle ?")).toBeInTheDocument();
+    expect(screen.queryByText("Comment bien faire un squat ?")).not.toBeInTheDocument();
+    expect(quick()).toHaveLength(1);
+  });
+
+  it("la conversation se retrouve dans la liste, et se supprime", () => {
+    renderApp("/coach");
+    const before = useApp.getState().thread.length;
+    fireEvent.click(screen.getByRole("button", { name: /^Conversations/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Nouvelle conversation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Comment bien faire un squat ?" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revenir au suivi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Conversations : 1 à part" }));
+    fireEvent.click(screen.getByRole("button", { name: "Supprimer la conversation « Comment bien faire un squat ? »" }));
+    fireEvent.click(screen.getByRole("button", { name: "Supprimer" }));
+    expect(useApp.getState().thread).toHaveLength(before);
+    expect(useApp.getState().conv).toBeNull();
+  });
+});
