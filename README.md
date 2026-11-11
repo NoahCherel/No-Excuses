@@ -29,10 +29,12 @@ src/
   config/       brand.ts : le nom, et nulle part ailleurs
   styles/       tokens de rôle et polices
   domain/       logique métier pure et testée (statuts, transitions, assiduité, série, reports, excuses,
-                relances, programme, contenu des séances, historique, moments forts)
+                relances, programme, contenu des séances, historique, moments forts, progression des charges,
+                actions du coach, séance en cours)
   data/         mock.ts : toutes les données fictives
-  api/          interfaces et adaptateur mock (données, connexion)
-  coach/        répliques de secours, intentions, réglages, adaptateur IA (vide au premier passage)
+  api/          interfaces, adaptateur mock, Supabase (compte, données), copie locale, push
+  coach/        répliques de secours, intentions, réglages, adaptateur IA
+  server/       logique des fonctions serveur (passage du cron, push, prompt et réponse du coach)
   store/        état (Zustand) qui orchestre le domaine
   features/     accueil, interpellation, coach, séances, mode séance, historique, paramètres, entrée
   components/   StatusBadge, WeekCases, ExerciseMedia, BodyMap, HoldToSign, Stepper…

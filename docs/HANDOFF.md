@@ -167,4 +167,16 @@ Les données fictives (Léo, S38 à S46, casier des excuses, mémoire, fil du co
 
 ## 7. Hors du premier passage
 
-Serveur de push réel, IA réelle, authentification réelle, preuve photo et GPS (V2) : derrière des interfaces dans `api/` et `coach/`, avec des adaptateurs mock.
+Preuve photo et GPS (V2) : derrière des interfaces, non branchés. Supersets, calcul des disques, Apple Santé : pas commencés.
+
+## 8. Depuis la mise en ligne (vrai compte)
+
+Comptes, données, relances push et IA sont réels (Supabase, Vercel, NanoGPT) : voir le README, « Mise en service ». Ce qui a changé par rapport aux sections précédentes :
+
+- **Fiabilité** : l'app s'ouvre sur une copie locale du compte (`api/localCache.ts`, `store/cache.ts`), même sans réseau. Au retour au premier plan, elle recharge le compte et fusionne (`mergeRemote`, `store/sync.ts`) : le serveur fait foi, sauf pour ce qui attend d'être envoyé. Les relances, les cartes « Séance manquée » et les séances de la semaine portent les mêmes identifiants côté app et côté serveur (`domain/reminders.ts`, `materializeWeek`) ; le serveur crée lui-même les séances de la semaine.
+- **Charges réelles** (`domain/progression.ts`) : progression des charges (double progression), records et « la dernière fois » viennent des séances saisies. Un niveau à l'onboarding règle les charges de départ ; « Recaler mes charges » existe dans le profil.
+- **Le coach agit** (`domain/coachActions.ts`) : l'IA renvoie un JSON `{ text, actions }` ; chaque action est validée avant d'être appliquée. Un changement de séance s'applique avec une carte « avant → après » annulable ; un changement durable (séance type, programme, recalage des charges) se propose et s'accepte. Les statuts de séance ne se règlent jamais directement : l'action `intent` lance le même parcours que les boutons (raison d'un report, confrontation). Douleur, blessure et maladie ne passent jamais par l'IA.
+- **Mode séance** (`domain/workout.ts`) : série en plus ou en moins, remplacement d'un exercice pas commencé, repos réglable par exercice, note, écran qui reste allumé, et le coach en direct (il connaît l'exercice et la série en cours).
+- **Écrans** : accueil recentré (assiduité et série visibles sans défiler), Séances sur un seul niveau d'onglets avec des cartes détaillées, Historique en quatre onglets (assiduité, excuses, corps, séances).
+
+Ajouter une action au coach : son type et sa validation dans `domain/coachActions.ts` (avec un test), sa description dans le prompt (`server/coach.ts`), son effet dans `applyReply` (`store/coach.ts`), puis `npm run build:functions` et le déploiement de `coach`.
