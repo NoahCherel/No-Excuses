@@ -1,4 +1,5 @@
-import { defaultItem, exerciseOf } from "./content";
+import { exerciseOf } from "./content";
+import { startItem } from "./progression";
 import type { Exercise, PlanItem, Session, SetLog } from "./types";
 
 /**
@@ -54,13 +55,13 @@ export function removeSet(s: Session, i: number): Session | null {
   );
 }
 
-/** Remplace un exercice pas encore commencé : séries et répétitions gardées entre deux exercices de force. */
-export function swapInWorkout(s: Session, i: number, exerciseId: string, library: Exercise[]): Session | null {
+/** Remplace un exercice pas encore commencé : séries et répétitions gardées entre deux exercices de force, charge au niveau du compte. */
+export function swapInWorkout(s: Session, i: number, exerciseId: string, library: Exercise[], factor = 0.5): Session | null {
   if (!playing(s, i)) return null;
   if (s.log[i]!.some((q) => q.done) || s.plan.items.some((x) => x.exerciseId === exerciseId)) return null;
   const from = exerciseOf(s.plan.items[i]!.exerciseId, library);
   const to = exerciseOf(exerciseId, library);
-  const base = defaultItem(to);
+  const base = startItem(to, factor);
   const item = to.kind === "force" && from.kind === "force" ? { ...base, sets: s.plan.items[i]!.sets, reps: s.plan.items[i]!.reps } : base;
   const log: SetLog[] =
     to.kind === "cardio"

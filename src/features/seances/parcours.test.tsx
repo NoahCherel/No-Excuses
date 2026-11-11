@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { exercises } from "@/data/library";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useApp } from "@/store/app";
@@ -69,11 +70,29 @@ describe("séances types et bibliothèque", () => {
   it("la bibliothèque se filtre et accepte un exercice perso", () => {
     renderApp("/seances");
     fireEvent.click(screen.getByRole("tab", { name: "Exercices" }));
-    expect(screen.getByText("25 exercices")).toBeInTheDocument();
+    expect(screen.getByText(`${exercises.length} exercices`)).toBeInTheDocument();
     fireEvent.click(within(screen.getByRole("group", { name: "Muscle" })).getByRole("button", { name: "Cardio" }));
-    expect(screen.getByText("3 exercices")).toBeInTheDocument();
+    expect(screen.getByText(`${exercises.filter((e) => e.muscle === "Cardio").length} exercices`)).toBeInTheDocument();
     click("Créer un exercice");
     click("Créer l'exercice");
     expect(screen.getByText("Il lui faut un nom.")).toBeInTheDocument();
+  });
+});
+
+describe("programmes prêts", () => {
+  it("un programme se met en place : séances types ajoutées, jours servis, séances à venir suivies", () => {
+    renderApp("/seances");
+    fireEvent.click(screen.getByRole("tab", { name: "Séances types" }));
+    click(/Programmes prêts/);
+    expect(screen.getByRole("dialog", { name: "Programmes prêts" })).toHaveTextContent("Tu as 3 séances par semaine.");
+    click("Utiliser le programme Pousser, tirer, jambes");
+    click("Utiliser ce programme");
+    const s = useApp.getState();
+    expect(s.program.map((p) => p.templateId)).toEqual(["ptj-a", "ptj-b", "ptj-c"]);
+    expect(s.templates.map((t) => t.id)).toEqual(["t1", "t2", "t3", "ptj-a", "ptj-b", "ptj-c"]);
+    expect(s.sessions.find((x) => x.id === "s-2026-11-11")!.templateId).toBe("ptj-b");
+    // Les charges suivent celles du compte (ici, la référence) ; les séances passées ne bougent pas.
+    expect(s.templates.find((t) => t.id === "ptj-a")!.items[0]).toMatchObject({ exerciseId: "dc", sets: 4, reps: 8, weightKg: 60 });
+    expect(s.sessions.find((x) => x.id === "s-2026-11-06")!.templateId).toBe("t3");
   });
 });

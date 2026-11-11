@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { FIG } from "@/components/exercise/figures";
 import { coachAdjustments, exercises, loadProgression, program, templates } from "@/data/mock";
 import { mk } from "./__fixtures__/session";
-import { adjustmentNotes, defaultItem, dose, estimatedDuration, exerciseOf, formatVolume, initialLog, kg, muscleCounts, musclesOf, planOf, planState, recap } from "./content";
+import { adjustmentNotes, defaultItem, exerciseNamed, dose, estimatedDuration, exerciseOf, formatVolume, initialLog, kg, muscleCounts, musclesOf, planOf, planState, recap } from "./content";
 
 const t1 = templates[0]!;
 
 describe("bibliothèque et séances types", () => {
-  it("25 exercices et trois séances types de six exercices", () => {
-    expect(exercises).toHaveLength(25);
+  it("une bibliothèque d'une centaine d'exercices, tous illustrés, et trois séances types de six exercices", () => {
+    expect(exercises.length).toBeGreaterThanOrEqual(95);
+    expect(new Set(exercises.map((e) => e.id)).size).toBe(exercises.length);
+    expect(exercises.filter((e) => !FIG[e.id]).map((e) => e.id)).toEqual([]);
+    expect(exercises.filter((e) => e.kind === "force" && e.equipment !== "Poids du corps" && !e.refKg).map((e) => e.id)).toEqual([]);
     expect(templates.map((t) => [t.name, t.items.length])).toEqual([
       ["Haut du corps", 6],
       ["Jambes", 6],
@@ -79,5 +83,18 @@ describe("saisie et récapitulatif", () => {
 
   it("le muscle principal compte une série, chaque secondaire une demie", () => {
     expect(muscleCounts([{ exerciseId: "dc", sets: 4 }], exercises)).toEqual({ Pectoraux: 4, Triceps: 2, Épaules: 2 });
+  });
+});
+
+describe("exercice nommé dans une question", () => {
+  it("retrouve l'exercice, sans tenir compte des accents ni de la casse", () => {
+    expect(exerciseNamed("Comment bien faire un squat ?", exercises)?.id).toBe("sq");
+    expect(exerciseNamed("explique le developpe couche", exercises)?.id).toBe("dc");
+    expect(exerciseNamed("c'est quoi une traction ?", exercises)?.id).toBe("tr");
+  });
+
+  it("le nom le plus précis l'emporte, et rien ne sort d'une phrase sans exercice", () => {
+    expect(exerciseNamed("comment on fait le squat goblet", exercises)?.id).toBe("gsq");
+    expect(exerciseNamed("J'ai pas envie ce soir", exercises)).toBeNull();
   });
 });

@@ -1,10 +1,13 @@
 import { demoMode } from "@/api/mode";
 import { coachAdjustments } from "@/data/mock";
 import { realAdjustments } from "./derived";
-import { defaultItem, planOf } from "@/domain/content";
+import { planOf } from "@/domain/content";
 import { addDays, instantDate, weekday, weekStart } from "@/domain/dates";
 import { DAY_LONG, formatDate, formatTime } from "@/domain/format";
+import { PROGRAMS } from "@/data/programs";
 import { applyProgram, moveProgramDay, plannedWeek } from "@/domain/program";
+import { installProgram, recommendProgram } from "@/domain/programs";
+import { loadFactor, scaleByFactor, startItem, type Level } from "@/domain/progression";
 import type { Exercise, HourMinute, IsoDate, PlanItem, ProgramDay, Session, Template, Weekday } from "@/domain/types";
 import { closeSheet, newId, openSheet, snapshotUndo, toast, useApp, type AppState, type Undo } from "./app";
 
@@ -168,7 +171,7 @@ export function putItems(t: ItemsTarget, items: PlanItem[]) {
 }
 
 export function addExerciseTo(t: ItemsTarget, e: Exercise) {
-  putItems(t, [...itemsOf(t), defaultItem(e)]);
+  putItems(t, [...itemsOf(t), startItem(e, loadFactor(get().templates, get().exercises))]);
   toast(`${e.name} : ajouté.`);
 }
 
@@ -197,4 +200,40 @@ export function deleteExercise(id: string) {
   }));
   closeSheet();
   toast("Exercice supprimé.");
+}
+
+/* ---------- Programmes prêts à l'emploi ---------- */
+
+/** Niveau déduit des charges actuelles du compte. */
+export function currentLevel(): Level {
+  const s = get();
+  const f = loadFactor(s.templates, s.exercises);
+  return f < 0.75 ? "debutant" : f < 1.2 ? "intermediaire" : "confirme";
+}
+
+/** Programme conseillé pour ce compte : son objectif, son nombre de séances, son niveau. */
+export function recommendedProgram(): string {
+  const s = get();
+  return recommendProgram(s.profile.sportGoal, s.program.length, currentLevel());
+}
+
+/**
+ * Met un programme en place : ses séances types sont ajoutées, réglées sur les charges du compte, et placées
+ * sur les jours du programme. Les séances à venir pas encore préparées suivent ; les autres ne bougent pas.
+ */
+export function installReadyProgram(id: string) {
+  const s = get();
+  const p = PROGRAMS.find((x) => x.id === id);
+  if (!p) return;
+  const scaled = scaleByFactor(p.templates, s.exercises, loadFactor(s.templates, s.exercises));
+  const out = installProgram(p, s.templates, s.program, scaled);
+  const byDay = new Map(out.program.map((d) => [d.weekday, d.templateId]));
+  const today = instantDate(s.now);
+  set({
+    templates: out.templates,
+    program: out.program,
+    sessions: s.sessions.map((x) => (x.status === "prevue" && !x.plan && !x.extra && !x.reportedFrom && x.date >= today && byDay.has(weekday(x.date)) ? { ...x, templateId: byDay.get(weekday(x.date)) } : x)),
+    sheet: null,
+  });
+  toast(s.program.length ? `${p.name} : en place sur tes ${s.program.length} jours.` : `${p.name} : séances types ajoutées.`);
 }

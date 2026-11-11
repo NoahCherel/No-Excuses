@@ -112,6 +112,17 @@ describe("le coach modifie une séance", () => {
     expect(useApp.getState().templates[0]!.items[0]!.weightKg).toBe(30);
   });
 
+  it("un programme proposé par le coach ne se met en place qu'accepté", () => {
+    renderApp("/coach");
+    act(() => applyReply({ text: "Pour une recomposition, je te propose ce programme. Tu le prends ?", actions: [{ type: "use_program", program: "recomposition" }] }));
+    expect(useApp.getState().program.map((p) => p.templateId)).toEqual(["t1", "t2", "t3"]);
+    const card = screen.getByText("Passer à « Recomposition »").closest("div")!;
+    expect(within(card).getByText("Recomposition C · circuit")).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Accepter" }));
+    expect(useApp.getState().program.map((p) => p.templateId)).toEqual(["rc-a", "rc-b", "rc-c"]);
+    expect(lastCoach()).toMatchObject({ text: "Recomposition est en place sur tes jours. Regarde tes séances de la semaine : ça commence à la prochaine." });
+  });
+
   it("« je reporte » dit à l'IA lance le vrai parcours de report, avec sa raison", () => {
     renderApp("/coach");
     act(() => applyReply({ text: "C'est reporté.", actions: [{ type: "intent", name: "report" }] }));
@@ -126,13 +137,13 @@ describe("le coach modifie une séance", () => {
         text: "C'est réglé. Tu y vas ?",
         actions: [
           { type: "set_setting", key: "tone", value: "pose" },
-          { type: "create_exercise", id: "n1", name: "Face pull", muscle: "Épaules", equipment: "Poulie" },
+          { type: "create_exercise", id: "n1", name: "Curl araignée", muscle: "Biceps", equipment: "Haltères" },
           { type: "add_exercise", session: "s-2026-11-09", exercise: "n1" },
         ],
       }),
     );
     expect(useApp.getState().coach.tone).toBe("pose");
-    expect(useApp.getState().exercises.at(-1)).toMatchObject({ name: "Face pull", own: true });
+    expect(useApp.getState().exercises.at(-1)).toMatchObject({ name: "Curl araignée", own: true });
     expect(monday().plan!.items.at(-1)!.exerciseId).toBe(useApp.getState().exercises.at(-1)!.id);
     expect(screen.getByText("Réglé : Ton : posé")).toBeInTheDocument();
   });
@@ -151,6 +162,11 @@ describe("conversations à part", () => {
     fireEvent.click(screen.getByRole("button", { name: "Comment bien faire un squat ?" }));
     const added = useApp.getState().thread.slice(before);
     expect(added.map((x) => x.kind)).toEqual(["me", "coach"]);
+    // Sans IA, l'exercice nommé dans la question est expliqué avec son conseil.
+    expect(added[1]).toMatchObject({ kind: "coach", text: "**Squat**
+- Pieds largeur d'épaules.
+- Les hanches descendent sous les genoux, dos gainé.
+- **Muscles** : quadriceps, fessiers, ischios." });
     expect(new Set(added.map((x) => x.conv)).size).toBe(1);
     expect(added[0]!.conv).toBeTruthy();
     expect(screen.queryByText("Lundi, 19 h 30. 4 reports sur tes 6 derniers lundis. Ce soir, tu y vas ou on en reparle ?")).not.toBeInTheDocument();

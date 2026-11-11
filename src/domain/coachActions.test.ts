@@ -76,7 +76,8 @@ describe("actions du coach", () => {
     expect(r.rejected).toEqual([]);
     expect(r.changes).toHaveLength(1);
     expect(r.changes[0]!.session.plan!.items.map((i) => i.exerciseId)).toEqual(["dih", "rb", "dm", "tv", "el", "sq"]);
-    expect(r.changes[0]!.session.plan!.items[0]).toMatchObject({ sets: 4, reps: 8, weightKg: 20 });
+    // La charge du remplaçant part de sa référence, au niveau du compte (ici : intermédiaire).
+    expect(r.changes[0]!.session.plan!.items[0]).toMatchObject({ sets: 4, reps: 8, weightKg: 22.5 });
     expect(r.changes[0]!.lines[0]).toBe("Ajouté : Squat, 3 × 8 · 50 kg");
   });
 
@@ -137,7 +138,7 @@ describe("actions du coach", () => {
   });
 
   it("recale toutes les séances types à partir d'une seule charge", () => {
-    const r = run([{ type: "calibrate", exercise: "dc", weightKg: 30 }], { reference: templates });
+    const r = run([{ type: "calibrate", exercise: "dc", weightKg: 30 }]);
     expect(r.durable).toHaveLength(1);
     const d = r.durable[0]!;
     expect(d).toMatchObject({ kind: "templates", title: "Recaler sur Développé couché à 30 kg" });
@@ -149,20 +150,20 @@ describe("actions du coach", () => {
   });
 
   it("pas de recalage sans repère, ni hors bornes", () => {
-    expect(run([{ type: "calibrate", exercise: "ga", weightKg: 30 }], { reference: templates }).rejected[0]).toMatch(/pas de repère/);
-    expect(run([{ type: "calibrate", exercise: "dc", weightKg: 900 }], { reference: templates }).rejected[0]).toMatch(/entre 1 et 400 kg/);
+    expect(run([{ type: "calibrate", exercise: "ga", weightKg: 30 }]).rejected[0]).toMatch(/pas de repère/);
+    expect(run([{ type: "calibrate", exercise: "dc", weightKg: 900 }]).rejected[0]).toMatch(/entre 1 et 400 kg/);
   });
 
   it("crée un exercice et l'utilise dans le même message", () => {
     const r = run([
-      { type: "create_exercise", id: "n1", name: "Face pull", muscle: "Épaules", equipment: "Poulie" },
+      { type: "create_exercise", id: "n1", name: "Curl araignée", muscle: "Biceps", equipment: "Haltères" },
       { type: "add_exercise", session: "soir", exercise: "n1", sets: 3, reps: 15, weightKg: 15 },
       { type: "create_exercise", id: "n2", name: "Truc", muscle: "Genou", equipment: "Poulie" },
     ]);
     expect(r.exercises).toHaveLength(1);
-    expect(r.exercises[0]).toMatchObject({ name: "Face pull", muscle: "Épaules", equipment: "Poulie", own: true, kind: "force" });
+    expect(r.exercises[0]).toMatchObject({ name: "Curl araignée", muscle: "Biceps", equipment: "Haltères", own: true, kind: "force" });
     expect(r.changes[0]!.session.plan!.items.at(-1)).toMatchObject({ exerciseId: r.exercises[0]!.id, sets: 3, reps: 15, weightKg: 15 });
-    expect(r.changes[0]!.lines).toEqual(["Ajouté : Face pull, 3 × 15 · 15 kg"]);
+    expect(r.changes[0]!.lines).toEqual(["Ajouté : Curl araignée, 3 × 15 · 15 kg"]);
     expect(r.rejected).toEqual(["Truc : il me faut son muscle principal et son matériel."]);
   });
 
@@ -205,6 +206,14 @@ describe("actions du coach", () => {
     expect(r.rejected).toEqual(["Ton : je ne connais pas ce choix.", "Ton objectif hebdomadaire se signe : Paramètres, Profil.", "Ce réglage ne se change pas d'ici."]);
   });
 
+  it("propose un programme prêt à l'emploi, s'il existe", () => {
+    const programs = [{ id: "recomposition", name: "Recomposition" }];
+    const r = run([{ type: "use_program", program: "recomposition" }, { type: "use_program", program: "inconnu" }], { programs });
+    expect(r.durable).toEqual([{ kind: "readyProgram", id: "recomposition", name: "Recomposition" }]);
+    expect(r.rejected[0]).toMatch(/Je ne connais pas ce programme/);
+    expect(r.changes).toEqual([]);
+  });
+
   describe("pendant la séance", () => {
     const plan = { name: t1.name, items: t1.items.map((i) => ({ ...i })) };
     const live = mk({ id: "live", status: "en_cours", plan, log: initialLog(plan, exercises) });
@@ -231,7 +240,7 @@ describe("actions du coach", () => {
       expect(s.plan!.items[0]!.note).toBe("Épaule qui tire");
       expect(r.workout.rest).toEqual({ exerciseId: "dc", seconds: 120 });
       expect(r.workout.skip).toBe(true);
-      expect(r.workout.lines).toEqual(["Développé couché : 4 × 8 · 60 kg → 5 × 8 · 60 kg", "Rowing barre → Développé incliné haltères, 4 × 8 · 20 kg", "Note sur Développé couché : Épaule qui tire"]);
+      expect(r.workout.lines).toEqual(["Développé couché : 4 × 8 · 60 kg → 5 × 8 · 60 kg", "Rowing barre → Développé incliné haltères, 4 × 8 · 22,5 kg", "Note sur Développé couché : Épaule qui tire"]);
       expect(r.rejected).toEqual([]);
     });
 

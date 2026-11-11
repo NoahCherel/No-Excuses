@@ -1,10 +1,10 @@
-import { mockSnapshot } from "@/api";
 import { aiCoach } from "@/coach/ai";
+import { PROGRAMS } from "@/data/programs";
 import { MISSED_REPLIES, parseIntent, type Intent, type Suggestion } from "@/coach/intents";
 import { FEEL_WORD, R, type ReplyContext } from "@/coach/replies";
 import { parseActions, planActions, type CoachAction } from "@/domain/coachActions";
 import { threadOf, withoutConversation } from "@/domain/conversations";
-import { dose, exerciseOf } from "@/domain/content";
+import { dose, exerciseNamed, exerciseOf } from "@/domain/content";
 import { addDays, addMinutes, instant, instantDate, instantTime, minutesBetween, weekday } from "@/domain/dates";
 import { excusedReview, excuseEntries } from "@/domain/excuses";
 import { capitalize, DAY_LONG, formatDate, formatDuration, formatTime } from "@/domain/format";
@@ -28,7 +28,7 @@ import {
   type Undo,
 } from "./app";
 import { deriveStats } from "./derived";
-import { proposedPlan, updateTemplate } from "./planning";
+import { installReadyProgram, proposedPlan, updateTemplate } from "./planning";
 import { resumeNow } from "./settings";
 
 /**
@@ -241,7 +241,7 @@ const itemsText = (items: PlanItem[]) => {
 };
 
 /** Ce que le coach doit connaître pour proposer un changement : séances à venir, séances types, exercices. */
-export function actionContext(): Pick<CoachRequest, "today" | "sessions" | "templates" | "exercises" | "program" | "workout"> {
+export function actionContext(): Pick<CoachRequest, "today" | "sessions" | "templates" | "exercises" | "program" | "programs" | "workout"> {
   const s = get();
   const day = instantDate(s.now);
   const upcoming = s.sessions
@@ -249,6 +249,7 @@ export function actionContext(): Pick<CoachRequest, "today" | "sessions" | "temp
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const f = workoutFocus();
   const playing = f && s.sessions.find((x) => x.id === f.sessionId);
+  const mine = new Set([...s.templates.flatMap((t) => t.items), ...upcoming.flatMap((x) => proposedPlan(x)?.items ?? [])].map((i) => i.exerciseId));
   return {
     ...(playing ? { workout: `${playing.plan?.name}. ${focusText(playing, f.index, s.exercises)}. Contenu : ${itemsText(playing.plan!.items)}` } : {}),
     today: `${DAY_LONG[weekday(day)]} ${day}, ${formatTime(instantTime(s.now))}`,
@@ -258,9 +259,11 @@ export function actionContext(): Pick<CoachRequest, "today" | "sessions" | "temp
     }),
     program: s.program.map((p) => `${p.weekday} ${DAY_LONG[p.weekday]} ${formatTime(p.time)}`).join(" ; "),
     templates: s.templates.map((t) => `${t.id} | ${t.name} : ${itemsText(t.items)}`),
+    programs: PROGRAMS.map((x) => `${x.id} | ${x.name} | ${x.days.join(", ")} séances par semaine | ${x.pitch}`),
+    // Toute la bibliothèque part avec le message ; le conseil détaillé seulement pour les exercices de ses séances.
     exercises: s.exercises.map((e) => {
       const last = lastPerf(s.sessions, s.exercises, e.id);
-      return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${last ? ` | dernière fois ${last.text}` : ""}${e.tip ? ` | conseil : ${e.tip}` : ""}`;
+      return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${last ? ` | dernière fois ${last.text}` : ""}${e.tip && mine.has(e.id) ? ` | conseil : ${e.tip}` : ""}`;
     }),
   };
 }
@@ -277,6 +280,13 @@ function workoutFocus() {
   const f = workoutHooks.focus();
   const s = f && get().sessions.find((x) => x.id === f.sessionId);
   return s && s.status === "en_cours" && s.plan && s.log ? f : null;
+}
+
+/** Dernier message écrit dans la conversation ouverte. */
+function lastMine(): string {
+  const s = get();
+  const last = [...threadOf(s.thread, s.conv)].reverse().find((x) => x.kind === "me");
+  return last?.kind === "me" ? last.text : "";
 }
 
 /** Séance visée par « allège » ou « change un exercice » : celle du jour si elle se prépare encore, sinon la prochaine. */
@@ -298,7 +308,7 @@ export function applyReply(reply: CoachReply): void {
   const s = get();
   const plan = planActions(
     parseActions(reply.actions),
-    { now: s.now, sessions: s.sessions, templates: s.templates, program: s.program, exercises: s.exercises, reference: mockSnapshot().templates, workout: workoutFocus() ?? undefined },
+    { now: s.now, sessions: s.sessions, templates: s.templates, program: s.program, exercises: s.exercises, programs: PROGRAMS, workout: workoutFocus() ?? undefined },
     proposedPlan,
   );
   const after: Omit<ThreadItem, "id" | "at">[] = [];
@@ -344,15 +354,24 @@ export function applyReply(reply: CoachReply): void {
     else
       after.push({
         kind: "proposal",
-        title: d.kind === "template" ? `Modifier ${d.name}` : d.kind === "templates" ? d.title : `Créer « ${d.name} »`,
+        title: d.kind === "template" ? `Modifier ${d.name}` : d.kind === "templates" ? d.title : d.kind === "readyProgram" ? `Passer à « ${d.name} »` : `Créer « ${d.name} »`,
         body:
           d.kind === "template"
             ? "Ta séance type change pour toutes les prochaines séances."
             : d.kind === "templates"
               ? "Les charges de tes séances types changent. Séries et répétitions ne bougent pas."
-              : "Une nouvelle séance type, à placer ensuite sur un jour.",
-        lines: d.lines,
-        change: d.kind === "template" ? { templateId: d.templateId, items: d.items } : d.kind === "templates" ? { templates: d.templates } : { newTemplate: { name: d.name, items: d.items } },
+              : d.kind === "readyProgram"
+                ? "Ses séances types s'ajoutent, réglées sur tes charges, et prennent tes jours de programme. Tes heures ne changent pas."
+                : "Une nouvelle séance type, à placer ensuite sur un jour.",
+        lines: d.kind === "readyProgram" ? (PROGRAMS.find((x) => x.id === d.id)?.templates.map((t) => t.name) ?? []) : d.lines,
+        change:
+          d.kind === "template"
+            ? { templateId: d.templateId, items: d.items }
+            : d.kind === "templates"
+              ? { templates: d.templates }
+              : d.kind === "readyProgram"
+                ? { programId: d.id }
+                : { newTemplate: { name: d.name, items: d.items } },
       } as Omit<ThreadItem, "id" | "at">);
   }
   for (const text of plan.memories) after.push({ kind: "memory", text } as Omit<ThreadItem, "id" | "at">);
@@ -610,9 +629,12 @@ export function runIntent(intent: Intent): void {
       const f = workoutFocus();
       const live = f && s.sessions.find((x) => x.id === f.sessionId);
       const it = live?.plan?.items[f!.index];
-      if (!it) return coachSay(intent === "explain" ? R.explainNowhere : R.harderNowhere);
-      const e = exerciseOf(it.exerciseId, s.exercises);
+      // Sans IA : l'exercice nommé dans la question, sinon celui à l'écran pendant la séance.
+      const asked = intent === "explain" ? exerciseNamed(lastMine(), s.exercises) : null;
+      if (!it && !asked) return coachSay(intent === "explain" ? R.explainNowhere : R.harderNowhere);
+      const e = asked ?? exerciseOf(it!.exerciseId, s.exercises);
       if (intent === "explain") return coachSay(R.explainHere(e.name, e.tip || "Mouvement contrôlé, amplitude complète.", [e.muscle, ...e.secondary].join(", ").toLowerCase()));
+      if (!it) return coachSay(R.harderNowhere);
       const w = it.weightKg ?? 0;
       return applyReply({ text: "Un cran de plus sur les séries qui restent. Tu me dis.", actions: [w ? { type: "w_set", weightKg: w + (e.equipment === "Haltères" || w < 10 ? 1 : 2.5) } : { type: "w_set", reps: (it.reps ?? 10) + 2 }] });
     }
@@ -674,6 +696,13 @@ export function answerProposal(itemId: string, ok: boolean) {
   const it = s.thread.find((x) => x.id === itemId);
   if (!it || it.kind !== "proposal" || it.state) return;
   set({ thread: s.thread.map((x) => (x.id === itemId ? { ...it, state: ok ? "ok" : "no" } : x)) });
+  if ("programId" in it.change) {
+    if (!ok) return coachSay(R.templateKept);
+    const ready = PROGRAMS.find((x) => x.id === (it.change as { programId: string }).programId);
+    if (!ready) return coachSay("Ce programme n'existe plus. Rien à changer.");
+    installReadyProgram(ready.id);
+    return coachSay(R.programInstalled(ready.name));
+  }
   if ("templates" in it.change) {
     if (!ok) return coachSay(R.templateKept);
     const next = new Map(it.change.templates.map((t) => [t.id, t.items]));

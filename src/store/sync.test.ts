@@ -41,7 +41,7 @@ describe("synchronisation", () => {
     expect(back.program).toEqual(snap.program);
     expect(back.thread[0]!.id).toBe(snap.thread[0]!.id);
     expect(back.templates[0]!.id).toBe("t3");
-    expect(back.exercises).toHaveLength(26);
+    expect(back.exercises).toHaveLength(snap.exercises.length + 1);
     expect(back.now).toBe("2026-11-10T08:00");
   });
 

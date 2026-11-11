@@ -177,3 +177,22 @@ export function formatVolume(v: number): string {
   return `${Math.round(v).toString().replace(/\B(?=(\d{3})+$)/g, " ")} kg`;
 }
 
+
+const plain = (t: string) =>
+  t
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+/** L'exercice dont le nom apparaît dans une phrase (« comment faire un squat ? »). Le nom le plus long l'emporte. */
+export function exerciseNamed(text: string, library: Exercise[]): Exercise | null {
+  const t = plain(text);
+  let best: Exercise | null = null;
+  for (const e of library) {
+    const name = plain(e.name);
+    // « tractions » se dit aussi « traction », « pompes » « pompe ».
+    const hit = t.includes(name) || (name.endsWith("s") && !name.includes(" ") && t.includes(name.slice(0, -1)));
+    if (hit && (!best || e.name.length > best.name.length)) best = e;
+  }
+  return best;
+}

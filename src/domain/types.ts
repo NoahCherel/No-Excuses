@@ -135,6 +135,8 @@ export interface Exercise {
   equipment: Equipment;
   kind: "force" | "temps" | "cardio";
   level: 1 | 2 | 3;
+  /** Charge de référence (niveau intermédiaire), en kg : sert à recaler les charges et à en proposer une. */
+  refKg?: number;
   tip: string;
   own?: boolean;
   media?: ExerciseMediaRef;
@@ -236,7 +238,9 @@ type ThreadEntry =
         | { templateId: string; items: PlanItem[] }
         /** Plusieurs séances types d'un coup (recalage des charges). */
         | { templates: { id: string; items: PlanItem[] }[] }
-        | { newTemplate: { name: string; items: PlanItem[] } };
+        | { newTemplate: { name: string; items: PlanItem[] } }
+        /** Un programme prêt à l'emploi à mettre en place. */
+        | { programId: string };
       lines?: string[];
       state?: "ok" | "no";
     }

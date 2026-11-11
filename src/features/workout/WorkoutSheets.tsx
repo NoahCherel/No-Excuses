@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { exerciseOf } from "@/domain/content";
 import type { Exercise, Session } from "@/domain/types";
+import { loadFactor } from "@/domain/progression";
 import { setNote, swapChoices, swapInWorkout } from "@/domain/workout";
 import { cn } from "@/lib/utils";
 import { toast, useApp } from "@/store/app";
@@ -21,12 +22,12 @@ export function SwapSheet({ open, onClose, session, index }: { open: boolean; on
   const current = exerciseOf(session.plan!.items[index]!.exerciseId, library);
   const choices = open ? swapChoices(session, index, library) : [];
   const pick = (e: Exercise) => {
-    if (editWorkout(session.id, (s) => swapInWorkout(s, index, e.id, library))) toast(`${current.name} remplacé par ${e.name}.`);
+    if (editWorkout(session.id, (s) => swapInWorkout(s, index, e.id, library, loadFactor(useApp.getState().templates, library)))) toast(`${current.name} remplacé par ${e.name}.`);
     onClose();
   };
   return (
     <Sheet open={open} onClose={onClose} title={`Remplacer ${current.name}`}>
-      <span className="text-sm text-texte-2">Même muscle d'abord : {current.muscle.toLowerCase()}. Séries et répétitions gardées, la charge repart de 20 kg.</span>
+      <span className="text-sm text-texte-2">Même muscle d'abord : {current.muscle.toLowerCase()}. Séries et répétitions gardées, la charge part de ton niveau.</span>
       {!choices.length && <span className="text-sm">Aucun autre exercice pour ce muscle. Crée-le dans Séances, ou demande-le au coach.</span>}
       <div className="flex flex-col gap-2">
         {choices.map((e) => (

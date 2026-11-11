@@ -1,12 +1,16 @@
-import { ArrowUp, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowUp, Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { useState } from "react";
 import { Chips } from "@/components/Choices";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
+import { Badge } from "@/components/Badge";
 import { Button } from "@/components/ui/button";
+import { Sheet } from "@/components/ui/sheet";
+import { PROGRAMS } from "@/data/programs";
 import { dose, estimatedDuration, exerciseOf, exercisesLabel, musclesOf } from "@/domain/content";
 import { capitalize, DAY_LONG } from "@/domain/format";
 import type { Template } from "@/domain/types";
 import { askConfirm, openSheet, useApp } from "@/store/app";
-import { createTemplate, deleteTemplate, putItems, toggleTemplateDay, updateTemplate } from "@/store/planning";
+import { createTemplate, deleteTemplate, installReadyProgram, putItems, recommendedProgram, toggleTemplateDay, updateTemplate } from "@/store/planning";
 import { useSeancesUi } from "./Seances";
 
 export const templateSummary = (t: Template, library: import("@/domain/types").Exercise[]) =>
@@ -17,8 +21,18 @@ export function TemplatesList() {
   const templates = useApp((s) => s.templates);
   const program = useApp((s) => s.program);
   const library = useApp((s) => s.exercises);
+  const [browsing, setBrowsing] = useState(false);
   return (
     <div className="flex flex-col gap-3">
+      <button type="button" className="row flex w-full items-center gap-3 rounded-carte border border-accent bg-surface-1 p-4 text-left" onClick={() => setBrowsing(true)}>
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="libelle text-accent">Programmes prêts</span>
+          <span className="affiche text-[22px]">Corps entier, recomposition, haut et bas…</span>
+          <span className="text-[13px] text-texte-2">{PROGRAMS.length} programmes complets, réglés sur tes charges et placés sur tes jours.</span>
+        </span>
+        <ChevronRight size={20} aria-hidden="true" className="text-accent" />
+      </button>
+      <ProgramsSheet open={browsing} onClose={() => setBrowsing(false)} />
       {!templates.length && <span className="affiche py-6 text-[40px]">Aucune séance type. Tu improvises à chaque fois ?</span>}
       <div className="grid gap-3 lg:grid-cols-2">
         {templates.map((t) => {
@@ -51,6 +65,64 @@ export function TemplatesList() {
       </Button>
       <span className="text-[13px] text-texte-2">Le coach part de ces séances pour préparer celle du jour. Sans lui, tu les prends telles quelles.</span>
     </div>
+  );
+}
+
+/** Programmes prêts : celui conseillé d'abord (objectif, nombre de séances, niveau), puis les autres. */
+function ProgramsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const days = useApp((s) => s.program.length);
+  const library = useApp((s) => s.exercises);
+  const best = open ? recommendedProgram() : "";
+  const list = [...PROGRAMS].sort((a, b) => Number(b.id === best) - Number(a.id === best));
+  return (
+    <Sheet open={open} onClose={onClose} title="Programmes prêts">
+      <span className="text-sm text-texte-2">
+        {days ? `Tu as ${days} séance${days > 1 ? "s" : ""} par semaine. ` : ""}Un programme ajoute ses séances types et les place sur tes jours. Tes heures et ton objectif ne changent pas.
+      </span>
+      <div className="flex flex-col gap-3">
+        {list.map((p) => {
+          const fits = !days || p.days.includes(days);
+          return (
+            <div key={p.id} className="flex flex-col gap-2.5 rounded-carte border border-bordure bg-surface-1 p-4">
+              <div className="flex items-start justify-between gap-2">
+                <span className="affiche text-[26px] leading-tight">{p.name}</span>
+                {p.id === best && <Badge icon={Check} label="Conseillé" tone="accent" small />}
+              </div>
+              <span className="text-sm">{p.pitch}</span>
+              <span className="text-[13px] text-texte-2">
+                {p.templates.length} séances · pour {p.days.join(", ").replace(/, (\d)$/, " ou $1")} séances par semaine
+                {fits ? "" : ` · tu en as ${days} : elles tourneront`}
+              </span>
+              <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[13px]">
+                {p.templates.map((t) => (
+                  <li key={t.id} className="flex justify-between gap-2 border-t border-bordure pt-1">
+                    <span className="font-semibold">{t.name}</span>
+                    <span className="text-right text-texte-2">{templateSummary(t, library)}</span>
+                  </li>
+                ))}
+              </ul>
+              <Button
+                variant={p.id === best ? "primary" : "secondary"}
+                aria-label={`Utiliser le programme ${p.name}`}
+                onClick={() =>
+                  askConfirm({
+                    title: `Passer à « ${p.name} » ?`,
+                    body: days ? "Ses séances remplacent celles de tes jours de programme. Tes séances types actuelles restent dans la liste, et tes séances déjà préparées ne bougent pas." : "Ses séances s'ajoutent à tes séances types.",
+                    okLabel: "Utiliser ce programme",
+                    onOk: () => {
+                      installReadyProgram(p.id);
+                      onClose();
+                    },
+                  })
+                }
+              >
+                Utiliser ce programme
+              </Button>
+            </div>
+          );
+        })}
+      </div>
+    </Sheet>
   );
 }
 

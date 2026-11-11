@@ -1,6 +1,6 @@
 import { addDays, weekStart } from "./dates";
-import { exerciseOf, kg } from "./content";
-import type { Exercise, IsoDate, Session, Template } from "./types";
+import { defaultItem, exerciseOf, kg } from "./content";
+import type { Exercise, IsoDate, PlanItem, Session, Template } from "./types";
 
 /** Charges réelles : ce que les séances saisies disent des charges, des records et de la suite. */
 
@@ -112,10 +112,11 @@ export const LEVELS: [Level, string, string][] = [
 
 const FACTOR: Record<Level, number> = { debutant: 0.5, intermediaire: 1, confirme: 1.4 };
 
-/** Charges des séances types selon le niveau, à partir des charges de référence (niveau intermédiaire). */
-export function scaleTemplates(templates: Template[], reference: Template[], level: Level): Template[] {
-  const ref = new Map<string, number>();
-  for (const t of reference) for (const it of t.items) if (it.weightKg) ref.set(it.exerciseId, it.weightKg);
+const refOf = (library: Exercise[]) => new Map(library.filter((e) => e.refKg).map((e) => [e.id, e.refKg!]));
+
+/** Charges des séances types selon le niveau, à partir des charges de référence de la bibliothèque (niveau intermédiaire). */
+export function scaleTemplates(templates: Template[], library: Exercise[], level: Level): Template[] {
+  const ref = refOf(library);
   return templates.map((t) => ({
     ...t,
     items: t.items.map((it) => {
@@ -129,9 +130,8 @@ export function scaleTemplates(templates: Template[], reference: Template[], lev
  * Recale toutes les séances types à partir d'une charge connue (« j'ai fait 30 kg au développé couché ») :
  * les charges de référence donnent les rapports entre exercices. Renvoie null sans repère pour cet exercice.
  */
-export function calibrateTemplates(templates: Template[], reference: Template[], exerciseId: string, weightKg: number): Template[] | null {
-  const ref = new Map<string, number>();
-  for (const t of reference) for (const it of t.items) if (it.weightKg) ref.set(it.exerciseId, it.weightKg);
+export function calibrateTemplates(templates: Template[], library: Exercise[], exerciseId: string, weightKg: number): Template[] | null {
+  const ref = refOf(library);
   const base = ref.get(exerciseId);
   if (!base) return null;
   const factor = Math.min(3, Math.max(0.15, weightKg / base));
@@ -143,4 +143,40 @@ export function calibrateTemplates(templates: Template[], reference: Template[],
       return { ...it, weightKg: it.exerciseId === exerciseId ? Math.round(weightKg * 2) / 2 : roundLoad(r * factor) };
     }),
   }));
+}
+
+/**
+ * Où en sont les charges d'un compte par rapport à la référence : la médiane des rapports charge / référence
+ * de ses séances types (0,5 pour un débutant, 1 pour un intermédiaire). Sert à régler un programme ajouté.
+ */
+export function loadFactor(templates: Template[], library: Exercise[]): number {
+  const ref = refOf(library);
+  const ratios = templates
+    .flatMap((t) => t.items)
+    .filter((it) => it.weightKg && ref.get(it.exerciseId))
+    .map((it) => it.weightKg! / ref.get(it.exerciseId)!)
+    .sort((x, y) => x - y);
+  if (!ratios.length) return FACTOR.debutant;
+  return Math.min(2, Math.max(0.25, ratios[Math.floor(ratios.length / 2)]!));
+}
+
+/** Applique un rapport aux charges de référence (programme ajouté à un compte existant). */
+export function scaleByFactor(templates: Template[], library: Exercise[], factor: number): Template[] {
+  const ref = refOf(library);
+  return templates.map((t) => ({
+    ...t,
+    items: t.items.map((it) => {
+      const base = ref.get(it.exerciseId);
+      return base && it.weightKg != null ? { ...it, weightKg: roundLoad(base * factor) } : it;
+    }),
+  }));
+}
+
+/**
+ * Exercice qui entre dans une séance (ajout, remplacement) : la charge part de la référence de l'exercice,
+ * au niveau du compte, plutôt que d'une valeur arbitraire. Sans référence : le réglage par défaut.
+ */
+export function startItem(e: Exercise, factor: number): PlanItem {
+  const base = defaultItem(e);
+  return e.kind === "force" && e.refKg ? { ...base, weightKg: roundLoad(e.refKg * factor) } : base;
 }

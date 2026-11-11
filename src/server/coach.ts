@@ -26,6 +26,8 @@ export interface CoachRequest {
   exercises?: string[];
   /** Jours du programme : « 0 lundi 19 h 30 ; 2 mercredi 19 h 30 » */
   program?: string;
+  /** Programmes prêts à l'emploi : « corps-entier | Corps entier | 2, 3 séances par semaine | … » */
+  programs?: string[];
   /** En mode séance : la séance, l'exercice et la série en cours. */
   workout?: string;
   /** Conversation à part : il pose une question, hors du suivi de ses séances. */
@@ -60,6 +62,7 @@ const ACTIONS = [
   '- {"type":"create_exercise","id":"nouveau1","name":"…","muscle":"…","equipment":"…"} : créer un exercice absent de la liste. Muscles : Pectoraux, Dos, Épaules, Biceps, Triceps, Quadriceps, Ischios, Fessiers, Mollets, Abdos, Cardio. Matériel : Barre, Haltères, Machine, Poulie, Poids du corps, Cardio. Tu peux ensuite l\'utiliser sous l\'identifiant donné.',
   '- {"type":"build_session","session":ID,"name":"…","items":[{"exercise":ID,"sets":n,"reps":n,"weightKg":n}]} : remplacer tout le contenu d\'une séance à venir.',
   '- {"type":"create_template","name":"…","items":[…]} : proposer une nouvelle séance type (il devra accepter).',
+  '- {"type":"use_program","program":ID} : proposer un programme prêt à l\'emploi de la liste plus bas, quand il veut changer d\'organisation ou d\'objectif (il devra accepter). Choisis-le selon son objectif et son nombre de séances.',
   '- {"type":"set_setting","key":K,"value":V} : régler personality (lucide, sergent, mentor), tone (pose, direct, sansfiltre), demand (souple, normale, stricte), frequency (min, normale, soutenue), quietFrom et quietTo ("HH:mm"), durationMin (30 à 180).',
   '- {"type":"intent","name":N} : lancer un parcours de l\'app à sa place, avec ses règles. N parmi : go (j\'y vais), report (je reporte : l\'app demandera la raison), nope (je n\'irai pas), arrive (je suis à la salle), done (séance terminée), missed (je l\'ai ratée), status (où j\'en suis), plan_today (contenu de la séance du jour), add (ajouter une séance), plan (modifier le planning), pause, resume. Une seule par message ; l\'app répond alors à ta place.',
   "Pendant une séance (seulement quand « Il est en pleine séance » figure plus bas) ; sans \"exercise\", l'action vise l'exercice à l'écran :",
@@ -115,6 +118,7 @@ export function systemPrompt(r: CoachRequest): string {
           r.program ? `Programme de la semaine : ${r.program}` : "",
           r.templates?.length ? `Séances types (identifiant | contenu) :\n${r.templates.join("\n")}` : "",
           r.exercises?.length ? `Exercices connus (identifiant | nom | muscle | matériel | dernière fois | conseil) :\n${r.exercises.join("\n")}` : "",
+          r.programs?.length ? `Programmes prêts (identifiant | nom | séances par semaine | pour qui) :\n${r.programs.join("\n")}` : "",
           r.workout ? `Il est en pleine séance : ${r.workout}` : "",
           'Format de réponse, obligatoire : un seul objet JSON, sans rien autour, de la forme {"text":"ta réponse","actions":[…]} (plus "long":true pour une explication). "actions" est vide quand tu ne changes rien. "text" suit toutes les règles ci-dessus et dit en clair ce que tu changes.',
         ].filter(Boolean)

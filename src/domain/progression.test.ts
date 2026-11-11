@@ -64,16 +64,16 @@ describe("charges de départ", () => {
   });
 
   it("le niveau règle les charges des séances types, sans toucher au reste", () => {
-    const debutant = scaleTemplates(templates, templates, "debutant");
+    const debutant = scaleTemplates(templates, exercises, "debutant");
     expect(debutant[0]!.items[0]).toMatchObject({ exerciseId: "dc", sets: 4, reps: 8, weightKg: 30 });
     expect(debutant[0]!.items[4]).toMatchObject({ exerciseId: "el", weightKg: 4 });
     expect(debutant[1]!.items[5]).toEqual(templates[1]!.items[5]);
-    expect(scaleTemplates(templates, templates, "intermediaire")).toEqual(templates);
-    expect(scaleTemplates(templates, templates, "confirme")[1]!.items[0]!.weightKg).toBe(97.5);
+    expect(scaleTemplates(templates, exercises, "intermediaire")).toEqual(templates);
+    expect(scaleTemplates(templates, exercises, "confirme")[1]!.items[0]!.weightKg).toBe(97.5);
   });
 
   it("recale un compte dont les charges ont dérivé", () => {
     const mine = [{ ...templates[0]!, items: [{ exerciseId: "dc", sets: 5, reps: 5, weightKg: 100 }] }];
-    expect(scaleTemplates(mine, templates, "debutant")[0]!.items[0]).toEqual({ exerciseId: "dc", sets: 5, reps: 5, weightKg: 30 });
+    expect(scaleTemplates(mine, exercises, "debutant")[0]!.items[0]).toEqual({ exerciseId: "dc", sets: 5, reps: 5, weightKg: 30 });
   });
 });

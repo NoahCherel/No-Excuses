@@ -117,7 +117,7 @@ export function rowsToSnapshot(r: RemoteRows, base: Snapshot, now: string): Snap
       .slice()
       .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
       .map((x) => x.data),
-    // Les 25 exercices de base restent dans le code ; le compte ne garde que les exercices perso.
+    // La bibliothèque d'exercices reste dans le code ; le compte ne garde que les exercices perso.
     exercises: [...base.exercises, ...r.exercises.map((x) => x.data)],
     loads: {},
   };

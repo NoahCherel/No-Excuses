@@ -91,6 +91,7 @@ export const R = {
   nothingToEdit: "Aucune séance à venir à modifier. Ajoute-en une, ou attends lundi.",
   editOpen: "Voilà le contenu. Change ce que tu veux : ça reste une séance, et elle compte.",
   templateChanged: (name: string) => `C'est changé dans ${name}. Ça vaut pour les prochaines séances.`,
+  programInstalled: (name: string) => `${name} est en place sur tes jours. Regarde tes séances de la semaine : ça commence à la prochaine.`,
   templateKept: "Rien ne change dans ta séance type. On en reste là.",
   loadsChanged: "C'est recalé. Tes prochaines séances partent de ces charges, et chaque séance saisie les ajuste.",
   templateCreated: (name: string) => `${name} est dans tes séances types. Tu la places quel jour ?`,

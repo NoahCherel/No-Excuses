@@ -1,7 +1,6 @@
 import { commitmentText } from "@/coach/settings";
 import { addDays, instant, instantDate, isBefore, weekStart } from "@/domain/dates";
 import { formatDate } from "@/domain/format";
-import { mockSnapshot } from "@/api";
 import { applyProgram } from "@/domain/program";
 import { scaleTemplates, type Level } from "@/domain/progression";
 import type { Memory, MemoryCategory, PausePeriod } from "@/domain/types";
@@ -126,8 +125,8 @@ export function deleteAccount() {
   deleteAccountEverywhere().catch(() => toast("Suppression impossible pour l'instant. Réessaie dans un moment."));
 }
 
-/** Recale les charges des séances types sur un niveau (les charges de référence sont celles du niveau intermédiaire). */
+/** Recale les charges des séances types sur un niveau (charges de référence de la bibliothèque : niveau intermédiaire). */
 export function resetLoads(level: Level) {
-  set((s) => ({ templates: scaleTemplates(s.templates, mockSnapshot().templates, level) }));
+  set((s) => ({ templates: scaleTemplates(s.templates, s.exercises, level) }));
   toast("Charges recalées. La prochaine séance part de là.");
 }

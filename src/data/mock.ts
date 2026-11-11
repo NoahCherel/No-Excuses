@@ -8,7 +8,6 @@ import type {
   CalendarContext,
   CoachSettings,
   Commitment,
-  Exercise,
   Memory,
   NotificationSettings,
   PausePeriod,
@@ -238,34 +237,8 @@ export const thread: ThreadItem[] = [
 
 /* ---------- Exercices ---------- */
 
-/** Les niveaux n'existent pas dans la maquette : attribués ici (1 machine ou guidé, 2 charge libre, 3 technique). */
-export const exercises: Exercise[] = [
-  { id: "dc", name: "Développé couché", muscle: "Pectoraux", secondary: ["Triceps", "Épaules"], equipment: "Barre", kind: "force", level: 2, tip: "Omoplates serrées, pieds au sol. La barre descend au milieu de la poitrine." },
-  { id: "dih", name: "Développé incliné haltères", muscle: "Pectoraux", secondary: ["Épaules", "Triceps"], equipment: "Haltères", kind: "force", level: 2, tip: "Banc à 30 degrés. Coudes sous les poignets, descente contrôlée." },
-  { id: "ecp", name: "Écarté à la poulie", muscle: "Pectoraux", secondary: [], equipment: "Poulie", kind: "force", level: 1, tip: "Bras presque tendus. Tu serres au centre, tu reviens lentement." },
-  { id: "tr", name: "Tractions", muscle: "Dos", secondary: ["Biceps"], equipment: "Poids du corps", kind: "force", level: 3, tip: "Départ bras tendus. Menton au-dessus de la barre, sans élan." },
-  { id: "rb", name: "Rowing barre", muscle: "Dos", secondary: ["Biceps"], equipment: "Barre", kind: "force", level: 2, tip: "Buste penché, dos plat. Tu tires la barre vers le nombril." },
-  { id: "tv", name: "Tirage vertical", muscle: "Dos", secondary: ["Biceps"], equipment: "Machine", kind: "force", level: 1, tip: "Poitrine sortie. La barre vient au haut de la poitrine, pas derrière la nuque." },
-  { id: "th", name: "Tirage horizontal", muscle: "Dos", secondary: ["Biceps"], equipment: "Poulie", kind: "force", level: 1, tip: "Dos droit, tu tires vers le ventre et tu serres les omoplates." },
-  { id: "dm", name: "Développé militaire", muscle: "Épaules", secondary: ["Triceps"], equipment: "Barre", kind: "force", level: 2, tip: "Abdos gainés, fessiers serrés. La barre monte à la verticale." },
-  { id: "el", name: "Élévations latérales", muscle: "Épaules", secondary: [], equipment: "Haltères", kind: "force", level: 1, tip: "Coudes légèrement fléchis. Tu montes à hauteur d'épaule, pas plus." },
-  { id: "cb", name: "Curl haltères", muscle: "Biceps", secondary: [], equipment: "Haltères", kind: "force", level: 1, tip: "Coudes collés au corps. Pas de balancement du buste." },
-  { id: "et", name: "Extension triceps à la poulie", muscle: "Triceps", secondary: [], equipment: "Poulie", kind: "force", level: 1, tip: "Coudes fixes le long du corps. Tu tends complètement en bas." },
-  { id: "dips", name: "Dips", muscle: "Triceps", secondary: ["Pectoraux"], equipment: "Poids du corps", kind: "force", level: 3, tip: "Épaules basses. Tu descends jusqu'à l'angle droit, pas au-delà." },
-  { id: "sq", name: "Squat", muscle: "Quadriceps", secondary: ["Fessiers", "Ischios"], equipment: "Barre", kind: "force", level: 3, tip: "Pieds largeur d'épaules. Les hanches descendent sous les genoux, dos gainé." },
-  { id: "pr", name: "Presse à cuisses", muscle: "Quadriceps", secondary: ["Fessiers"], equipment: "Machine", kind: "force", level: 1, tip: "Bas du dos collé au siège. Tu ne verrouilles pas les genoux en haut." },
-  { id: "fe", name: "Fentes haltères", muscle: "Quadriceps", secondary: ["Fessiers"], equipment: "Haltères", kind: "force", level: 2, tip: "Grand pas, buste droit. Le genou arrière frôle le sol." },
-  { id: "le", name: "Leg extension", muscle: "Quadriceps", secondary: [], equipment: "Machine", kind: "force", level: 1, tip: "Tu tends sans à-coup et tu retiens la descente." },
-  { id: "sdt", name: "Soulevé de terre roumain", muscle: "Ischios", secondary: ["Fessiers", "Dos"], equipment: "Barre", kind: "force", level: 3, tip: "Jambes presque tendues, dos plat. La barre glisse le long des cuisses." },
-  { id: "lc", name: "Leg curl", muscle: "Ischios", secondary: [], equipment: "Machine", kind: "force", level: 1, tip: "Hanches plaquées. Tu ramènes les talons vers les fessiers." },
-  { id: "ht", name: "Hip thrust", muscle: "Fessiers", secondary: ["Ischios"], equipment: "Barre", kind: "force", level: 2, tip: "Haut du dos sur le banc. Tu montes le bassin et tu serres en haut." },
-  { id: "mo", name: "Mollets debout", muscle: "Mollets", secondary: [], equipment: "Machine", kind: "force", level: 1, tip: "Amplitude complète : talons bas, puis pointe haute, une seconde en haut." },
-  { id: "ga", name: "Gainage", muscle: "Abdos", secondary: [], equipment: "Poids du corps", kind: "temps", level: 1, tip: "Corps aligné des épaules aux talons. Tu respires, tu ne creuses pas." },
-  { id: "cr", name: "Crunch à la poulie", muscle: "Abdos", secondary: [], equipment: "Poulie", kind: "force", level: 1, tip: "À genoux, tu enroules le buste. Les hanches ne bougent pas." },
-  { id: "ra", name: "Rameur", muscle: "Cardio", secondary: ["Dos"], equipment: "Cardio", kind: "cardio", level: 1, tip: "Jambes, buste, bras. Dans cet ordre, puis l'inverse au retour." },
-  { id: "tp", name: "Tapis de course", muscle: "Cardio", secondary: [], equipment: "Cardio", kind: "cardio", level: 1, tip: "Allure où tu peux encore parler. Tu finis par deux minutes de marche." },
-  { id: "ve", name: "Vélo", muscle: "Cardio", secondary: [], equipment: "Cardio", kind: "cardio", level: 1, tip: "Selle à hauteur de hanche. Cadence régulière." },
-];
+/** La bibliothèque d'exercices n'est pas fictive : elle vit dans data/library.ts. */
+export { exercises } from "./library";
 
 /* ---------- Séances types (données par défaut d'un nouvel inscrit) ---------- */
 

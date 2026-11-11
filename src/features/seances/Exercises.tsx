@@ -6,7 +6,7 @@ import { EQUIPMENTS, exercisesLabel, MUSCLES } from "@/domain/content";
 import type { Exercise } from "@/domain/types";
 import { openSheet, useApp } from "@/store/app";
 
-/** Bibliothèque : 25 exercices (muscle, matériel, consigne en étapes) et les exercices perso. */
+/** Bibliothèque : les exercices de la salle (muscle, matériel, consigne en étapes) et les exercices perso. */
 export function ExerciseLibrary() {
   const library = useApp((s) => s.exercises);
   const [q, setQ] = useState("");

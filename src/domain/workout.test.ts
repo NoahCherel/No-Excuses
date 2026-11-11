@@ -41,7 +41,8 @@ describe("séance en cours", () => {
 
   it("remplace un exercice pas commencé, jamais un exercice entamé ni par un doublon", () => {
     const out = swapInWorkout(start(), 0, "dih", exercises)!;
-    expect(out.plan!.items[0]).toMatchObject({ exerciseId: "dih", sets: 4, reps: 8, weightKg: 20 });
+    expect(out.plan!.items[0]).toMatchObject({ exerciseId: "dih", sets: 4, reps: 8, weightKg: 10 });
+    expect(swapInWorkout(start(), 0, "dih", exercises, 1)!.plan!.items[0]!.weightKg).toBe(22.5);
     expect(out.log![0]).toHaveLength(4);
     expect(aligned(out)).toBe(true);
     expect(swapInWorkout(start(), 0, "rb", exercises)).toBeNull();

@@ -6,7 +6,9 @@ import { connectSync } from "@/store/account";
 import { enqueueAll } from "@/store/sync";
 import type { Personality, ProgramDay, Session, ThreadItem, Tone, Weekday } from "@/domain/types";
 import { DAY_LONG, formatTime } from "@/domain/format";
+import { installProgram, recommendProgram } from "@/domain/programs";
 import { scaleTemplates, type Level } from "@/domain/progression";
+import { PROGRAMS } from "@/data/programs";
 import { mockSnapshot } from "@/api";
 import { initialConditions, newId, toast, useApp } from "@/store/app";
 
@@ -64,8 +66,8 @@ export const isStandalone = () =>
   (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
 
 /**
- * Fin de l'entrée : le compte est créé avec ses réponses. Un nouvel inscrit reçoit les trois séances types
- * par défaut, réparties sur ses jours ; la semaine d'inscription ne compte que les séances restantes.
+ * Fin de l'entrée : le compte est créé avec ses réponses. Un nouvel inscrit reçoit le programme conseillé pour
+ * son objectif, réparti sur ses jours ; la semaine d'inscription ne compte que les séances restantes.
  */
 export function finishEntry(denied: boolean) {
   const o = useEntree.getState();
@@ -74,8 +76,12 @@ export function finishEntry(denied: boolean) {
   const day = now.slice(0, 10);
   const monday = weekStart(day);
   const days = o.days.slice().sort((a, b) => a - b);
-  const tpl = ["t1", "t2", "t3"];
-  const program: ProgramDay[] = days.map((d, i) => ({ weekday: d, time: minutesToTime(timeOf(o, d)), templateId: tpl[i % 3] }));
+  // Vrai compte : le programme conseillé pour son objectif, son nombre de séances et son niveau.
+  // Démo : les trois séances types de la maquette.
+  const ready = demoMode ? null : PROGRAMS.find((p) => p.id === recommendProgram(o.goal ?? "Autre", days.length, o.level));
+  const plain: ProgramDay[] = days.map((d, i) => ({ weekday: d, time: minutesToTime(timeOf(o, d)), templateId: ["t1", "t2", "t3"][i % 3] }));
+  const installed = ready ? installProgram(ready, [], plain, scaleTemplates(ready.templates, snap.exercises, o.level)) : null;
+  const program: ProgramDay[] = installed?.program ?? plain;
   const sessions: Session[] = program
     .map((p) => ({ id: newId("s"), date: addDays(monday, p.weekday), time: p.time, status: "prevue" as const, templateId: p.templateId }))
     .filter((s) => isBefore(now, instant(s.date, s.time)));
@@ -103,7 +109,7 @@ export function finishEntry(denied: boolean) {
     notifications: { ...snap.notifications, permission: denied ? "denied" : "granted" },
     memories: [],
     thread: [first],
-    templates: scaleTemplates(snap.templates, snap.templates, o.level),
+    templates: installed?.templates ?? scaleTemplates(snap.templates, snap.exercises, o.level),
     exercises: snap.exercises,
     loads: {},
     conditions: initialConditions,
