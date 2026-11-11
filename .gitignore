@@ -12,3 +12,4 @@ supabase/.branches
 supabase/functions/_shared/core.js
 supabase/functions/.env
 supabase/.cron-setup.sql
+src/tmp-*

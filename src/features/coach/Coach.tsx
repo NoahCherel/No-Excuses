@@ -1,3 +1,4 @@
+import { CoachText } from "@/components/CoachText";
 import { ArrowUp, Bookmark, CalendarDays, Check, CircleAlert, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
@@ -224,7 +225,7 @@ function Item({ it, time, stats }: { it: ThreadItem; time: string; stats: Stats 
         <div className="flex max-w-[88%] flex-col gap-1 self-start">
           <div className="flex flex-col gap-1 rounded-[20px_20px_20px_6px] border border-bordure bg-surface-1 px-3.5 py-3">
             {it.tag && <span className="libelle text-xs text-tension">{it.tag}</span>}
-            <span>{it.shown !== undefined ? it.text.slice(0, it.shown) : it.text}</span>
+            <CoachText text={it.shown !== undefined ? it.text.slice(0, it.shown) : it.text} />
           </div>
           <span className="pl-1.5 text-xs text-texte-2">{time}</span>
         </div>

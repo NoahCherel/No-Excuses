@@ -1,5 +1,6 @@
 import { ArrowUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { CoachText } from "@/components/CoachText";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { Field } from "@/components/Field";
 import { Button } from "@/components/ui/button";
@@ -103,9 +104,9 @@ export function CoachSheet({ open, onClose, exerciseName }: { open: boolean; onC
               {it.failed && " · non envoyé"}
             </span>
           ) : it.kind === "coach" ? (
-            <span key={it.id} className="max-w-[92%] self-start rounded-bouton border border-bordure px-3.5 py-2.5">
-              {it.shown !== undefined ? it.text.slice(0, it.shown) : it.text}
-            </span>
+            <div key={it.id} className="max-w-[92%] self-start rounded-bouton border border-bordure px-3.5 py-2.5">
+              <CoachText text={it.shown !== undefined ? it.text.slice(0, it.shown) : it.text} />
+            </div>
           ) : it.kind === "action" ? (
             <div key={it.id} className="flex items-start gap-2 rounded-bouton border border-accent px-3.5 py-2.5">
               <div className="flex min-w-0 flex-1 flex-col gap-1">

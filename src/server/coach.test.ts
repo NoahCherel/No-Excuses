@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatMessages, cleanReply, parseCoachReply, systemPrompt, type CoachRequest } from "./coach";
+import { chatMessages, cleanLongReply, cleanReply, parseCoachReply, systemPrompt, type CoachRequest } from "./coach";
 
 const req: CoachRequest = {
   message: "J'ai pas trop envie ce soir",
@@ -81,10 +81,21 @@ describe("coach IA", () => {
       expect(parseCoachReply('{"tex')).toEqual({ text: "", actions: [] });
     });
 
-    it("une explication demandée a droit à huit phrases, pas plus", () => {
-      const text = "Un. Deux. Trois. Quatre. Cinq. Six. Sept. Huit. Neuf.";
-      expect(parseCoachReply(JSON.stringify({ text, long: true })).text).toBe("Un. Deux. Trois. Quatre. Cinq. Six. Sept. Huit.");
-      expect(parseCoachReply(JSON.stringify({ text })).text).toBe("Un. Deux. Trois. Quatre.");
+    it("une réponse longue garde ses lignes, ses listes et son gras", () => {
+      const text = "Voilà le mouvement.\n\n- **Placement** : omoplates serrées.\n* **Descente** :   lente 💪.\n## Erreur courante\n1. Rebondir.\nTu essaies ce soir ?";
+      expect(parseCoachReply(JSON.stringify({ text, long: true })).text).toBe(
+        "Voilà le mouvement.\n- **Placement** : omoplates serrées.\n- **Descente** : lente.\n**Erreur courante**\n1. Rebondir.\nTu essaies ce soir ?",
+      );
+    });
+
+    it("une réponse longue ne dépasse pas quatorze lignes, et un gras coupé redevient du texte", () => {
+      const many = Array.from({ length: 30 }, (_, i) => `- Ligne ${i + 1}.`).join("\n");
+      expect(cleanLongReply(many).split("\n")).toHaveLength(14);
+      expect(cleanLongReply("- **Placement : dos plat.")).toBe("- Placement : dos plat.");
+    });
+
+    it("sans « long », la réponse reste sur une ligne de quatre phrases", () => {
+      expect(parseCoachReply(JSON.stringify({ text: "Un.\n- Deux.\nTrois. Quatre. Cinq." })).text).toBe("Un. - Deux. Trois. Quatre.");
     });
 
     it("jamais plus de vingt actions, et « actions » absent vaut aucune", () => {

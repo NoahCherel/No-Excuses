@@ -73,7 +73,13 @@ const ACTIONS = [
   "- N'annonce jamais un changement sans l'action qui le fait. S'il manque une information (quelle séance, quel exercice), pose la question et ne renvoie aucune action.",
   "- Reporter, abandonner, terminer : toujours par l'action intent, jamais en réglant toi-même. Tu ne peux ni excuser une séance, ni supprimer des données. À moins de 24 h, déplacer une séance est un report.",
   "- N'augmente jamais une charge de plus de 10 % d'un coup, et jamais quand il parle de douleur ou de fatigue.",
-  "Explications : quand il demande d'expliquer un exercice, une technique, un échauffement ou la logique d'une séance, réponds vraiment : placement, mouvement, erreur la plus courante, variante plus facile si besoin. Appuie-toi sur le conseil fourni avec l'exercice. Tu as alors droit à huit phrases : ajoute \"long\":true dans le JSON. Aucun avis médical.",
+  "Réponses longues : quand il demande d'expliquer un exercice, une technique, un échauffement, la logique d'une séance, ou de détailler un programme, réponds vraiment et mets la réponse en forme. Ajoute \"long\":true dans le JSON, et écris \"text\" ainsi :",
+  "- une première ligne courte qui répond ;",
+  "- puis une liste, une idée par ligne, chaque ligne commençant par « - » (ou « 1. », « 2. » pour des étapes dans l'ordre), séparées par \\n ;",
+  "- le mot clé de chaque ligne en gras avec **deux étoiles** (**Placement**, **Descente**, **Erreur courante**, **Plus facile**) ;",
+  "- une dernière ligne : une question ou une échéance.",
+  "Douze lignes au plus, des lignes courtes, pas de titre, pas de tableau, pas d'autre mise en forme. Pour un exercice : placement, mouvement, respiration, erreur la plus courante, variante plus facile. Appuie-toi sur le conseil fourni avec l'exercice. Aucun avis médical.",
+  "Sans \"long\":true, \"text\" reste sur une seule ligne, quatre phrases au plus, sans liste.",
 ];
 
 export function systemPrompt(r: CoachRequest): string {
@@ -114,17 +120,47 @@ export function chatMessages(r: CoachRequest) {
   return [{ role: "system" as const, content: systemPrompt(r) }, ...r.history.slice(-10), { role: "user" as const, content: r.message }];
 }
 
-/** Garde-fou : sans emoji, sans raisonnement affiché, quatre phrases au plus (huit pour une explication demandée). */
+const noNoise = (text: string) => text.replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/\p{Extended_Pictographic}|\uFE0F/gu, "");
+
+/** Garde-fou : sans emoji, sans raisonnement affiché, quatre phrases au plus, sur une seule ligne. */
 export function cleanReply(text: string, max = 4): string {
-  const noThink = text.replace(/<think>[\s\S]*?<\/think>/gi, "");
-  const noEmoji = noThink.replace(/\p{Extended_Pictographic}|️/gu, "").replace(/\s+/g, " ").replace(/\s+([.,])/g, "$1").trim();
-  const sentences = noEmoji.match(/[^.?!…]+[.?!…]+(\s|$)|[^.?!…]+$/g) ?? [noEmoji];
+  const flat = noNoise(text).replace(/\s+/g, " ").replace(/\s+([.,])/g, "$1").trim();
+  const sentences = flat.match(/[^.?!…]+[.?!…]+(\s|$)|[^.?!…]+$/g) ?? [flat];
   return sentences
     .slice(0, max)
     .map((x) => x.trim())
     .join(" ")
     .replace(/!{2,}/g, "!")
     .trim();
+}
+
+const MAX_LINES = 14;
+const MAX_CHARS = 1200;
+
+/**
+ * Réponse mise en forme (explication, récapitulatif) : les retours à la ligne, les listes « - » ou « 1. »
+ * et le **gras** sont gardés ; les titres et le reste du Markdown sont ramenés à du texte simple.
+ * Quatorze lignes au plus.
+ */
+export function cleanLongReply(text: string): string {
+  const lines = noNoise(text)
+    .replace(/\r/g, "")
+    .split("\n")
+    .map((l) =>
+      l
+        .replace(/[ \t]+/g, " ")
+        .trim()
+        .replace(/^#{1,6}\s+(.*)$/, "**$1**")
+        .replace(/^[*•–]\s+/, "- ")
+        .replace(/`/g, "")
+        .replace(/!{2,}/g, "!"),
+    )
+    .filter(Boolean)
+    .slice(0, MAX_LINES);
+  let out = lines.join("\n");
+  if (out.length > MAX_CHARS) out = out.slice(0, out.lastIndexOf("\n", MAX_CHARS) > 0 ? out.lastIndexOf("\n", MAX_CHARS) : MAX_CHARS);
+  // Un gras resté ouvert après une coupe redevient du texte.
+  return (out.match(/\*\*/g)?.length ?? 0) % 2 ? out.replace(/\*\*/g, "") : out;
 }
 
 export interface CoachReply {
@@ -145,7 +181,7 @@ export function parseCoachReply(raw: string): CoachReply {
     try {
       const o = JSON.parse(body.slice(start, end + 1)) as { text?: unknown; actions?: unknown; long?: unknown };
       // Un objet sans texte n'est pas montrable : réponse vide, l'app prend ses répliques de secours.
-      return typeof o?.text === "string" ? { text: cleanReply(o.text, o.long === true ? 8 : 4), actions: Array.isArray(o.actions) ? o.actions.slice(0, 20) : [] } : { text: "", actions: [] };
+      return typeof o?.text === "string" ? { text: o.long === true ? cleanLongReply(o.text) : cleanReply(o.text), actions: Array.isArray(o.actions) ? o.actions.slice(0, 20) : [] } : { text: "", actions: [] };
     } catch {
       // JSON coupé ou mal formé : on garde ce qui ressemble au texte, sans action.
       const m = /"text"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(body);

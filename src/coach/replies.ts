@@ -79,7 +79,12 @@ export const R = {
   programChangedAny: (days: string, time: string) => `C'est fait. Dès la semaine prochaine : ${days}, ${formatTime(time)}. Tu l'as choisi, tu le tiens.`,
   programKeptAny: "Très bien. Rien ne bouge. Alors tu l'assumes.",
   lightened: (when: string) => `Allégée : une série ou 10 % de moins partout. ${capitalize(when)}, tu y vas quand même ?`,
-  explainHere: (name: string, tip: string, muscles: string) => `${name}. ${tip} Ça travaille : ${muscles}.`,
+  explainHere: (name: string, tip: string, muscles: string) =>
+    [
+      `**${name}**`,
+      ...(tip.match(/[^.?!]+[.?!]+/g) ?? [tip]).map((x) => `- ${x.trim()}`),
+      `- **Muscles** : ${muscles}.`,
+    ].join("\n"),
   explainNowhere: "Dis-moi quel exercice, ou ouvre sa fiche dans Séances : la démonstration et le conseil y sont.",
   harderNowhere: "Ça se règle pendant la séance, série par série. Ou dis-moi quel exercice et quelle charge.",
   swapHere: "Touche « Remplacer » sous l'exercice : je te propose le même muscle.",
