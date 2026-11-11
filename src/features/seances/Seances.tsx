@@ -1,9 +1,10 @@
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { create } from "zustand";
-import { Chips } from "@/components/Choices";
+import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { StatusBadge, StatusIconGlyph, statusText } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { estimatedDuration, exerciseOf, exercisesLabel } from "@/domain/content";
 import { addDays, daysBetween, instantDate, isoWeek, weekday, weekStart } from "@/domain/dates";
 import { DAY_SHORT, MONTH_LONG, MONTH_SHORT, capitalize, formatDate, formatTime } from "@/domain/format";
 import { statusMeta } from "@/domain/status";
@@ -11,7 +12,7 @@ import type { Session } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { openSheet, setConditions, useApp } from "@/store/app";
 import { useStats } from "@/store/derived";
-import { openFiche, weekView } from "@/store/planning";
+import { openFiche, proposedPlan, weekView } from "@/store/planning";
 import { TemplateDetail, TemplatesList } from "./Templates";
 import { ExerciseLibrary } from "./Exercises";
 
@@ -57,14 +58,23 @@ export function Seances() {
 
       {!ui.template && (
         <div className="flex gap-1.5" role="tablist" aria-label="Vues">
+          {/* Un seul niveau : la semaine et le mois sont deux vues du même calendrier. */}
           {(
             [
-              ["cal", "Calendrier"],
-              ["types", "Séances types"],
-              ["exos", "Exercices"],
+              ["cal", "semaine", "Semaine"],
+              ["cal", "mois", "Mois"],
+              ["types", null, "Séances types"],
+              ["exos", null, "Exercices"],
             ] as const
-          ).map(([k, l]) => (
-            <button key={k} type="button" role="tab" aria-selected={ui.tab === k} className="chip flex-1 px-1.5 text-sm aria-selected:border-texte aria-selected:bg-texte aria-selected:text-fond" onClick={() => useSeancesUi.setState({ tab: k })}>
+          ).map(([k, v, l]) => (
+            <button
+              key={l}
+              type="button"
+              role="tab"
+              aria-selected={ui.tab === k && (!v || view === v)}
+              className="chip flex-auto px-2 text-[13px] aria-selected:border-texte aria-selected:bg-texte aria-selected:text-fond"
+              onClick={() => useSeancesUi.setState(v ? { tab: k, view: v } : { tab: k })}
+            >
               {l}
             </button>
           ))}
@@ -93,17 +103,7 @@ export function Seances() {
           <Button onClick={() => openSheet({ kind: "programme" })}>Créer mon programme</Button>
         </div>
       ) : (
-        <>
-          <Chips
-            items={[
-              { key: "semaine", label: "Semaine" },
-              { key: "mois", label: "Mois" },
-            ]}
-            value={view}
-            onChange={(v) => useSeancesUi.setState({ view: v as "semaine" | "mois" })}
-          />
-          {view === "semaine" ? <WeekView /> : <MonthView />}
-        </>
+        <>{view === "semaine" ? <WeekView /> : <MonthView />}</>
       )}
     </div>
   );
@@ -188,7 +188,7 @@ function WeekView() {
                     onClick={() => openFiche(s)}
                     aria-label={`${capitalize(formatDate(s.date))}, ${formatTime(s.time)}, ${itemLabel(s)}`}
                   >
-                    <span className="affiche flex-1 text-left text-2xl">{formatTime(s.time)}</span>
+                    <SessionSummary session={s}>
                     {s.status === "reportee" ? (
                       <span className={cn("inline-flex h-7 items-center gap-1.5 rounded-full border border-current px-2.5 text-[13px] font-semibold", statusText("reportee"))}>
                         <StatusIconGlyph status="reportee" />
@@ -197,27 +197,49 @@ function WeekView() {
                     ) : (
                       <StatusBadge status={s.status} />
                     )}
+                    </SessionSummary>
                   </button>
                 ))}
                 {items.filter((s) => s.status !== "reportee").length > 1 && <span className="text-[13px] text-tension">Deux séances le même jour. Si c'est voulu, tiens les deux.</span>}
-                {!items.length && future && (
-                  <button
-                    type="button"
-                    aria-label={`Ajouter une séance ${formatDate(date)}`}
-                    onClick={() => openSheet({ kind: "addDay", date })}
-                    className="flex min-h-12 w-full items-center justify-center gap-1.5 rounded-bouton border border-dashed border-contour text-sm text-texte-2"
-                  >
-                    <Plus size={16} aria-hidden="true" />
-                    <span>Ajouter une séance</span>
-                  </button>
+                {!items.length && (
+                  <div className="flex min-h-11 items-center justify-between gap-2 text-sm text-texte-2">
+                    <span>{future ? "Repos" : "Rien ce jour-là."}</span>
+                    {future && (
+                      <button type="button" aria-label={`Ajouter une séance ${formatDate(date)}`} onClick={() => openSheet({ kind: "addDay", date })} className="flex size-11 items-center justify-center rounded-full text-texte-2">
+                        <Plus size={18} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
                 )}
-                {!items.length && !future && <span className="flex min-h-12 items-center text-sm text-texte-2">Rien ce jour-là.</span>}
               </div>
             </div>
           );
         })}
       </div>
     </div>
+  );
+}
+
+/** Ce qu'on fait ce jour-là : vignette du premier exercice, nom de la séance, heure, nombre d'exercices et durée ; le statut à droite. */
+function SessionSummary({ session, children }: { session: Session; children: ReactNode }) {
+  const library = useApp((s) => s.exercises);
+  useApp((s) => s.templates);
+  const plan = proposedPlan(session);
+  const first = plan?.items[0] && exerciseOf(plan.items[0].exerciseId, library);
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+      {first && <ExerciseMedia exercise={first} width={44} />}
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="affiche text-[20px] leading-tight">{plan?.items.length ? plan.name : "Séance libre"}</span>
+        <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <span className="text-[13px] text-texte-2">
+            {formatTime(session.time)}
+            {plan?.items.length ? ` · ${exercisesLabel(plan.items.length)} · ${estimatedDuration(plan.items, library)}` : ""}
+          </span>
+          {children}
+        </span>
+      </span>
+    </span>
   );
 }
 
