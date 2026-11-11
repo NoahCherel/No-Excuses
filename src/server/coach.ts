@@ -26,6 +26,8 @@ export interface CoachRequest {
   exercises?: string[];
   /** Jours du programme : « 0 lundi 19 h 30 ; 2 mercredi 19 h 30 » */
   program?: string;
+  /** En mode séance : la séance, l'exercice et la série en cours. */
+  workout?: string;
 }
 
 const PERSONALITY: Record<Personality, string> = {
@@ -52,12 +54,19 @@ const ACTIONS = [
   '- {"type":"update_template","template":ID,"exercise":ID,"sets":n,"reps":n,"weightKg":n} : changer durablement une séance type (il devra accepter).',
   '- {"type":"move_program_day","from":j,"to":j} : changer un jour du programme, 0 = lundi … 6 = dimanche (il devra accepter).',
   '- {"type":"remember","text":"…"} : retenir un fait utile et durable sur lui (une contrainte, une habitude), en une phrase courte.',
+  '- {"type":"calibrate","exercise":ID,"weightKg":n} : il te donne une charge qu\'il tient sur un exercice (« j\'ai fait 30 kg au développé couché ») ; l\'app recale toutes les autres charges à partir de celle-là (il devra accepter). Préfère cette action à une série de réglages un par un.',
+  '- {"type":"create_exercise","id":"nouveau1","name":"…","muscle":"…","equipment":"…"} : créer un exercice absent de la liste. Muscles : Pectoraux, Dos, Épaules, Biceps, Triceps, Quadriceps, Ischios, Fessiers, Mollets, Abdos, Cardio. Matériel : Barre, Haltères, Machine, Poulie, Poids du corps, Cardio. Tu peux ensuite l\'utiliser sous l\'identifiant donné.',
+  '- {"type":"build_session","session":ID,"name":"…","items":[{"exercise":ID,"sets":n,"reps":n,"weightKg":n}]} : remplacer tout le contenu d\'une séance à venir.',
+  '- {"type":"create_template","name":"…","items":[…]} : proposer une nouvelle séance type (il devra accepter).',
+  '- {"type":"set_setting","key":K,"value":V} : régler personality (lucide, sergent, mentor), tone (pose, direct, sansfiltre), demand (souple, normale, stricte), frequency (min, normale, soutenue), quietFrom et quietTo ("HH:mm"), durationMin (30 à 180).',
+  '- {"type":"intent","name":N} : lancer un parcours de l\'app à sa place, avec ses règles. N parmi : go (j\'y vais), report (je reporte : l\'app demandera la raison), nope (je n\'irai pas), arrive (je suis à la salle), done (séance terminée), missed (je l\'ai ratée), status (où j\'en suis), plan_today (contenu de la séance du jour), add (ajouter une séance), plan (modifier le planning), pause, resume. Une seule par message ; l\'app répond alors à ta place.',
   "Limites :",
-  "- Utilise uniquement les identifiants fournis ci-dessous. N'invente ni séance ni exercice.",
-  "- Bornes : 1 à 10 séries, 1 à 50 répétitions, 0 à 400 kg. Cinq actions au plus.",
+  "- Utilise uniquement les identifiants fournis ci-dessous, ou ceux que tu crées avec create_exercise. N'invente pas de séance.",
+  "- Bornes : 1 à 10 séries, 1 à 50 répétitions, 0 à 400 kg. Vingt actions au plus.",
   "- N'annonce jamais un changement sans l'action qui le fait. S'il manque une information (quelle séance, quel exercice), pose la question et ne renvoie aucune action.",
-  "- Tu ne peux pas terminer, excuser, annuler ni reporter une séance : pour ça, il passe par les boutons ou les réponses rapides. À moins de 24 h, déplacer une séance est un report : il passe par « Je reporte ».",
+  "- Reporter, abandonner, terminer : toujours par l'action intent, jamais en réglant toi-même. Tu ne peux ni excuser une séance, ni supprimer des données. À moins de 24 h, déplacer une séance est un report.",
   "- N'augmente jamais une charge de plus de 10 % d'un coup, et jamais quand il parle de douleur ou de fatigue.",
+  "Explications : quand il demande d'expliquer un exercice, une technique, un échauffement ou la logique d'une séance, réponds vraiment : placement, mouvement, erreur la plus courante, variante plus facile si besoin. Appuie-toi sur le conseil fourni avec l'exercice. Tu as alors droit à huit phrases : ajoute \"long\":true dans le JSON. Aucun avis médical.",
 ];
 
 export function systemPrompt(r: CoachRequest): string {
@@ -86,8 +95,9 @@ export function systemPrompt(r: CoachRequest): string {
           `Séances à venir (identifiant | date | statut | contenu) :\n${r.sessions!.join("\n") || "aucune"}`,
           r.program ? `Programme de la semaine : ${r.program}` : "",
           r.templates?.length ? `Séances types (identifiant | contenu) :\n${r.templates.join("\n")}` : "",
-          r.exercises?.length ? `Exercices connus (identifiant | nom | muscle) :\n${r.exercises.join("\n")}` : "",
-          'Format de réponse, obligatoire : un seul objet JSON, sans rien autour, de la forme {"text":"ta réponse","actions":[…]}. "actions" est vide quand tu ne changes rien. "text" suit toutes les règles ci-dessus et dit en clair ce que tu changes.',
+          r.exercises?.length ? `Exercices connus (identifiant | nom | muscle | matériel | dernière fois | conseil) :\n${r.exercises.join("\n")}` : "",
+          r.workout ? `Il est en pleine séance : ${r.workout}` : "",
+          'Format de réponse, obligatoire : un seul objet JSON, sans rien autour, de la forme {"text":"ta réponse","actions":[…]} (plus "long":true pour une explication). "actions" est vide quand tu ne changes rien. "text" suit toutes les règles ci-dessus et dit en clair ce que tu changes.',
         ].filter(Boolean)
       : []),
   ].join("\n");
@@ -97,13 +107,13 @@ export function chatMessages(r: CoachRequest) {
   return [{ role: "system" as const, content: systemPrompt(r) }, ...r.history.slice(-10), { role: "user" as const, content: r.message }];
 }
 
-/** Garde-fou : sans emoji, sans raisonnement affiché, quatre phrases au plus. */
-export function cleanReply(text: string): string {
+/** Garde-fou : sans emoji, sans raisonnement affiché, quatre phrases au plus (huit pour une explication demandée). */
+export function cleanReply(text: string, max = 4): string {
   const noThink = text.replace(/<think>[\s\S]*?<\/think>/gi, "");
   const noEmoji = noThink.replace(/\p{Extended_Pictographic}|️/gu, "").replace(/\s+/g, " ").replace(/\s+([.,])/g, "$1").trim();
   const sentences = noEmoji.match(/[^.?!…]+[.?!…]+(\s|$)|[^.?!…]+$/g) ?? [noEmoji];
   return sentences
-    .slice(0, 4)
+    .slice(0, max)
     .map((x) => x.trim())
     .join(" ")
     .replace(/!{2,}/g, "!")
@@ -126,9 +136,9 @@ export function parseCoachReply(raw: string): CoachReply {
   const end = body.lastIndexOf("}");
   if (start >= 0) {
     try {
-      const o = JSON.parse(body.slice(start, end + 1)) as { text?: unknown; actions?: unknown };
+      const o = JSON.parse(body.slice(start, end + 1)) as { text?: unknown; actions?: unknown; long?: unknown };
       // Un objet sans texte n'est pas montrable : réponse vide, l'app prend ses répliques de secours.
-      return typeof o?.text === "string" ? { text: cleanReply(o.text), actions: Array.isArray(o.actions) ? o.actions.slice(0, 5) : [] } : { text: "", actions: [] };
+      return typeof o?.text === "string" ? { text: cleanReply(o.text, o.long === true ? 8 : 4), actions: Array.isArray(o.actions) ? o.actions.slice(0, 20) : [] } : { text: "", actions: [] };
     } catch {
       // JSON coupé ou mal formé : on garde ce qui ressemble au texte, sans action.
       const m = /"text"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(body);

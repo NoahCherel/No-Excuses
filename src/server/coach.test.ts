@@ -51,7 +51,9 @@ describe("coach IA", () => {
     });
     expect(p).toContain('"type":"set_item"');
     expect(p).toContain("s-2026-11-09 | lundi 2026-11-09 19 h 30");
-    expect(p).toContain("Tu ne peux pas terminer, excuser, annuler ni reporter une séance");
+    expect(p).toContain("Reporter, abandonner, terminer : toujours par l'action intent");
+    expect(p).toContain('"type":"calibrate"');
+    expect(p).toContain("Aucun avis médical");
     expect(p).toContain("Santé d'abord");
     expect(p).toContain('{"text":"ta réponse","actions":[…]}');
     expect(p).not.toContain("Tu ne modifies rien toi-même");
@@ -79,8 +81,14 @@ describe("coach IA", () => {
       expect(parseCoachReply('{"tex')).toEqual({ text: "", actions: [] });
     });
 
-    it("jamais plus de cinq actions, et « actions » absent vaut aucune", () => {
-      expect(parseCoachReply(JSON.stringify({ text: "Ok.", actions: Array(9).fill(action) })).actions).toHaveLength(5);
+    it("une explication demandée a droit à huit phrases, pas plus", () => {
+      const text = "Un. Deux. Trois. Quatre. Cinq. Six. Sept. Huit. Neuf.";
+      expect(parseCoachReply(JSON.stringify({ text, long: true })).text).toBe("Un. Deux. Trois. Quatre. Cinq. Six. Sept. Huit.");
+      expect(parseCoachReply(JSON.stringify({ text })).text).toBe("Un. Deux. Trois. Quatre.");
+    });
+
+    it("jamais plus de vingt actions, et « actions » absent vaut aucune", () => {
+      expect(parseCoachReply(JSON.stringify({ text: "Ok.", actions: Array(29).fill(action) })).actions).toHaveLength(20);
       expect(parseCoachReply('{"text":"Ok."}').actions).toEqual([]);
     });
   });

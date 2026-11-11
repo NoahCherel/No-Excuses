@@ -1,13 +1,15 @@
-import { defaultItem, dose, exerciseOf } from "./content";
+import { defaultItem, dose, EQUIPMENTS, exerciseOf, kg, MUSCLES } from "./content";
 import { instant, minutesBetween } from "./dates";
 import { formatDate, formatTime } from "./format";
+import { calibrateTemplates } from "./progression";
 import { roundLoad } from "./progression";
-import type { Exercise, HourMinute, Instant, IsoDate, PlanItem, ProgramDay, Session, SessionPlan, Template, Weekday } from "./types";
+import type { Demand, Exercise, Frequency, HourMinute, Instant, IsoDate, Personality, PlanItem, ProgramDay, Session, SessionPlan, Template, Tone, Weekday } from "./types";
 
 /**
  * Ce que le coach a le droit de changer, et dans quelles limites.
  * L'IA propose des actions ; rien n'est appliqué sans passer par cette validation.
- * Le coach ne termine, n'excuse et ne supprime jamais une séance : ces statuts restent aux boutons.
+ * Les statuts de séance (j'y vais, report, abandon, terminée…) ne se changent pas ici : l'action « intent »
+ * lance le même parcours que les boutons, avec ses règles (raison d'un report, confrontation, séries).
  */
 
 type Dose = { sets?: number; reps?: number; weightKg?: number; seconds?: number; minutes?: number };
@@ -22,11 +24,59 @@ export type CoachAction =
   | { type: "move_session"; session: string; date: IsoDate; time?: HourMinute }
   | ({ type: "update_template"; template: string; exercise: string } & Dose)
   | { type: "move_program_day"; from: Weekday; to: Weekday }
-  | { type: "remember"; text: string };
+  | { type: "remember"; text: string }
+  | { type: "intent"; name: string }
+  | { type: "calibrate"; exercise: string; weightKg: number }
+  | { type: "create_exercise"; id: string; name: string; muscle: string; equipment: string }
+  | { type: "build_session"; session: string; name?: string; items: ({ exercise: string } & Dose)[] }
+  | { type: "create_template"; name: string; items: ({ exercise: string } & Dose)[] }
+  | { type: "set_setting"; key: string; value: string | number };
 
-export const MAX_ACTIONS = 5;
+export const MAX_ACTIONS = 20;
 const MAX_ITEMS = 12;
-const TYPES = ["set_item", "add_exercise", "remove_exercise", "swap_exercise", "use_template", "lighten", "move_session", "update_template", "move_program_day", "remember"];
+const TYPES = [
+  "set_item",
+  "add_exercise",
+  "remove_exercise",
+  "swap_exercise",
+  "use_template",
+  "lighten",
+  "move_session",
+  "update_template",
+  "move_program_day",
+  "remember",
+  "intent",
+  "calibrate",
+  "create_exercise",
+  "build_session",
+  "create_template",
+  "set_setting",
+];
+
+/** Parcours que le coach peut lancer : les mêmes que les boutons et les réponses rapides. */
+export const COACH_INTENTS = ["go", "report", "nope", "arrive", "done", "missed", "status", "plan_today", "add", "plan", "pause", "resume"] as const;
+export type CoachIntent = (typeof COACH_INTENTS)[number];
+
+/** Réglages que le coach peut changer. L'objectif hebdomadaire n'y est pas : il se signe. */
+export interface SettingsPatch {
+  personality?: Personality;
+  tone?: Tone;
+  demand?: Demand;
+  frequency?: Frequency;
+  quietFrom?: HourMinute;
+  quietTo?: HourMinute;
+  durationMin?: number;
+}
+
+const SETTING: Record<string, { label: string; values?: Record<string, string> }> = {
+  personality: { label: "Personnalité", values: { lucide: "Le Lucide", sergent: "Le Sergent", mentor: "Le Mentor" } },
+  tone: { label: "Ton", values: { pose: "posé", direct: "direct", sansfiltre: "sans filtre" } },
+  demand: { label: "Exigence", values: { souple: "souple", normale: "normale", stricte: "stricte" } },
+  frequency: { label: "Fréquence", values: { min: "minimale", normale: "normale", soutenue: "soutenue" } },
+  quietFrom: { label: "Silence à partir de" },
+  quietTo: { label: "Silence jusqu'à" },
+  durationMin: { label: "Durée d'une séance" },
+};
 
 /** Garde ce qui ressemble à une action ; le reste est ignoré. Cinq actions au plus par message. */
 export function parseActions(raw: unknown): CoachAction[] {
@@ -40,6 +90,8 @@ export interface ActionState {
   templates: Template[];
   program: ProgramDay[];
   exercises: Exercise[];
+  /** Séances types de référence : leurs charges donnent les rapports entre exercices (recalage). */
+  reference?: Template[];
 }
 
 export interface SessionChange {
@@ -50,6 +102,8 @@ export interface SessionChange {
 
 export type DurableChange =
   | { kind: "template"; templateId: string; name: string; items: PlanItem[]; lines: string[] }
+  | { kind: "templates"; title: string; templates: { id: string; items: PlanItem[] }[]; lines: string[] }
+  | { kind: "newTemplate"; name: string; items: PlanItem[]; lines: string[] }
   | { kind: "program"; from: Weekday; to: Weekday };
 
 export interface ActionPlan {
@@ -58,6 +112,13 @@ export interface ActionPlan {
   /** Changements durables : ils demandent un accord. */
   durable: DurableChange[];
   memories: string[];
+  /** Exercices créés à la demande : ajoutés à la bibliothèque. */
+  exercises: Exercise[];
+  /** Réglages changés, avec leur libellé : « Ton : posé ». */
+  settings: SettingsPatch;
+  settingLines: string[];
+  /** Parcours à lancer (un seul) : il parle à la place du texte de l'IA. */
+  intent: CoachIntent | null;
   /** Ce qui a été refusé, en clair. */
   rejected: string[];
 }
@@ -125,10 +186,32 @@ const editable = (s: Session) => !s.log && ["prevue", "confirmee", "en_cours"].i
  * `planFor` donne le contenu actuel d'une séance (séance type et charges proposées comprises).
  */
 export function planActions(actions: CoachAction[], st: ActionState, planFor: (s: Session) => SessionPlan | null): ActionPlan {
-  const out: ActionPlan = { changes: [], durable: [], memories: [], rejected: [] };
+  const out: ActionPlan = { changes: [], durable: [], memories: [], exercises: [], settings: {}, settingLines: [], intent: null, rejected: [] };
   const today = st.now.slice(0, 10);
-  const name = (id: string) => exerciseOf(id, st.exercises).name;
-  const known = (id: unknown): id is string => typeof id === "string" && st.exercises.some((e) => e.id === id);
+  // Les exercices créés dans le même message sont utilisables tout de suite, sous l'identifiant donné par l'IA.
+  const alias = new Map<string, string>();
+  let library = st.exercises;
+  st = { ...st, exercises: library };
+  const real = <T,>(id: T): T | string => (typeof id === "string" ? (alias.get(id) ?? id) : id);
+  const name = (id: string) => exerciseOf(id, library).name;
+  const known = (id: unknown): id is string => typeof id === "string" && library.some((e) => e.id === id);
+  /** Liste d'exercices avec doses → contenu de séance ; une chaîne décrit le refus. */
+  const build = (raw: unknown): PlanItem[] | string => {
+    if (!Array.isArray(raw) || !raw.length) return "Il me faut au moins un exercice.";
+    if (raw.length > MAX_ITEMS) return `Pas plus de ${MAX_ITEMS} exercices dans une séance.`;
+    const items: PlanItem[] = [];
+    for (const r of raw as ({ exercise?: unknown } & Dose)[]) {
+      const id = real(r?.exercise);
+      if (!known(id)) return "Je ne connais pas un des exercices. Demande-moi de le créer d'abord.";
+      if (items.some((i) => i.exerciseId === id)) continue;
+      const d = doseOf(r);
+      if (typeof d === "string") return `Hors limites : il faut ${d}.`;
+      const e = exerciseOf(id, library);
+      items.push({ ...defaultItem(e), ...fit(e, d) });
+    }
+    return items;
+  };
+  const listOf = (items: PlanItem[]) => items.map((i) => `${name(i.exerciseId)} : ${dose(i, exerciseOf(i.exerciseId, library))}`);
   // Contenu de travail par séance : plusieurs actions sur la même séance s'enchaînent.
   const work = new Map<string, Work>();
 
@@ -150,8 +233,101 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
     return w;
   };
 
-  for (const a of actions) {
+  for (const raw of actions) {
+    // Un exercice créé dans ce message se désigne par l'identifiant provisoire donné par l'IA.
+    const a = { ...raw, ...("exercise" in raw ? { exercise: real(raw.exercise) } : {}), ...("with" in raw ? { with: real(raw.with) } : {}) } as CoachAction;
     switch (a.type) {
+      case "intent": {
+        if (!(COACH_INTENTS as readonly string[]).includes(a.name)) out.rejected.push("Ça, je ne peux pas le lancer d'ici. Passe par les boutons.");
+        else out.intent ??= a.name as CoachIntent;
+        break;
+      }
+      case "set_setting": {
+        const def = SETTING[a.key];
+        const v = a.value;
+        if (a.key === "weeklyGoal" || a.key === "goal") out.rejected.push("Ton objectif hebdomadaire se signe : Paramètres, Profil.");
+        else if (!def) out.rejected.push("Ce réglage ne se change pas d'ici.");
+        else if (def.values) {
+          if (typeof v !== "string" || !def.values[v]) out.rejected.push(`${def.label} : je ne connais pas ce choix.`);
+          else {
+            (out.settings as Record<string, unknown>)[a.key] = v;
+            out.settingLines.push(`${def.label} : ${def.values[v]}`);
+          }
+        } else if (a.key === "durationMin") {
+          if (!inRange(v, 30, 180)) out.rejected.push("Une séance dure entre 30 minutes et 3 heures.");
+          else {
+            out.settings.durationMin = Math.round(v / 15) * 15;
+            out.settingLines.push(`${def.label} : ${out.settings.durationMin} min`);
+          }
+        } else if (typeof v !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) out.rejected.push(`${def.label} : il me faut une heure, comme 22:00.`);
+        else {
+          (out.settings as Record<string, unknown>)[a.key] = v;
+          out.settingLines.push(`${def.label} : ${formatTime(v)}`);
+        }
+        break;
+      }
+      case "create_exercise": {
+        const label = typeof a.name === "string" ? a.name.trim().replace(/\s+/g, " ").slice(0, 40) : "";
+        const same = library.find((e) => e.name.toLowerCase() === label.toLowerCase());
+        if (label.length < 2) out.rejected.push("Il me faut le nom de l'exercice.");
+        else if (same) alias.set(a.id, same.id);
+        else if (!(MUSCLES as string[]).includes(a.muscle) || !(EQUIPMENTS as string[]).includes(a.equipment)) out.rejected.push(`${label} : il me faut son muscle principal et son matériel.`);
+        else if (out.exercises.length >= 5) out.rejected.push("Pas plus de cinq exercices créés d'un coup.");
+        else {
+          const id = `x-${label.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${library.length}`;
+          const e: Exercise = { id, name: label, muscle: a.muscle as Exercise["muscle"], secondary: [], equipment: a.equipment as Exercise["equipment"], kind: a.equipment === "Cardio" ? "cardio" : "force", level: 1, tip: "", own: true };
+          out.exercises.push(e);
+          library = [...library, e];
+          if (typeof a.id === "string") alias.set(a.id, id);
+        }
+        break;
+      }
+      case "calibrate": {
+        const e = known(a.exercise) ? exerciseOf(a.exercise, library) : null;
+        const next = e && inRange(a.weightKg, 1, 400) ? calibrateTemplates(st.templates, st.reference ?? st.templates, e.id, a.weightKg) : null;
+        if (!e) out.rejected.push("Je ne connais pas cet exercice.");
+        else if (!inRange(a.weightKg, 1, 400)) out.rejected.push("Hors limites : il faut une charge entre 1 et 400 kg.");
+        else if (!next) out.rejected.push(`Je n'ai pas de repère pour recaler à partir de ${e.name}. Donne-moi une charge sur un exercice de tes séances types.`);
+        else {
+          const lines: string[] = [];
+          const changed: { id: string; items: PlanItem[] }[] = [];
+          next.forEach((t, k) => {
+            const before = st.templates[k]!;
+            let touched = false;
+            t.items.forEach((it, j) => {
+              const old = before.items[j]!;
+              if (it.weightKg === old.weightKg) return;
+              touched = true;
+              lines.push(`${name(it.exerciseId)} : ${kg(old.weightKg ?? 0)} → ${kg(it.weightKg ?? 0)}`);
+            });
+            if (touched) changed.push({ id: t.id, items: t.items });
+          });
+          if (!changed.length) out.rejected.push("Tes charges sont déjà calées sur ce repère.");
+          else out.durable.push({ kind: "templates", title: `Recaler sur ${e.name} à ${kg(a.weightKg)}`, templates: changed, lines });
+        }
+        break;
+      }
+      case "create_template": {
+        const label = typeof a.name === "string" ? a.name.trim().slice(0, 30) : "";
+        const items = build(a.items);
+        if (label.length < 2) out.rejected.push("Il me faut un nom pour cette séance type.");
+        else if (typeof items === "string") out.rejected.push(items);
+        else if (st.templates.length >= 12) out.rejected.push("Tu as déjà beaucoup de séances types. Supprime-en une d'abord.");
+        else out.durable.push({ kind: "newTemplate", name: label, items, lines: listOf(items) });
+        break;
+      }
+      case "build_session": {
+        const items = build(a.items);
+        const w = typeof items === "string" ? items : open(a.session);
+        if (typeof w === "string") out.rejected.push(w);
+        else {
+          const label = typeof a.name === "string" && a.name.trim() ? a.name.trim().slice(0, 30) : w.plan.name;
+          w.plan = { ...w.plan, templateId: undefined, name: label };
+          w.items = items as PlanItem[];
+          w.lines.push(`Nouveau contenu : ${label}`, ...listOf(w.items));
+        }
+        break;
+      }
       case "remember": {
         const text = typeof a.text === "string" ? a.text.trim().slice(0, 140) : "";
         if (text) out.memories.push(text);
@@ -177,7 +353,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
             out.rejected.push(`${known(a.exercise) ? name(a.exercise) : "Cet exercice"} n'est pas dans ${t.name}.`);
             break;
           }
-          const e = exerciseOf(items[k]!.exerciseId, st.exercises);
+          const e = exerciseOf(items[k]!.exerciseId, library);
           const next = { ...items[k]!, ...fit(e, d) };
           const line = `${e.name} : ${dose(items[k]!, e)} → ${dose(next, e)}`;
           const changed = items.map((i, j) => (j === k ? next : i));
@@ -219,9 +395,9 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
         if (a.type === "lighten") {
           if (!w.items.length) out.rejected.push("Cette séance n'a pas de contenu à alléger.");
           else {
-            const next = lighten(w.items, st.exercises);
+            const next = lighten(w.items, library);
             next.forEach((it, k) => {
-              const e = exerciseOf(it.exerciseId, st.exercises);
+              const e = exerciseOf(it.exerciseId, library);
               const before = dose(w.items[k]!, e);
               if (before !== dose(it, e)) w.lines.push(`${e.name} : ${before} → ${dose(it, e)}`);
             });
@@ -238,7 +414,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
         } else if (!known(a.exercise)) out.rejected.push("Je ne connais pas cet exercice. Ajoute-le dans Séances, puis redemande.");
         else {
           const k = w.items.findIndex((i) => i.exerciseId === a.exercise);
-          const e = exerciseOf(a.exercise, st.exercises);
+          const e = exerciseOf(a.exercise, library);
           if (a.type === "add_exercise") {
             const d = doseOf(a);
             if (k >= 0) out.rejected.push(`${e.name} est déjà dans la séance.`);
@@ -260,7 +436,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
             if (!known(a.with)) out.rejected.push("Je ne connais pas l'exercice de remplacement.");
             else if (w.items.some((i) => i.exerciseId === a.with)) out.rejected.push(`${name(a.with)} est déjà dans la séance.`);
             else {
-              const n = exerciseOf(a.with, st.exercises);
+              const n = exerciseOf(a.with, library);
               // Même type d'exercice : on garde séries et répétitions, la charge repart du réglage par défaut.
               const it = n.kind === e.kind && n.kind === "force" ? { ...defaultItem(n), sets: w.items[k]!.sets, reps: w.items[k]!.reps } : defaultItem(n);
               w.items = w.items.map((i, j) => (j === k ? it : i));

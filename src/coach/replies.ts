@@ -83,6 +83,8 @@ export const R = {
   editOpen: "Voilà le contenu. Change ce que tu veux : ça reste une séance, et elle compte.",
   templateChanged: (name: string) => `C'est changé dans ${name}. Ça vaut pour les prochaines séances.`,
   templateKept: "Rien ne change dans ta séance type. On en reste là.",
+  loadsChanged: "C'est recalé. Tes prochaines séances partent de ces charges, et chaque séance saisie les ajuste.",
+  templateCreated: (name: string) => `${name} est dans tes séances types. Tu la places quel jour ?`,
   extraAdded: "Ajoutée. Tu l'as choisie, tu la tiens.",
   firstAnswer: (next: string) => `Noté. Je m'en souviendrai le jour où ça recommence. Première séance : ${next}.`,
   resumed: (next: string) => `On reprend. Prochaine : ${next}.`,

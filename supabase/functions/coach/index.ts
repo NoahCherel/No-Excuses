@@ -18,8 +18,8 @@ Deno.serve(async (req) => {
     const res = await fetch("https://nano-gpt.com/api/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, messages: chatMessages(body), temperature: 0.5, max_tokens: 900 }),
-      signal: AbortSignal.timeout(18000),
+      body: JSON.stringify({ model, messages: chatMessages(body), temperature: 0.5, max_tokens: 1400 }),
+      signal: AbortSignal.timeout(25000),
     });
     if (res.status === 429) return Response.json({ error: "limite" }, { status: 429, headers: cors });
     if (!res.ok) return Response.json({ error: "fournisseur", status: res.status }, { status: 502, headers: cors });

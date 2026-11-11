@@ -227,7 +227,12 @@ export type ThreadItem =
       title: string;
       body: string;
       /** Un jour du programme qui change, ou le nouveau contenu d'une séance type. */
-      change: { from: Weekday; to: Weekday } | { templateId: string; items: PlanItem[] };
+      change:
+        | { from: Weekday; to: Weekday }
+        | { templateId: string; items: PlanItem[] }
+        /** Plusieurs séances types d'un coup (recalage des charges). */
+        | { templates: { id: string; items: PlanItem[] }[] }
+        | { newTemplate: { name: string; items: PlanItem[] } };
       lines?: string[];
       state?: "ok" | "no";
     }

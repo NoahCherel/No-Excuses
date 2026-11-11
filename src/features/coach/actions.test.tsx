@@ -84,7 +84,7 @@ describe("le coach modifie une séance", () => {
     expect(c.sessions![0]).toMatch(/^s-2026-11-09 \| lundi 2026-11-09 19 h 30 \| Prévue \| Haut du corps : dc 4 × 8 · /);
     expect(c.sessions).toHaveLength(3);
     expect(c.templates).toHaveLength(3);
-    expect(c.exercises![0]).toBe("dc | Développé couché | Pectoraux");
+    expect(c.exercises![0]).toMatch(/^dc \| Développé couché \| Pectoraux \| Barre \| conseil : /);
     expect(c.program).toBe("0 lundi 19 h 30 ; 2 mercredi 19 h 30 ; 4 vendredi 19 h 30");
   });
 
@@ -99,5 +99,41 @@ describe("le coach modifie une séance", () => {
     say("J'ai mal à l'épaule, allège ma séance");
     expect(monday().plan).toBeUndefined();
     expect(lastCoach().kind === "coach" && lastCoach().text).toMatch(/^Blessé, on arrête là/);
+  });
+
+  it("« j'ai fait 30 kg » : une carte recale toutes les séances types, une fois acceptée", () => {
+    renderApp("/coach");
+    act(() => applyReply({ text: "Je recale tout sur 30 kg. D'accord ?", actions: [{ type: "calibrate", exercise: "dc", weightKg: 30 }] }));
+    const t2 = () => useApp.getState().templates.find((t) => t.id === "t2")!;
+    expect(t2().items[0]!.weightKg).toBe(70);
+    const card = screen.getByText("Recaler sur Développé couché à 30 kg").closest("div")!;
+    fireEvent.click(within(card).getByRole("button", { name: "Accepter" }));
+    expect(t2().items[0]!.weightKg).toBe(35);
+    expect(useApp.getState().templates[0]!.items[0]!.weightKg).toBe(30);
+  });
+
+  it("« je reporte » dit à l'IA lance le vrai parcours de report, avec sa raison", () => {
+    renderApp("/coach");
+    act(() => applyReply({ text: "C'est reporté.", actions: [{ type: "intent", name: "report" }] }));
+    expect(monday().status).toBe("prevue");
+    expect(lastCoach()).toMatchObject({ text: "Encore un lundi : 4 reports sur tes 6 derniers. Pourquoi, cette fois ?" });
+  });
+
+  it("le coach règle le ton et crée un exercice", () => {
+    renderApp("/coach");
+    act(() =>
+      applyReply({
+        text: "C'est réglé. Tu y vas ?",
+        actions: [
+          { type: "set_setting", key: "tone", value: "pose" },
+          { type: "create_exercise", id: "n1", name: "Face pull", muscle: "Épaules", equipment: "Poulie" },
+          { type: "add_exercise", session: "s-2026-11-09", exercise: "n1" },
+        ],
+      }),
+    );
+    expect(useApp.getState().coach.tone).toBe("pose");
+    expect(useApp.getState().exercises.at(-1)).toMatchObject({ name: "Face pull", own: true });
+    expect(monday().plan!.items.at(-1)!.exerciseId).toBe(useApp.getState().exercises.at(-1)!.id);
+    expect(screen.getByText("Réglé : Ton : posé")).toBeInTheDocument();
   });
 });

@@ -124,3 +124,23 @@ export function scaleTemplates(templates: Template[], reference: Template[], lev
     }),
   }));
 }
+
+/**
+ * Recale toutes les séances types à partir d'une charge connue (« j'ai fait 30 kg au développé couché ») :
+ * les charges de référence donnent les rapports entre exercices. Renvoie null sans repère pour cet exercice.
+ */
+export function calibrateTemplates(templates: Template[], reference: Template[], exerciseId: string, weightKg: number): Template[] | null {
+  const ref = new Map<string, number>();
+  for (const t of reference) for (const it of t.items) if (it.weightKg) ref.set(it.exerciseId, it.weightKg);
+  const base = ref.get(exerciseId);
+  if (!base) return null;
+  const factor = Math.min(3, Math.max(0.15, weightKg / base));
+  return templates.map((t) => ({
+    ...t,
+    items: t.items.map((it) => {
+      const r = ref.get(it.exerciseId);
+      if (!r || it.weightKg == null) return it;
+      return { ...it, weightKg: it.exerciseId === exerciseId ? Math.round(weightKg * 2) / 2 : roundLoad(r * factor) };
+    }),
+  }));
+}

@@ -23,10 +23,10 @@ const state = (p: Partial<ActionState> = {}): ActionState => ({
 const run = (actions: CoachAction[], p: Partial<ActionState> = {}) => planActions(actions, state(p), planFor);
 
 describe("actions du coach", () => {
-  it("ne garde que des actions connues, cinq au plus", () => {
+  it("ne garde que des actions connues, vingt au plus", () => {
     expect(parseActions("non")).toEqual([]);
     expect(parseActions([{ type: "finish_session" }, null, { type: "lighten", session: "soir" }])).toEqual([{ type: "lighten", session: "soir" }]);
-    expect(parseActions(Array.from({ length: 9 }, () => ({ type: "lighten", session: "soir" })))).toHaveLength(5);
+    expect(parseActions(Array.from({ length: 29 }, () => ({ type: "lighten", session: "soir" })))).toHaveLength(20);
   });
 
   it("change séries, répétitions et charge d'un exercice, avec l'avant et l'après", () => {
@@ -126,5 +126,81 @@ describe("actions du coach", () => {
 
   it("retient une observation", () => {
     expect(run([{ type: "remember", text: "  Épaule droite fragile  " }]).memories).toEqual(["Épaule droite fragile"]);
+  });
+
+  it("un statut de séance ne se règle pas : il lance le parcours des boutons", () => {
+    const r = run([{ type: "intent", name: "report" }, { type: "intent", name: "done" }, { type: "intent", name: "excuse_force" }]);
+    expect(r.intent).toBe("report");
+    expect(r.changes).toEqual([]);
+    expect(r.rejected).toEqual(["Ça, je ne peux pas le lancer d'ici. Passe par les boutons."]);
+  });
+
+  it("recale toutes les séances types à partir d'une seule charge", () => {
+    const r = run([{ type: "calibrate", exercise: "dc", weightKg: 30 }], { reference: templates });
+    expect(r.durable).toHaveLength(1);
+    const d = r.durable[0]!;
+    expect(d).toMatchObject({ kind: "templates", title: "Recaler sur Développé couché à 30 kg" });
+    if (d.kind !== "templates") throw new Error("recalage attendu");
+    expect(d.templates.map((t) => t.id)).toEqual(["t1", "t2", "t3"]);
+    expect(d.templates[0]!.items.map((i) => i.weightKg)).toEqual([30, 25, 17.5, 22.5, 4, 10]);
+    expect(d.lines[0]).toBe("Développé couché : 60 kg → 30 kg");
+    expect(d.templates[1]!.items[0]).toMatchObject({ exerciseId: "sq", sets: 4, reps: 8, weightKg: 35 });
+  });
+
+  it("pas de recalage sans repère, ni hors bornes", () => {
+    expect(run([{ type: "calibrate", exercise: "ga", weightKg: 30 }], { reference: templates }).rejected[0]).toMatch(/pas de repère/);
+    expect(run([{ type: "calibrate", exercise: "dc", weightKg: 900 }], { reference: templates }).rejected[0]).toMatch(/entre 1 et 400 kg/);
+  });
+
+  it("crée un exercice et l'utilise dans le même message", () => {
+    const r = run([
+      { type: "create_exercise", id: "n1", name: "Face pull", muscle: "Épaules", equipment: "Poulie" },
+      { type: "add_exercise", session: "soir", exercise: "n1", sets: 3, reps: 15, weightKg: 15 },
+      { type: "create_exercise", id: "n2", name: "Truc", muscle: "Genou", equipment: "Poulie" },
+    ]);
+    expect(r.exercises).toHaveLength(1);
+    expect(r.exercises[0]).toMatchObject({ name: "Face pull", muscle: "Épaules", equipment: "Poulie", own: true, kind: "force" });
+    expect(r.changes[0]!.session.plan!.items.at(-1)).toMatchObject({ exerciseId: r.exercises[0]!.id, sets: 3, reps: 15, weightKg: 15 });
+    expect(r.changes[0]!.lines).toEqual(["Ajouté : Face pull, 3 × 15 · 15 kg"]);
+    expect(r.rejected).toEqual(["Truc : il me faut son muscle principal et son matériel."]);
+  });
+
+  it("un exercice déjà connu n'est pas créé deux fois", () => {
+    const r = run([
+      { type: "create_exercise", id: "n1", name: "squat", muscle: "Quadriceps", equipment: "Barre" },
+      { type: "add_exercise", session: "soir", exercise: "n1" },
+    ]);
+    expect(r.exercises).toEqual([]);
+    expect(r.changes[0]!.session.plan!.items.at(-1)!.exerciseId).toBe("sq");
+  });
+
+  it("compose le contenu d'une séance, ou propose une nouvelle séance type", () => {
+    const items = [
+      { exercise: "sq", sets: 5, reps: 5, weightKg: 80 },
+      { exercise: "ga", sets: 3, seconds: 60 },
+    ];
+    const r = run([
+      { type: "build_session", session: "mer", name: "Force", items },
+      { type: "create_template", name: "Force", items },
+      { type: "build_session", session: "soir", items: [{ exercise: "inconnu" }] },
+    ]);
+    expect(r.changes[0]!.session.plan).toMatchObject({ name: "Force", accepted: true, items: [{ exerciseId: "sq", sets: 5, reps: 5, weightKg: 80 }, { exerciseId: "ga", sets: 3, seconds: 60 }] });
+    expect(r.changes[0]!.lines).toEqual(["Nouveau contenu : Force", "Squat : 5 × 5 · 80 kg", "Gainage : 3 × 60 s"]);
+    expect(r.durable[0]).toMatchObject({ kind: "newTemplate", name: "Force" });
+    expect(r.rejected).toEqual(["Je ne connais pas un des exercices. Demande-moi de le créer d'abord."]);
+  });
+
+  it("règle le ton, le silence et la durée ; l'objectif hebdomadaire se signe", () => {
+    const r = run([
+      { type: "set_setting", key: "tone", value: "pose" },
+      { type: "set_setting", key: "quietFrom", value: "21:30" },
+      { type: "set_setting", key: "durationMin", value: 80 },
+      { type: "set_setting", key: "tone", value: "gentil" },
+      { type: "set_setting", key: "weeklyGoal", value: 1 },
+      { type: "set_setting", key: "email", value: "x" },
+    ]);
+    expect(r.settings).toEqual({ tone: "pose", quietFrom: "21:30", durationMin: 75 });
+    expect(r.settingLines).toEqual(["Ton : posé", "Silence à partir de : 21 h 30", "Durée d'une séance : 75 min"]);
+    expect(r.rejected).toEqual(["Ton : je ne connais pas ce choix.", "Ton objectif hebdomadaire se signe : Paramètres, Profil.", "Ce réglage ne se change pas d'ici."]);
   });
 });

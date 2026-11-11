@@ -10,7 +10,7 @@ export interface AiCoach {
   reply(input: CoachRequest): Promise<CoachReply>;
 }
 
-const TIMEOUT_MS = 20000;
+const TIMEOUT_MS = 28000;
 
 export const aiCoach: AiCoach | null =
   !demoMode && supabase

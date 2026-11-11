@@ -1,3 +1,4 @@
+import { mockSnapshot } from "@/api";
 import { aiCoach } from "@/coach/ai";
 import { MISSED_REPLIES, parseIntent, type Intent, type Suggestion } from "@/coach/intents";
 import { FEEL_WORD, R, type ReplyContext } from "@/coach/replies";
@@ -233,7 +234,7 @@ export function actionContext(): Pick<CoachRequest, "today" | "sessions" | "temp
     templates: s.templates.map((t) => `${t.id} | ${t.name} : ${itemsText(t.items)}`),
     exercises: s.exercises.map((e) => {
       const last = lastPerf(s.sessions, s.exercises, e.id);
-      return `${e.id} | ${e.name} | ${e.muscle}${last ? ` | dernière fois ${last.text}` : ""}`;
+      return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${last ? ` | dernière fois ${last.text}` : ""}${e.tip ? ` | conseil : ${e.tip}` : ""}`;
     }),
   };
 }
@@ -253,10 +254,27 @@ function editableSession(): Session | null {
  * Applique la réponse du coach : les changements de séance tout de suite, avec une carte annulable ;
  * les changements durables (séance type, programme) en proposition à accepter ; les refus dits en clair.
  */
-export function applyReply(reply: CoachReply) {
+export function applyReply(reply: CoachReply): void {
   const s = get();
-  const plan = planActions(parseActions(reply.actions), { now: s.now, sessions: s.sessions, templates: s.templates, program: s.program, exercises: s.exercises }, proposedPlan);
+  const plan = planActions(
+    parseActions(reply.actions),
+    { now: s.now, sessions: s.sessions, templates: s.templates, program: s.program, exercises: s.exercises, reference: mockSnapshot().templates },
+    proposedPlan,
+  );
   const after: Omit<ThreadItem, "id" | "at">[] = [];
+
+  // Exercices créés à la demande, puis réglages : sans carte, une ligne dans le fil suffit.
+  if (plan.exercises.length) set((x) => ({ exercises: [...x.exercises, ...plan.exercises] }));
+  if (plan.settingLines.length) {
+    const { quietFrom, quietTo, durationMin, ...coach } = plan.settings;
+    set((x) => ({
+      coach: { ...x.coach, ...coach },
+      notifications: { ...x.notifications, ...(quietFrom ? { quietFrom } : {}), ...(quietTo ? { quietTo } : {}) },
+      profile: durationMin ? { ...x.profile, durationMin } : x.profile,
+    }));
+    after.push({ kind: "sys", text: `Réglé : ${plan.settingLines.join(" · ")}` } as Omit<ThreadItem, "id" | "at">);
+  }
+  for (const e of plan.exercises) after.push({ kind: "sys", text: `Exercice créé : ${e.name} (${e.muscle.toLowerCase()})` } as Omit<ThreadItem, "id" | "at">);
 
   if (plan.changes.length) {
     const before = snapshotUndo();
@@ -277,22 +295,32 @@ export function applyReply(reply: CoachReply) {
     else
       after.push({
         kind: "proposal",
-        title: `Modifier ${d.name}`,
-        body: "Ta séance type change pour toutes les prochaines séances.",
+        title: d.kind === "template" ? `Modifier ${d.name}` : d.kind === "templates" ? d.title : `Créer « ${d.name} »`,
+        body:
+          d.kind === "template"
+            ? "Ta séance type change pour toutes les prochaines séances."
+            : d.kind === "templates"
+              ? "Les charges de tes séances types changent. Séries et répétitions ne bougent pas."
+              : "Une nouvelle séance type, à placer ensuite sur un jour.",
         lines: d.lines,
-        change: { templateId: d.templateId, items: d.items },
+        change: d.kind === "template" ? { templateId: d.templateId, items: d.items } : d.kind === "templates" ? { templates: d.templates } : { newTemplate: { name: d.name, items: d.items } },
       } as Omit<ThreadItem, "id" | "at">);
   }
   for (const text of plan.memories) after.push({ kind: "memory", text } as Omit<ThreadItem, "id" | "at">);
-  const applied = plan.changes.length + plan.durable.length;
-  if (plan.rejected.length && applied) after.push({ kind: "sys", text: `Non appliqué : ${plan.rejected.join(" ")}` } as Omit<ThreadItem, "id" | "at">);
+  const applied = plan.changes.length + plan.durable.length + plan.exercises.length + plan.settingLines.length;
+  if (plan.rejected.length && (applied || plan.intent)) after.push({ kind: "sys", text: `Non appliqué : ${plan.rejected.join(" ")}` } as Omit<ThreadItem, "id" | "at">);
+  // Un parcours lancé (j'y vais, report, séance terminée…) parle à la place de l'IA, avec ses propres règles.
+  if (plan.intent) {
+    for (const a of after) push(a);
+    return runIntent(plan.intent);
+  }
   // Rien n'a pu être fait : le coach le dit, plutôt que d'annoncer un changement qui n'existe pas.
   coachSay(plan.rejected.length && !applied ? plan.rejected.slice(0, 3).join(" ") : reply.text, { after });
 }
 
 /* ---------- Intentions ---------- */
 
-export function runIntent(intent: Intent) {
+export function runIntent(intent: Intent): void {
   const s = get();
   const st = deriveStats(s);
   const c = st.current;
@@ -577,6 +605,18 @@ export function answerProposal(itemId: string, ok: boolean) {
   const it = s.thread.find((x) => x.id === itemId);
   if (!it || it.kind !== "proposal" || it.state) return;
   set({ thread: s.thread.map((x) => (x.id === itemId ? { ...it, state: ok ? "ok" : "no" } : x)) });
+  if ("templates" in it.change) {
+    if (!ok) return coachSay(R.templateKept);
+    const next = new Map(it.change.templates.map((t) => [t.id, t.items]));
+    set((x) => ({ templates: x.templates.map((t) => (next.has(t.id) ? { ...t, items: next.get(t.id)! } : t)) }));
+    return coachSay(R.loadsChanged);
+  }
+  if ("newTemplate" in it.change) {
+    if (!ok) return coachSay(R.templateKept);
+    const created = it.change.newTemplate;
+    set((x) => ({ templates: [...x.templates, { id: newId("t"), name: created.name, items: created.items }] }));
+    return coachSay(R.templateCreated(created.name));
+  }
   if ("templateId" in it.change) {
     if (!ok) return coachSay(R.templateKept);
     const t = s.templates.find((x) => x.id === (it.change as { templateId: string }).templateId);
