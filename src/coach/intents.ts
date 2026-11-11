@@ -33,6 +33,8 @@ export type Intent =
   | "status"
   | "plan"
   | "plan_today"
+  | "lighten"
+  | "edit_plan"
   | "add"
   | "first"
   | "resume"
@@ -56,6 +58,8 @@ export function parseIntent(text: string): Intent {
   if (/report|plus tard|déplac/.test(t)) return "report";
   if (/n.irai pas|abandon|pas envie/.test(t)) return "nope";
   if (/j.y vais|^oui|^ok/.test(t)) return "go";
+  if (/all[eè]ge|plus l[eé]ger|trop lourd|plus court/.test(t)) return "lighten";
+  if (/remplace|change[rz]? (un|l'|d')|modifie[rz]? (ma|la) s[eé]ance|enl[eè]ve|retire|ajoute[rz]? (un|du|des)/.test(t)) return "edit_plan";
   if (/je fais quoi|programme du jour|exercice|au menu/.test(t)) return "plan_today";
   if (/j.en suis|bilan|chiffre/.test(t)) return "status";
   return "other";
@@ -85,7 +89,7 @@ export function quickReplies(c: QuickContext): Suggestion[] {
   const st = c.current?.status;
   const plan = c.hasPlan ? [s("Je fais quoi ce soir ?", "plan_today")] : [];
   if (st === "prevue") return [s("J'y vais", "go"), s("Je reporte", "report"), s("Je n'irai pas", "nope"), ...plan];
-  if (st === "confirmee") return [s("Je suis à la salle", "arrive"), ...plan, s("Finalement, je reporte", "report")];
+  if (st === "confirmee") return [s("Je suis à la salle", "arrive"), ...plan, ...(c.hasPlan ? [s("Allège ma séance", "lighten"), s("Change un exercice", "edit_plan")] : []), s("Finalement, je reporte", "report")];
   if (st === "en_cours") return [s("Séance terminée", "done")];
   if (st === "a_valider") return [s("Séance terminée", "done"), s("J'ai raté ma séance", "missed")];
   const m = st === "manquee" ? c.current : c.missedYesterday;

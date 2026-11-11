@@ -1,0 +1,103 @@
+// @vitest-environment jsdom
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { beforeAll, describe, expect, it } from "vitest";
+import { useApp } from "@/store/app";
+import { actionContext, applyReply, coachTiming } from "@/store/coach";
+import { proposedPlan } from "@/store/planning";
+import { monday, renderApp } from "@/test/render";
+
+beforeAll(() => {
+  coachTiming.typing = 0;
+  Element.prototype.scrollIntoView = () => {};
+});
+
+const lastCoach = () => [...useApp.getState().thread].reverse().find((x) => x.kind === "coach")!;
+const say = (text: string) => {
+  act(() => useApp.setState({ coachDraft: text }));
+  fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+};
+
+describe("le coach modifie une séance", () => {
+  it("« Allège ma séance » : carte avant → après, et « Annuler » rétablit tout", () => {
+    renderApp("/coach");
+    const before = proposedPlan(monday())!.items.map((i) => ({ ...i }));
+    say("Allège ma séance de ce soir");
+    expect(monday().plan).toMatchObject({ accepted: true, source: "coach+" });
+    expect(monday().plan!.items[1]).toMatchObject({ exerciseId: "rb", sets: 3 });
+    expect(screen.getByText("Séance modifiée")).toBeInTheDocument();
+    expect(screen.getByText("4 × 8 · 50 kg → 3 × 8 · 50 kg")).toBeInTheDocument();
+    expect(lastCoach()).toMatchObject({ text: "Allégée : une série ou 10 % de moins partout. 19 h 30, tu y vas quand même ?" });
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(monday().plan).toBeUndefined();
+    expect(proposedPlan(monday())!.items).toEqual(before);
+  });
+
+  it("les actions de l'IA passent par la validation : appliquées, ou refusées en clair", () => {
+    renderApp("/coach");
+    act(() =>
+      applyReply({
+        text: "Squat ajouté, développé couché à 55 kg. Tu y vas ?",
+        actions: [
+          { type: "set_item", session: "s-2026-11-09", exercise: "dc", weightKg: 55 },
+          { type: "add_exercise", session: "s-2026-11-09", exercise: "sq", sets: 3, reps: 8, weightKg: 60 },
+          { type: "set_item", session: "s-2026-11-09", exercise: "rb", sets: 99 },
+        ],
+      }),
+    );
+    const items = monday().plan!.items;
+    expect(items.find((i) => i.exerciseId === "dc")!.weightKg).toBe(55);
+    expect(items.at(-1)).toMatchObject({ exerciseId: "sq", sets: 3, reps: 8, weightKg: 60 });
+    expect(items.find((i) => i.exerciseId === "rb")!.sets).toBe(4);
+    expect(screen.getByText("Non appliqué : Hors limites : il faut entre 1 et 10 séries.")).toBeInTheDocument();
+    expect(lastCoach()).toMatchObject({ text: "Squat ajouté, développé couché à 55 kg. Tu y vas ?" });
+  });
+
+  it("rien d'applicable : le coach dit le refus, pas un changement qui n'existe pas", () => {
+    renderApp("/coach");
+    act(() => applyReply({ text: "C'est déplacé à demain.", actions: [{ type: "move_session", session: "s-2026-11-09", date: "2026-11-10" }] }));
+    expect(monday()).toMatchObject({ date: "2026-11-09", status: "prevue" });
+    expect(lastCoach()).toMatchObject({ text: "À moins de 24 h de la séance, c'est un report. Passe par « Je reporte » : je veux la raison." });
+  });
+
+  it("une action qui terminerait ou excuserait une séance est ignorée", () => {
+    renderApp("/coach");
+    act(() => applyReply({ text: "Noté.", actions: [{ type: "finish_session", session: "s-2026-11-09" }, { type: "excuse", session: "s-2026-11-09" }] }));
+    expect(monday().status).toBe("prevue");
+    expect(screen.queryByText("Séance modifiée")).not.toBeInTheDocument();
+  });
+
+  it("un changement de séance type se propose, et ne s'applique qu'accepté", () => {
+    renderApp("/coach");
+    act(() => applyReply({ text: "Je te propose 55 kg au développé couché, pour de bon. D'accord ?", actions: [{ type: "update_template", template: "t1", exercise: "dc", weightKg: 55 }] }));
+    const t1 = () => useApp.getState().templates.find((t) => t.id === "t1")!;
+    expect(t1().items[0]!.weightKg).toBe(60);
+    const card = screen.getByText("Modifier Haut du corps").closest("div")!;
+    expect(within(card).getByText("4 × 8 · 60 kg → 4 × 8 · 55 kg")).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Accepter" }));
+    expect(t1().items[0]!.weightKg).toBe(55);
+    expect(lastCoach()).toMatchObject({ text: "C'est changé dans Haut du corps. Ça vaut pour les prochaines séances." });
+  });
+
+  it("le contexte envoyé à l'IA décrit les séances à venir, les séances types et les exercices", () => {
+    renderApp("/coach");
+    const c = actionContext();
+    expect(c.sessions![0]).toMatch(/^s-2026-11-09 \| lundi 2026-11-09 19 h 30 \| Prévue \| Haut du corps : dc 4 × 8 · /);
+    expect(c.sessions).toHaveLength(3);
+    expect(c.templates).toHaveLength(3);
+    expect(c.exercises![0]).toBe("dc | Développé couché | Pectoraux");
+    expect(c.program).toBe("0 lundi 19 h 30 ; 2 mercredi 19 h 30 ; 4 vendredi 19 h 30");
+  });
+
+  it("« Change un exercice » ouvre le contenu de la séance", () => {
+    renderApp("/coach");
+    say("Change un exercice");
+    expect(useApp.getState().sheet).toEqual({ kind: "contenu", id: "s-2026-11-09" });
+  });
+
+  it("santé d'abord : une douleur ne part jamais vers un changement de charge", () => {
+    renderApp("/coach");
+    say("J'ai mal à l'épaule, allège ma séance");
+    expect(monday().plan).toBeUndefined();
+    expect(lastCoach().kind === "coach" && lastCoach().text).toMatch(/^Blessé, on arrête là/);
+  });
+});

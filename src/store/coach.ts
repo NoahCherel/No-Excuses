@@ -1,12 +1,17 @@
 import { aiCoach } from "@/coach/ai";
 import { MISSED_REPLIES, parseIntent, type Intent, type Suggestion } from "@/coach/intents";
 import { FEEL_WORD, R, type ReplyContext } from "@/coach/replies";
-import { addMinutes, instant, instantTime, minutesBetween, weekday } from "@/domain/dates";
+import { parseActions, planActions, type CoachAction } from "@/domain/coachActions";
+import { dose, exerciseOf } from "@/domain/content";
+import { addDays, addMinutes, instant, instantDate, instantTime, minutesBetween, weekday } from "@/domain/dates";
 import { excusedReview, excuseEntries } from "@/domain/excuses";
 import { capitalize, DAY_LONG, formatDate, formatDuration, formatTime } from "@/domain/format";
 import { moveProgramDay } from "@/domain/program";
+import { lastPerf } from "@/domain/progression";
 import { reportOptions } from "@/domain/reports";
-import type { ConstraintMotive, ExcuseReason, Feel, Memory, Session, ThreadItem, Weekday } from "@/domain/types";
+import { statusMeta } from "@/domain/status";
+import type { ConstraintMotive, ExcuseReason, Feel, Memory, PlanItem, Session, ThreadItem, Weekday } from "@/domain/types";
+import type { CoachReply, CoachRequest } from "@/server/coach";
 import {
   applyQuiet,
   doReport,
@@ -20,12 +25,13 @@ import {
   type Undo,
 } from "./app";
 import { deriveStats } from "./derived";
-import { proposedPlan } from "./planning";
+import { proposedPlan, updateTemplate } from "./planning";
 import { resumeNow } from "./settings";
 
 /**
  * Le fil du coach : réponses rapides, suggestions, texte libre, cartes d'action et de contexte.
- * Toutes les actions de séance marchent sans IA ; l'IA ne fait que reformuler quand elle est là.
+ * Toutes les actions de séance marchent sans IA. Quand elle est là, l'IA répond au texte libre et peut
+ * proposer des changements de contenu : ils passent par domain/coachActions.ts avant d'être appliqués.
  */
 
 export const coachTiming = { typing: 650, step: 30, chars: 3 };
@@ -45,9 +51,9 @@ function push(item: ThreadItem | Omit<ThreadItem, "id" | "at">) {
 }
 
 /** Carte d'action : toute action du coach laisse une trace, annulable. */
-function card(status: Session["status"], title: string, detail: string, before: Undo) {
+function card(status: Session["status"], title: string, detail: string, before: Undo, lines?: string[]) {
   const offline = get().conditions.offline;
-  const item = push({ kind: "action", status, title, detail: offline ? `${detail} · à synchroniser` : detail } as ThreadItem);
+  const item = push({ kind: "action", status, title, detail: offline ? `${detail} · à synchroniser` : detail, ...(lines?.length ? { lines } : {}) } as ThreadItem);
   undoOf.set(item.id, before);
   return item;
 }
@@ -176,8 +182,9 @@ export function retry(itemId: string) {
 
 function answerFreeText(text: string) {
   const intent = parseIntent(text);
-  // Avec un adaptateur IA, la réponse libre vient de lui ; les actions de séance restent pilotées ici.
-  if (aiCoach && intent === "other") {
+  // Avec un adaptateur IA, la réponse libre et les changements de contenu viennent de lui ;
+  // les statuts de séance (j'y vais, report, abandon, santé) restent pilotés ici.
+  if (aiCoach && (intent === "other" || intent === "lighten" || intent === "edit_plan")) {
     const s = get();
     set({ typing: true });
     aiCoach
@@ -193,12 +200,94 @@ function answerFreeText(text: string) {
           .filter((x) => x.kind === "coach" || x.kind === "me")
           .slice(-11, -1)
           .map((x) => ({ role: x.kind === "me" ? ("user" as const) : ("assistant" as const), content: (x as { text: string }).text })),
+        ...actionContext(),
       })
-      .then((reply) => coachSay(reply))
+      .then(applyReply)
       .catch(() => runIntent(intent));
     return;
   }
   runIntent(intent);
+}
+
+/* ---------- Changements de contenu demandés au coach ---------- */
+
+const itemsText = (items: PlanItem[]) => {
+  const lib = get().exercises;
+  return items.map((i) => `${i.exerciseId} ${dose(i, exerciseOf(i.exerciseId, lib))}`).join(" ; ");
+};
+
+/** Ce que le coach doit connaître pour proposer un changement : séances à venir, séances types, exercices. */
+export function actionContext(): Pick<CoachRequest, "today" | "sessions" | "templates" | "exercises" | "program"> {
+  const s = get();
+  const day = instantDate(s.now);
+  const upcoming = s.sessions
+    .filter((x) => x.date >= day && x.date <= addDays(day, 7) && x.status !== "reportee")
+    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  return {
+    today: `${DAY_LONG[weekday(day)]} ${day}, ${formatTime(instantTime(s.now))}`,
+    sessions: upcoming.map((x) => {
+      const p = proposedPlan(x);
+      return `${x.id} | ${DAY_LONG[weekday(x.date)]} ${x.date} ${formatTime(x.time)} | ${statusMeta(x.status).label} | ${p?.items.length ? `${p.name} : ${itemsText(p.items)}` : "sans contenu"}`;
+    }),
+    program: s.program.map((p) => `${p.weekday} ${DAY_LONG[p.weekday]} ${formatTime(p.time)}`).join(" ; "),
+    templates: s.templates.map((t) => `${t.id} | ${t.name} : ${itemsText(t.items)}`),
+    exercises: s.exercises.map((e) => {
+      const last = lastPerf(s.sessions, s.exercises, e.id);
+      return `${e.id} | ${e.name} | ${e.muscle}${last ? ` | dernière fois ${last.text}` : ""}`;
+    }),
+  };
+}
+
+/** Séance visée par « allège » ou « change un exercice » : celle du jour si elle se prépare encore, sinon la prochaine. */
+function editableSession(): Session | null {
+  const s = get();
+  const day = instantDate(s.now);
+  return (
+    s.sessions
+      .filter((x) => x.date >= day && !x.log && ["prevue", "confirmee", "en_cours"].includes(x.status))
+      .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0] ?? null
+  );
+}
+
+/**
+ * Applique la réponse du coach : les changements de séance tout de suite, avec une carte annulable ;
+ * les changements durables (séance type, programme) en proposition à accepter ; les refus dits en clair.
+ */
+export function applyReply(reply: CoachReply) {
+  const s = get();
+  const plan = planActions(parseActions(reply.actions), { now: s.now, sessions: s.sessions, templates: s.templates, program: s.program, exercises: s.exercises }, proposedPlan);
+  const after: Omit<ThreadItem, "id" | "at">[] = [];
+
+  if (plan.changes.length) {
+    const before = snapshotUndo();
+    const next = new Map(plan.changes.map((c) => [c.session.id, c.session]));
+    set({ sessions: s.sessions.map((x) => next.get(x.id) ?? x) });
+    const many = plan.changes.length > 1;
+    const first = plan.changes[0]!;
+    card(
+      first.session.status,
+      many ? "Séances modifiées" : "Séance modifiée",
+      many ? `${plan.changes.length} séances` : `${capitalize(formatDate(first.session.date))} · ${formatTime(first.session.time)}`,
+      before,
+      plan.changes.flatMap((c) => (many ? [`${capitalize(formatDate(c.session.date))} :`, ...c.lines] : c.lines)),
+    );
+  }
+  for (const d of plan.durable) {
+    if (d.kind === "program") after.push(proposal(d.from, d.to));
+    else
+      after.push({
+        kind: "proposal",
+        title: `Modifier ${d.name}`,
+        body: "Ta séance type change pour toutes les prochaines séances.",
+        lines: d.lines,
+        change: { templateId: d.templateId, items: d.items },
+      } as Omit<ThreadItem, "id" | "at">);
+  }
+  for (const text of plan.memories) after.push({ kind: "memory", text } as Omit<ThreadItem, "id" | "at">);
+  const applied = plan.changes.length + plan.durable.length;
+  if (plan.rejected.length && applied) after.push({ kind: "sys", text: `Non appliqué : ${plan.rejected.join(" ")}` } as Omit<ThreadItem, "id" | "at">);
+  // Rien n'a pu être fait : le coach le dit, plutôt que d'annoncer un changement qui n'existe pas.
+  coachSay(plan.rejected.length && !applied ? plan.rejected.slice(0, 3).join(" ") : reply.text, { after });
 }
 
 /* ---------- Intentions ---------- */
@@ -438,6 +527,20 @@ export function runIntent(intent: Intent) {
     case "plan_today":
       return planToday();
 
+    case "lighten": {
+      const target = editableSession();
+      if (!target || !proposedPlan(target)?.items.length) return coachSay(R.nothingToEdit);
+      const when = target.date === instantDate(s.now) ? formatTime(target.time) : `${DAY_LONG[weekday(target.date)]}, ${formatTime(target.time)}`;
+      return applyReply({ text: R.lightened(when), actions: [{ type: "lighten", session: target.id } satisfies CoachAction] });
+    }
+
+    case "edit_plan": {
+      const target = editableSession();
+      if (!target) return coachSay(R.nothingToEdit);
+      openSheet({ kind: "contenu", id: target.id });
+      return coachSay(R.editOpen);
+    }
+
     case "add":
       openSheet({ kind: "ajout" });
       return;
@@ -474,20 +577,28 @@ export function answerProposal(itemId: string, ok: boolean) {
   const it = s.thread.find((x) => x.id === itemId);
   if (!it || it.kind !== "proposal" || it.state) return;
   set({ thread: s.thread.map((x) => (x.id === itemId ? { ...it, state: ok ? "ok" : "no" } : x)) });
-  if (!ok) return coachSay(R.programKept);
-  const day = s.program.find((p) => p.weekday === it.change.from);
+  if ("templateId" in it.change) {
+    if (!ok) return coachSay(R.templateKept);
+    const t = s.templates.find((x) => x.id === (it.change as { templateId: string }).templateId);
+    if (!t) return coachSay("Cette séance type n'existe plus. Rien à changer.");
+    updateTemplate(t.id, { items: it.change.items });
+    return coachSay(R.templateChanged(t.name));
+  }
+  const change = it.change;
+  if (!ok) return coachSay(change.from === 0 ? R.programKept : R.programKeptAny);
+  const day = s.program.find((p) => p.weekday === change.from);
   if (!day) return coachSay("Ce jour n'est plus dans ton programme. Rien à changer.");
   const before = snapshotUndo();
-  const change = moveProgramDay(s.program, s.sessions, it.change.from, it.change.to, day.time, s.now);
-  set({ program: change.program, sessions: change.sessions });
-  const days = change.program.map((p) => DAY_LONG[p.weekday]).join(", ");
+  const moved = moveProgramDay(s.program, s.sessions, change.from, change.to, day.time, s.now);
+  set({ program: moved.program, sessions: moved.sessions });
+  const days = moved.program.map((p) => DAY_LONG[p.weekday]).join(", ");
   card(
     "confirmee",
     "Programme modifié",
-    `${capitalize(DAY_LONG[it.change.from]!)} devient ${DAY_LONG[it.change.to]}${change.from ? ` · à partir du ${formatDate(change.from)}` : ""}`,
+    `${capitalize(DAY_LONG[change.from]!)} devient ${DAY_LONG[change.to]}${moved.from ? ` · à partir du ${formatDate(moved.from)}` : ""}`,
     before,
   );
-  coachSay(R.programChanged(days, day.time));
+  coachSay(change.from === 0 ? R.programChanged(days, day.time) : R.programChangedAny(days, day.time));
 }
 
 /** Annule la dernière carte d'action du fil. */

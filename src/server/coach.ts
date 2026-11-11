@@ -1,6 +1,10 @@
 import type { Personality, Tone } from "@/domain/types";
 
-/** Coach IA : le prompt système porte la voix du coach ; la réponse est nettoyée avant d'arriver dans le fil. */
+/**
+ * Coach IA : le prompt système porte la voix du coach et la liste de ce qu'il peut changer.
+ * La réponse est un JSON { text, actions } ; elle est nettoyée ici, et les actions sont validées dans l'app
+ * (domain/coachActions.ts) avant d'être appliquées.
+ */
 
 export interface CoachRequest {
   message: string;
@@ -12,6 +16,16 @@ export interface CoachRequest {
   commitment: string;
   memories: string[];
   history: { role: "user" | "assistant"; content: string }[];
+  /** « mercredi 11 nov. 2026, 14 h 05 » */
+  today?: string;
+  /** Séances à venir, avec leur contenu : « s-2026-11-11 | mer. 11 nov. 19 h 30 | Prévue | Haut du corps : dc 4 × 8 · 60 kg ; … » */
+  sessions?: string[];
+  /** Séances types : « t1 | Haut du corps : dc 4 × 8 · 60 kg ; … » */
+  templates?: string[];
+  /** Exercices connus : « dc | Développé couché | Pectoraux | dernière fois 4 × 8 à 60 kg » */
+  exercises?: string[];
+  /** Jours du programme : « 0 lundi 19 h 30 ; 2 mercredi 19 h 30 » */
+  program?: string;
 }
 
 const PERSONALITY: Record<Personality, string> = {
@@ -26,7 +40,28 @@ const TONE: Record<Tone, string> = {
   sansfiltre: "Ton sans filtre : ses chiffres, en face. Jamais sur lui.",
 };
 
+const ACTIONS = [
+  "Ce que tu peux changer, avec des actions :",
+  '- {"type":"set_item","session":ID,"exercise":ID,"sets":n,"reps":n,"weightKg":n} : régler un exercice d\'une séance à venir (seuls les champs à changer ; "seconds" pour le gainage, "minutes" pour le cardio).',
+  '- {"type":"add_exercise","session":ID,"exercise":ID,"sets":n,"reps":n,"weightKg":n} : ajouter un exercice connu.',
+  '- {"type":"remove_exercise","session":ID,"exercise":ID} : retirer un exercice.',
+  '- {"type":"swap_exercise","session":ID,"exercise":ID,"with":ID} : remplacer un exercice par un autre, de préférence du même muscle.',
+  '- {"type":"use_template","session":ID,"template":ID} : jouer une autre séance type ce jour-là.',
+  '- {"type":"lighten","session":ID} : alléger toute la séance (fatigue, reprise, manque de temps).',
+  '- {"type":"move_session","session":ID,"date":"AAAA-MM-JJ","time":"HH:mm"} : déplacer une séance prévue dans plus de 24 h.',
+  '- {"type":"update_template","template":ID,"exercise":ID,"sets":n,"reps":n,"weightKg":n} : changer durablement une séance type (il devra accepter).',
+  '- {"type":"move_program_day","from":j,"to":j} : changer un jour du programme, 0 = lundi … 6 = dimanche (il devra accepter).',
+  '- {"type":"remember","text":"…"} : retenir un fait utile et durable sur lui (une contrainte, une habitude), en une phrase courte.',
+  "Limites :",
+  "- Utilise uniquement les identifiants fournis ci-dessous. N'invente ni séance ni exercice.",
+  "- Bornes : 1 à 10 séries, 1 à 50 répétitions, 0 à 400 kg. Cinq actions au plus.",
+  "- N'annonce jamais un changement sans l'action qui le fait. S'il manque une information (quelle séance, quel exercice), pose la question et ne renvoie aucune action.",
+  "- Tu ne peux pas terminer, excuser, annuler ni reporter une séance : pour ça, il passe par les boutons ou les réponses rapides. À moins de 24 h, déplacer une séance est un report : il passe par « Je reporte ».",
+  "- N'augmente jamais une charge de plus de 10 % d'un coup, et jamais quand il parle de douleur ou de fatigue.",
+];
+
 export function systemPrompt(r: CoachRequest): string {
+  const canAct = !!r.sessions;
   return [
     `Tu es le coach de ${r.firstName || "l'utilisateur"} dans l'app No Excuses, qui vérifie qu'il tient ses engagements de salle de sport.`,
     PERSONALITY[r.personality],
@@ -37,11 +72,24 @@ export function systemPrompt(r: CoachRequest): string {
     "- Jamais d'emoji, jamais de « Bravo champion », jamais de point d'exclamation répété.",
     "- Tu t'attaques à l'excuse, jamais à la personne : pas de moquerie sur son corps, sa santé ou sa valeur.",
     "- Santé d'abord : douleur, blessure, maladie ou détresse, tu passes en mode repos, tu ne pousses jamais à s'entraîner et tu proposes le repos, la pause ou un professionnel de santé.",
-    "- Tu ne modifies rien toi-même : pour reporter, abandonner ou excuser une séance, il passe par les boutons ou les réponses rapides.",
+    canAct
+      ? "- Tu peux modifier le contenu de ses séances à venir avec les actions décrites plus bas. Le reste (reporter, abandonner, excuser) passe par les boutons ou les réponses rapides."
+      : "- Tu ne modifies rien toi-même : pour reporter, abandonner ou excuser une séance, il passe par les boutons ou les réponses rapides.",
     "- Heures au format « 19 h 30 », dates au format « lun. 9 nov. ».",
     `Son engagement signé : « ${r.commitment} »`,
     `Ses chiffres : ${r.context}`,
     r.memories.length ? `Ce que tu sais de lui : ${r.memories.join(" ; ")}.` : "Tu ne sais encore rien de lui.",
+    ...(canAct
+      ? [
+          ...ACTIONS,
+          r.today ? `Maintenant : ${r.today}.` : "",
+          `Séances à venir (identifiant | date | statut | contenu) :\n${r.sessions!.join("\n") || "aucune"}`,
+          r.program ? `Programme de la semaine : ${r.program}` : "",
+          r.templates?.length ? `Séances types (identifiant | contenu) :\n${r.templates.join("\n")}` : "",
+          r.exercises?.length ? `Exercices connus (identifiant | nom | muscle) :\n${r.exercises.join("\n")}` : "",
+          'Format de réponse, obligatoire : un seul objet JSON, sans rien autour, de la forme {"text":"ta réponse","actions":[…]}. "actions" est vide quand tu ne changes rien. "text" suit toutes les règles ci-dessus et dit en clair ce que tu changes.',
+        ].filter(Boolean)
+      : []),
   ].join("\n");
 }
 
@@ -60,4 +108,33 @@ export function cleanReply(text: string): string {
     .join(" ")
     .replace(/!{2,}/g, "!")
     .trim();
+}
+
+export interface CoachReply {
+  text: string;
+  /** Actions brutes proposées par le modèle : jamais appliquées sans validation côté app. */
+  actions: unknown[];
+}
+
+/**
+ * Lit la réponse du modèle : un objet JSON { text, actions }, seul ou entouré de texte ou d'un bloc de code.
+ * Si ce n'est pas du JSON, la réponse est prise comme du texte simple, sans action.
+ */
+export function parseCoachReply(raw: string): CoachReply {
+  const body = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  const start = body.indexOf("{");
+  const end = body.lastIndexOf("}");
+  if (start >= 0) {
+    try {
+      const o = JSON.parse(body.slice(start, end + 1)) as { text?: unknown; actions?: unknown };
+      // Un objet sans texte n'est pas montrable : réponse vide, l'app prend ses répliques de secours.
+      return typeof o?.text === "string" ? { text: cleanReply(o.text), actions: Array.isArray(o.actions) ? o.actions.slice(0, 5) : [] } : { text: "", actions: [] };
+    } catch {
+      // JSON coupé ou mal formé : on garde ce qui ressemble au texte, sans action.
+      const m = /"text"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(body);
+      if (m) return { text: cleanReply(m[1]!.replace(/\\n/g, " ").replace(/\\"/g, '"')), actions: [] };
+      if (/^(\{|```)/.test(body)) return { text: "", actions: [] };
+    }
+  }
+  return { text: cleanReply(body), actions: [] };
 }

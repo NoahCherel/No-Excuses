@@ -1,7 +1,7 @@
-// Coach IA : reformule les réponses au texte libre via NanoGPT (API compatible OpenAI).
+// Coach IA : répond au texte libre et propose des changements de séance, via NanoGPT (API compatible OpenAI).
 // Appelée par l'app avec la session de l'utilisateur. Secrets : NANOGPT_API_KEY, NANOGPT_MODEL (défaut z-ai/glm-5.3).
 // La clé ne quitte jamais le serveur ; en cas d'échec, l'app répond avec ses répliques de secours.
-import { chatMessages, cleanReply } from "../_shared/core.js";
+import { chatMessages, parseCoachReply } from "../_shared/core.js";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -18,15 +18,16 @@ Deno.serve(async (req) => {
     const res = await fetch("https://nano-gpt.com/api/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, messages: chatMessages(body), temperature: 0.6, max_tokens: 300 }),
-      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ model, messages: chatMessages(body), temperature: 0.5, max_tokens: 900 }),
+      signal: AbortSignal.timeout(18000),
     });
     if (res.status === 429) return Response.json({ error: "limite" }, { status: 429, headers: cors });
     if (!res.ok) return Response.json({ error: "fournisseur", status: res.status }, { status: 502, headers: cors });
     const data = await res.json();
-    const text = cleanReply(data.choices?.[0]?.message?.content ?? "");
-    if (!text) return Response.json({ error: "vide" }, { status: 502, headers: cors });
-    return Response.json({ text, model }, { headers: cors });
+    // Les actions repartent telles quelles : l'app les valide avant d'en appliquer une seule.
+    const reply = parseCoachReply(data.choices?.[0]?.message?.content ?? "");
+    if (!reply.text) return Response.json({ error: "vide" }, { status: 502, headers: cors });
+    return Response.json({ text: reply.text, actions: reply.actions, model }, { headers: cors });
   } catch (e) {
     console.error(e);
     return Response.json({ error: "indisponible" }, { status: 503, headers: cors });

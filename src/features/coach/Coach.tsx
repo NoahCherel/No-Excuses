@@ -251,11 +251,18 @@ function Item({ it, time, stats }: { it: ThreadItem; time: string; stats: Stats 
       const tone = statusText(it.status);
       const border = tone.replace("text-", "border-");
       return (
-        <div className={cn("flex items-center gap-3 rounded-bouton border bg-surface-1 py-2.5 pr-1.5 pl-3.5", border)}>
-          <Icon size={20} aria-hidden="true" className={tone} />
+        <div className={cn("flex gap-3 rounded-bouton border bg-surface-1 py-2.5 pr-1.5 pl-3.5", it.lines ? "items-start" : "items-center", border)}>
+          <Icon size={20} aria-hidden="true" className={cn(tone, it.lines && "mt-1 flex-none")} />
           <div className="flex min-w-0 flex-1 flex-col gap-px py-0.5">
             <span className={cn("font-semibold", it.undone && "line-through")}>{it.title}</span>
             <span className="text-[13px] text-texte-2">{it.detail}</span>
+            {it.lines && (
+              <ul className={cn("m-0 mt-1.5 flex list-none flex-col gap-1 p-0 text-sm", it.undone && "text-texte-2 line-through")}>
+                {it.lines.map((l, k) => (
+                  <ChangeLine key={k} line={l} />
+                ))}
+              </ul>
+            )}
           </div>
           {canUndo(it.id) && !it.undone && (
             <button type="button" className="tbtn" onClick={() => undoCard(it.id)}>
@@ -329,6 +336,13 @@ function Item({ it, time, stats }: { it: ThreadItem; time: string; stats: Stats 
           <span className="libelle">Proposition</span>
           <span className="affiche text-[28px]">{it.title}</span>
           <span className="text-sm text-texte-2">{it.body}</span>
+          {it.lines && (
+            <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+              {it.lines.map((l, k) => (
+                <ChangeLine key={k} line={l} />
+              ))}
+            </ul>
+          )}
           {!it.state ? (
             <div className="flex gap-2">
               <Button className="min-h-12" onClick={() => answerProposal(it.id, true)}>
@@ -429,3 +443,14 @@ function ContextPanel({ stats }: { stats: Stats }) {
   );
 }
 
+/** « Squat : 4 × 8 · 70 kg → 3 × 8 · 62,5 kg » : le nom au-dessus, le changement dessous, sans coupure au milieu d'une dose. */
+function ChangeLine({ line }: { line: string }) {
+  const cut = line.indexOf(" : ");
+  if (cut < 0 || !line.includes("→")) return <li>{line}</li>;
+  return (
+    <li className="flex flex-col">
+      <span className="text-[13px] text-texte-2">{line.slice(0, cut)}</span>
+      <span className="whitespace-nowrap">{line.slice(cut + 3)}</span>
+    </li>
+  );
+}

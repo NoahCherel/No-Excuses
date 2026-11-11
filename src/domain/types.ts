@@ -215,12 +215,22 @@ export interface NotificationSettings {
 export type ThreadItem =
   | { kind: "coach"; id: string; at: Instant; text: string; tag?: "Relance"; /** Caractères affichés pendant la réponse progressive. */ shown?: number }
   | { kind: "me"; id: string; at: Instant; text: string; failed?: boolean }
-  | { kind: "action"; id: string; at: Instant; status: SessionStatus; title: string; detail: string; undone?: boolean }
+  | { kind: "action"; id: string; at: Instant; status: SessionStatus; title: string; detail: string; /** Détail d'un changement de contenu : « avant → après ». */ lines?: string[]; undone?: boolean }
   | { kind: "graph"; id: string; at: Instant }
   | { kind: "memory"; id: string; at: Instant; text: string; removed?: boolean }
   | { kind: "contract"; id: string; at: Instant }
   | { kind: "tally"; id: string; at: Instant }
-  | { kind: "proposal"; id: string; at: Instant; title: string; body: string; change: { from: Weekday; to: Weekday }; state?: "ok" | "no" }
+  | {
+      kind: "proposal";
+      id: string;
+      at: Instant;
+      title: string;
+      body: string;
+      /** Un jour du programme qui change, ou le nouveau contenu d'une séance type. */
+      change: { from: Weekday; to: Weekday } | { templateId: string; items: PlanItem[] };
+      lines?: string[];
+      state?: "ok" | "no";
+    }
   | { kind: "plan"; id: string; at: Instant; sessionId: string }
   | { kind: "sys"; id: string; at: Instant; text: string };
 

@@ -37,8 +37,9 @@ export function weekView(monday: IsoDate): Session[] {
 export function materialize(v: Session): Session {
   if (!v.id.startsWith("prog-")) return v;
   const monday = weekStart(v.date);
-  const created = plannedWeek(get().program, monday, get().pauses).map((x) => ({ ...x, id: newId("s") }));
-  set((s) => ({ sessions: [...s.sessions, ...created] }));
+  // Mêmes identifiants que ceux que l'app et le serveur donnent à la semaine quand elle commence.
+  const created = plannedWeek(get().program, monday, get().pauses).map((x) => ({ ...x, id: `s-${x.date}` }));
+  set((s) => ({ sessions: [...s.sessions, ...created.filter((c) => !s.sessions.some((y) => y.id === c.id))] }));
   return created.find((x) => x.date === v.date && x.time === v.time) ?? created[0]!;
 }
 

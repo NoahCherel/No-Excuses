@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatMessages, cleanReply, systemPrompt, type CoachRequest } from "./coach";
+import { chatMessages, cleanReply, parseCoachReply, systemPrompt, type CoachRequest } from "./coach";
 
 const req: CoachRequest = {
   message: "J'ai pas trop envie ce soir",
@@ -33,5 +33,55 @@ describe("coach IA", () => {
       "Pas envie. C'est 1 sur 8. Tu y vas ? Ou tu reportes ?",
     );
     expect(cleanReply("Allez !!!")).toBe("Allez !");
+  });
+
+  it("sans séances en contexte, le coach ne modifie rien", () => {
+    expect(systemPrompt(req)).toContain("Tu ne modifies rien toi-même");
+    expect(systemPrompt(req)).not.toContain("set_item");
+  });
+
+  it("avec les séances à venir, le prompt décrit les actions, leurs limites et le format JSON", () => {
+    const p = systemPrompt({
+      ...req,
+      today: "lundi 2026-11-09, 18 h 12",
+      sessions: ["s-2026-11-09 | lundi 2026-11-09 19 h 30 | Prévue | Haut du corps : dc 4 × 8 · 60 kg"],
+      templates: ["t1 | Haut du corps : dc 4 × 8 · 60 kg"],
+      exercises: ["dc | Développé couché | Pectoraux"],
+      program: "0 lundi 19 h 30",
+    });
+    expect(p).toContain('"type":"set_item"');
+    expect(p).toContain("s-2026-11-09 | lundi 2026-11-09 19 h 30");
+    expect(p).toContain("Tu ne peux pas terminer, excuser, annuler ni reporter une séance");
+    expect(p).toContain("Santé d'abord");
+    expect(p).toContain('{"text":"ta réponse","actions":[…]}');
+    expect(p).not.toContain("Tu ne modifies rien toi-même");
+  });
+
+  describe("lecture de la réponse", () => {
+    const action = { type: "lighten", session: "s-2026-11-09" };
+
+    it("un objet JSON : texte nettoyé et actions", () => {
+      expect(parseCoachReply(JSON.stringify({ text: "Allégée 💪. Tu y vas ?", actions: [action] }))).toEqual({ text: "Allégée. Tu y vas ?", actions: [action] });
+    });
+
+    it("du JSON dans un bloc de code, ou après un raisonnement", () => {
+      const raw = `<think>il est fatigué</think>Voilà :\n\`\`\`json\n${JSON.stringify({ text: "Allégée. Tu y vas ?", actions: [action] })}\n\`\`\``;
+      expect(parseCoachReply(raw)).toEqual({ text: "Allégée. Tu y vas ?", actions: [action] });
+    });
+
+    it("du texte simple : gardé tel quel, sans action", () => {
+      expect(parseCoachReply("C'est 1 sur 3. Tu y vas ?")).toEqual({ text: "C'est 1 sur 3. Tu y vas ?", actions: [] });
+    });
+
+    it("un JSON coupé : le texte est sauvé, aucune action n'est inventée", () => {
+      expect(parseCoachReply('{"text":"Allégée. Tu y vas ?","actions":[{"type":"ligh')).toEqual({ text: "Allégée. Tu y vas ?", actions: [] });
+      expect(parseCoachReply('{"actions":[{"type":"lighten"}]}')).toEqual({ text: "", actions: [] });
+      expect(parseCoachReply('{"tex')).toEqual({ text: "", actions: [] });
+    });
+
+    it("jamais plus de cinq actions, et « actions » absent vaut aucune", () => {
+      expect(parseCoachReply(JSON.stringify({ text: "Ok.", actions: Array(9).fill(action) })).actions).toHaveLength(5);
+      expect(parseCoachReply('{"text":"Ok."}').actions).toEqual([]);
+    });
   });
 });
