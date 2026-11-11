@@ -86,3 +86,7 @@ export function intensityOf(scenario: ReminderStep[]): Intensity {
 export function overDailyMax(settings: NotificationSettings): boolean {
   return settings.scenario.filter((r) => r.enabled).length > settings.maxPerDay;
 }
+
+/** Identifiants stables des traces écrites à la fois par l'app et par le serveur : une seule reste dans le fil. */
+export const reminderId = (sessionId: string, key: string) => `r-${sessionId}-${key}`;
+export const missedCardId = (sessionId: string) => `a-${sessionId}-manquee`;

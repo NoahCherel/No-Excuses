@@ -58,9 +58,14 @@ describe("semaines à venir", () => {
     expect(plannedWeek(PROGRAM, "2026-11-16", [{ from: "2026-11-16", to: "2026-11-18", motive: "Vacances" }]).map((s) => s.date)).toEqual(["2026-11-20"]);
   });
 
-  it("une nouvelle semaine se crée une seule fois", () => {
-    const once = materializeWeek(PROGRAM, [], "2026-11-16T08:00", id);
-    expect(once).toHaveLength(3);
-    expect(materializeWeek(PROGRAM, once, "2026-11-17T08:00", id)).toBe(once);
+  it("une nouvelle semaine se crée une seule fois, avec des identifiants stables", () => {
+    const once = materializeWeek(PROGRAM, [], "2026-11-16T08:00");
+    expect(once.map((s) => s.id)).toEqual(["s-2026-11-16", "s-2026-11-18", "s-2026-11-20"]);
+    expect(materializeWeek(PROGRAM, once, "2026-11-17T08:00")).toBe(once);
+  });
+
+  it("la semaine d'inscription ne reçoit que les séances d'après l'inscription", () => {
+    expect(materializeWeek(PROGRAM, [], "2026-11-18T22:00", [], "2026-11-18").map((s) => s.date)).toEqual(["2026-11-20"]);
+    expect(materializeWeek(PROGRAM, [], "2026-11-21T10:00", [], "2026-11-20")).toEqual([]);
   });
 });

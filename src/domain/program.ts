@@ -77,10 +77,19 @@ export function plannedWeek(program: ProgramDay[], monday: IsoDate, pauses: Paus
     .map(({ date, p }) => ({ id: `prog-${date}`, date, time: p.time, status: "prevue" as const, templateId: p.templateId }));
 }
 
-/** Crée les séances de la semaine de `now` si elle n'en a encore aucune (passage à une nouvelle semaine). */
-export function materializeWeek(program: ProgramDay[], sessions: Session[], now: Instant, newId: () => string, pauses: PausePeriod[] = []): Session[] {
+/**
+ * Crée les séances de la semaine de `now` si elle n'en a encore aucune (passage à une nouvelle semaine).
+ * Identifiants stables (« s-AAAA-MM-JJ ») : l'app et le serveur créent les mêmes séances, sans doublon.
+ * Rien n'est créé jusqu'au jour d'inscription inclus : la semaine d'inscription ne compte que les séances restantes.
+ */
+export function materializeWeek(program: ProgramDay[], sessions: Session[], now: Instant, pauses: PausePeriod[] = [], signupDate?: IsoDate): Session[] {
   const monday = weekStart(now.slice(0, 10));
   const sunday = addDays(monday, 6);
   if (sessions.some((s) => s.date >= monday && s.date <= sunday)) return sessions;
-  return [...sessions, ...plannedWeek(program, monday, pauses).map((s) => ({ ...s, id: newId() }))];
+  const ids = new Set(sessions.map((s) => s.id));
+  const created = plannedWeek(program, monday, pauses)
+    .filter((s) => !signupDate || s.date > signupDate)
+    .map((s) => ({ ...s, id: `s-${s.date}` }))
+    .filter((s) => !ids.has(s.id));
+  return created.length ? [...sessions, ...created] : sessions;
 }

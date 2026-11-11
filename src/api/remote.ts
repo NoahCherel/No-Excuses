@@ -12,8 +12,10 @@ const db = () => {
 
 export const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Paris";
 
+/** Une erreur (réseau absent pendant le renouvellement de la session) n'est pas une déconnexion : elle remonte. */
 export async function currentUserId(): Promise<string | null> {
-  const { data } = await db().auth.getSession();
+  const { data, error } = await db().auth.getSession();
+  if (error && !data.session) throw error;
   return data.session?.user.id ?? null;
 }
 

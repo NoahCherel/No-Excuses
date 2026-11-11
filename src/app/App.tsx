@@ -20,7 +20,7 @@ import { LockScreen } from "@/features/interpellation/LockScreen";
 import { SheetHost } from "@/features/sheets/SessionSheets";
 import { demoMode } from "@/api/mode";
 import { tickReal, tickSecond, useApp } from "@/store/app";
-import { bootAccount } from "@/store/account";
+import { bootAccount, refreshAccount } from "@/store/account";
 import { useEntree } from "@/features/entree/state";
 import { Layout } from "./Layout";
 import { BannerHost, ConfirmHost, ConfrontationHost, ToastHost } from "./Overlays";
@@ -34,7 +34,17 @@ function useClock() {
         if (!s.demoOpen) tickSecond();
       } else if (s.account === "ok") tickReal();
     }, 1000);
-    return () => clearInterval(t);
+    // Retour au premier plan (ou toucher d'une notification) : l'état du serveur est rechargé.
+    const back = () => {
+      if (document.visibilityState === "visible") void refreshAccount();
+    };
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("online", back);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("online", back);
+    };
   }, []);
 }
 
@@ -72,6 +82,8 @@ function AccountGuard() {
   const account = useApp((s) => s.account);
   useEffect(() => {
     if (account === "anonyme" && !pathname.startsWith("/entree")) navigate(iosSafari() && !isStandalone() ? "/entree/installation" : "/entree/connexion", { replace: true });
+    // Déjà connecté (copie locale, session encore valide) : pas d'écran de connexion.
+    if (account === "ok" && ["/entree/connexion", "/entree/installation"].includes(pathname)) navigate("/", { replace: true });
     if (account === "onboarding" && !["/entree/inscription", "/entree/signature", "/entree/relances"].includes(pathname)) navigate("/entree/inscription", { replace: true });
   }, [account, pathname, navigate]);
   return null;

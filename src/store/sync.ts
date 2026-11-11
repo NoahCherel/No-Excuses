@@ -41,14 +41,23 @@ const empty = (): Queue => ({
 });
 
 let queue = empty();
+/** Envoi en cours : compte encore comme « en attente » tant que le serveur n'a pas répondu. */
+let sending: Queue | null = null;
+/** Vrai pendant qu'on applique l'état du serveur : ce n'est pas un changement à renvoyer. */
+let muted = false;
+/** Nombre de changements locaux depuis le lancement. */
+let changes = 0;
+let afterChange: (() => void) | null = null;
 let userId: string | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let unsubscribe: (() => void) | null = null;
 let failures = 0;
 
 export function enqueue(next: AppState, prev: AppState) {
+  if (muted) return;
   for (const t of Object.keys(pick) as Table[]) {
     const { changed, removed } = diffById(pick[t](next), pick[t](prev));
+    changes += changed.length + removed.length;
     for (const x of changed) {
       queue.upserts[t].set(x.id, x);
       queue.deletes[t].delete(x.id);
@@ -58,8 +67,14 @@ export function enqueue(next: AppState, prev: AppState) {
       queue.deletes[t].add(id);
     }
   }
-  if (PROFILE_KEYS.some((k) => next[k] !== prev[k])) queue.profile = true;
+  if (PROFILE_KEYS.some((k) => next[k] !== prev[k])) {
+    queue.profile = true;
+    changes++;
+  }
 }
+
+/** Sert à savoir si un rechargement lancé plus tôt est déjà périmé. */
+export const changeCount = () => changes;
 
 const pending = () => queue.profile || (Object.keys(queue.upserts) as Table[]).some((t) => queue.upserts[t].size || queue.deletes[t].size);
 
@@ -74,6 +89,7 @@ export async function flush() {
   if (s.conditions.offline) return;
   const q = queue;
   queue = empty();
+  sending = q;
   try {
     if (q.profile) await saveProfile(s);
     for (const t of Object.keys(q.upserts) as Table[]) {
@@ -89,10 +105,13 @@ export async function flush() {
       await upsertRows(t, rows);
       await deleteRows(t, [...q.deletes[t]]);
     }
+    sending = null;
     failures = 0;
+    afterChange?.();
     // Tout est parti : plus rien « à synchroniser ».
     if (s.sessions.some((x) => x.pendingSync)) useApp.setState((x) => ({ sessions: x.sessions.map((y) => (y.pendingSync ? { ...y, pendingSync: false } : y)) }));
   } catch {
+    sending = null;
     // Remet en file, et réessaie un peu plus tard.
     for (const t of Object.keys(q.upserts) as Table[]) {
       for (const [id, x] of q.upserts[t]) if (!queue.upserts[t].has(id)) queue.upserts[t].set(id, x);
@@ -129,6 +148,8 @@ export function stopSync() {
   unsubscribe?.();
   unsubscribe = null;
   userId = null;
+  queue = empty();
+  sending = null;
   clearTimeout(timer);
   window.removeEventListener("online", onOnline);
   window.removeEventListener("offline", onOffline);
@@ -139,4 +160,92 @@ export function enqueueAll(s: AppState) {
   queue.profile = true;
   for (const t of Object.keys(pick) as Table[]) for (const x of pick[t](s)) queue.upserts[t].set(x.id, x);
   schedule(0);
+}
+
+/* ---------- Ce qui attend encore d'être envoyé ---------- */
+
+export interface Pending {
+  profile: boolean;
+  upserts: Record<Table, string[]>;
+  deletes: Record<Table, string[]>;
+}
+
+const TABLES = Object.keys(pick) as Table[];
+
+export const noPending = (): Pending => ({
+  profile: false,
+  upserts: { sessions: [], thread_items: [], memories: [], templates: [], custom_exercises: [] },
+  deletes: { sessions: [], thread_items: [], memories: [], templates: [], custom_exercises: [] },
+});
+
+/** Identifiants en file ou en cours d'envoi : ils priment sur ce que dit le serveur. */
+export function pendingIds(): Pending {
+  const out = noPending();
+  for (const q of [sending, queue]) {
+    if (!q) continue;
+    out.profile ||= q.profile;
+    for (const t of TABLES) {
+      out.upserts[t].push(...q.upserts[t].keys());
+      out.deletes[t].push(...q.deletes[t]);
+    }
+  }
+  return out;
+}
+
+/** Remet en file ce qui attendait à la fermeture de l'app (copie locale). */
+export function restorePending(p: Pending, s: AppState) {
+  queue.profile ||= p.profile;
+  for (const t of TABLES) {
+    const byId = new Map(pick[t](s).map((x) => [x.id, x]));
+    for (const id of p.upserts[t] ?? []) {
+      const x = byId.get(id);
+      if (x) queue.upserts[t].set(id, x);
+    }
+    for (const id of p.deletes[t] ?? []) queue.deletes[t].add(id);
+  }
+  if (pending()) schedule(0);
+}
+
+/** Prévenu après chaque envoi réussi (la copie locale se met à jour). */
+export function onSynced(fn: (() => void) | null) {
+  afterChange = fn;
+}
+
+/** Applique un état venu du serveur sans le renvoyer. */
+export function quietly(fn: () => void) {
+  muted = true;
+  try {
+    fn();
+  } finally {
+    muted = false;
+  }
+}
+
+type Lists = Pick<AppState, "sessions" | "thread" | "memories" | "templates" | "exercises">;
+export type Mergeable = Lists & Pick<AppState, (typeof PROFILE_KEYS)[number]>;
+
+function mergeList<T extends Item>(local: T[], remote: T[], upserts: string[], deletes: string[]): T[] {
+  const mine = new Map(local.filter((x) => upserts.includes(x.id)).map((x) => [x.id, x]));
+  const gone = new Set(deletes);
+  const out = remote.filter((x) => !gone.has(x.id)).map((x) => mine.get(x.id) ?? x);
+  const seen = new Set(out.map((x) => x.id));
+  for (const x of mine.values()) if (!seen.has(x.id)) out.push(x);
+  return out;
+}
+
+/**
+ * Fusion au retour dans l'app : le serveur fait foi, sauf pour ce qui attend encore d'être envoyé.
+ * Une ligne en attente garde sa version locale ; une suppression en attente reste supprimée.
+ */
+export function mergeRemote<T extends Mergeable>(local: T, remote: Mergeable, p: Pending): Mergeable {
+  const profile = Object.fromEntries(PROFILE_KEYS.map((k) => [k, (p.profile ? local : remote)[k]])) as Pick<Mergeable, (typeof PROFILE_KEYS)[number]>;
+  const own = (xs: Exercise[]) => xs.filter((e) => e.own);
+  return {
+    ...profile,
+    sessions: mergeList(local.sessions, remote.sessions, p.upserts.sessions, p.deletes.sessions),
+    thread: mergeList(local.thread, remote.thread, p.upserts.thread_items, p.deletes.thread_items).sort((a, b) => a.at.localeCompare(b.at)),
+    memories: mergeList(local.memories, remote.memories, p.upserts.memories, p.deletes.memories),
+    templates: mergeList(local.templates, remote.templates, p.upserts.templates, p.deletes.templates),
+    exercises: [...remote.exercises.filter((e) => !e.own), ...mergeList(own(local.exercises), own(remote.exercises), p.upserts.custom_exercises, p.deletes.custom_exercises)],
+  };
 }

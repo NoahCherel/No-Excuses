@@ -23,6 +23,7 @@ Deno.serve(async (req) => {
     const sessions = (rows ?? []).map((r: { data: unknown }) => r.data);
     const ids = sessions.map((s: { id: string }) => s.id);
     const { data: already } = await db.from("sent_reminders").select("session_id, key").eq("user_id", p.user_id).in("session_id", ids.length ? ids : ["-"]);
+    // Une carte déjà écrite par l'app ouverte n'est pas réécrite (ignoreDuplicates).
     const result = planTick(
       {
         now,
@@ -32,15 +33,17 @@ Deno.serve(async (req) => {
         paused: !!p.pause,
         durationMin: p.duration_min ?? 60,
         sent: new Set((already ?? []).map((r: { session_id: string; key: string }) => `${r.session_id}:${r.key}`)),
+        program: p.program ?? [],
+        pauses: p.pauses ?? [],
+        signupDate: p.signup_date ?? undefined,
       },
-      () => crypto.randomUUID(),
     );
 
     if (result.updates.length) {
       await db.from("sessions").upsert(result.updates.map((s: { id: string; date: string; status: string }) => ({ user_id: p.user_id, id: s.id, date: s.date, status: s.status, data: s })));
     }
     if (result.thread.length) {
-      await db.from("thread_items").upsert(result.thread.map((t: { id: string; at: string }) => ({ user_id: p.user_id, id: t.id, at: t.at, data: t })));
+      await db.from("thread_items").upsert(result.thread.map((t: { id: string; at: string }) => ({ user_id: p.user_id, id: t.id, at: t.at, data: t })), { ignoreDuplicates: true });
     }
     if (!result.pushes.length) continue;
 

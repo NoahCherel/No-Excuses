@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mockSnapshot } from "@/api";
 import { rowsToSnapshot, profileToRow, sessionToRow, threadToRow } from "@/api/convert";
 import { mk } from "@/domain/__fixtures__/session";
-import { diffById } from "./sync";
+import { diffById, mergeRemote, noPending, type Mergeable } from "./sync";
 
 describe("synchronisation", () => {
   it("ne renvoie que ce qui a changé, et les suppressions", () => {
@@ -43,5 +43,56 @@ describe("synchronisation", () => {
     expect(back.templates[0]!.id).toBe("t3");
     expect(back.exercises).toHaveLength(26);
     expect(back.now).toBe("2026-11-10T08:00");
+  });
+
+  describe("fusion au retour dans l'app", () => {
+    const snap = mockSnapshot();
+    const base: Mergeable = { ...snap, pause: null, firstDay: false, sessions: [mk({ id: "a" }), mk({ id: "b" })], thread: [] };
+
+    it("le serveur fait foi : séance passée en Manquée et relance écrite pendant l'absence", () => {
+      const remote: Mergeable = {
+        ...base,
+        sessions: [mk({ id: "a", status: "manquee" }), mk({ id: "b" })],
+        thread: [{ kind: "coach", id: "r-a-rappel", at: "2026-11-09T18:00", text: "x", tag: "Relance" }],
+      };
+      const out = mergeRemote(base, remote, noPending());
+      expect(out.sessions[0]!.status).toBe("manquee");
+      expect(out.thread.map((t) => t.id)).toEqual(["r-a-rappel"]);
+    });
+
+    it("ce qui attend d'être envoyé garde sa version locale", () => {
+      const local: Mergeable = { ...base, sessions: [mk({ id: "a", status: "confirmee" }), mk({ id: "b" }), mk({ id: "neuve" })] };
+      const p = noPending();
+      p.upserts.sessions = ["a", "neuve"];
+      const out = mergeRemote(local, base, p);
+      expect(out.sessions.map((s) => `${s.id}:${s.status}`)).toEqual(["a:confirmee", "b:prevue", "neuve:prevue"]);
+    });
+
+    it("une suppression en attente reste supprimée, une ligne supprimée ailleurs disparaît", () => {
+      const p = noPending();
+      p.deletes.sessions = ["b"];
+      expect(mergeRemote({ ...base, sessions: [base.sessions[0]!] }, base, p).sessions.map((s) => s.id)).toEqual(["a"]);
+      expect(mergeRemote(base, { ...base, sessions: [base.sessions[1]!] }, noPending()).sessions.map((s) => s.id)).toEqual(["b"]);
+    });
+
+    it("le profil local ne prime que s'il attend d'être envoyé", () => {
+      const local: Mergeable = { ...base, coach: { ...base.coach, tone: "pose" } };
+      expect(mergeRemote(local, base, noPending()).coach.tone).toBe(base.coach.tone);
+      expect(mergeRemote(local, base, { ...noPending(), profile: true }).coach.tone).toBe("pose");
+    });
+
+    it("le fil reste dans l'ordre du temps", () => {
+      const mine = { kind: "me" as const, id: "m1", at: "2026-11-09T18:05", text: "j'arrive" };
+      const p = noPending();
+      p.upserts.thread_items = ["m1"];
+      const remote: Mergeable = {
+        ...base,
+        thread: [
+          { kind: "coach", id: "c0", at: "2026-11-09T18:00", text: "a" },
+          { kind: "coach", id: "c2", at: "2026-11-09T18:10", text: "b" },
+        ],
+      };
+      expect(mergeRemote({ ...base, thread: [mine] }, remote, p).thread.map((t) => t.id)).toEqual(["c0", "m1", "c2"]);
+    });
   });
 });

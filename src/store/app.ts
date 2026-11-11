@@ -1,12 +1,13 @@
 import { create } from "zustand";
 import { mockSnapshot, type Profile, type Snapshot } from "@/api";
+import { demoMode } from "@/api/mode";
 import type { Suggestion } from "@/coach/intents";
 import type { Milestone } from "@/domain/milestones";
 import { notificationForPhase, MISSED_NEXT_DAY } from "@/coach/lines";
 import { addMinutes, instant, instantDate, instantTime, localInstant, minutesBetween, timeToMinutes, weekday, weekStart } from "@/domain/dates";
 import { materializeWeek } from "@/domain/program";
 import { DAY_LONG, formatDate, formatTime } from "@/domain/format";
-import { canSend } from "@/domain/reminders";
+import { canSend, missedCardId, reminderId } from "@/domain/reminders";
 import { applyReport, confrontation, type ReportRequest } from "@/domain/reports";
 import { currentSession, reminderPhase, yesterdayMissed, type ReminderPhase } from "@/domain/today";
 import { advance, transition, type SessionEvent } from "@/domain/transitions";
@@ -218,10 +219,10 @@ export const calendarOf = (s: Pick<AppState, "profile" | "program" | "goals" | "
 
 /* ---------- Chargement ---------- */
 
-export function hydrate(snapshot: Snapshot) {
+export function hydrate(snapshot: Snapshot, advanceNow = true) {
   const account = get().account;
   set({ ...fromSnapshot(snapshot), account });
-  applyTime(snapshot.now, true);
+  if (advanceNow) applyTime(snapshot.now, true);
 }
 
 /* ---------- Confirmations brèves ---------- */
@@ -431,20 +432,25 @@ export function applyTime(now: Instant, silent = false) {
   const s = get();
   const prevNow = s.now;
   // Une nouvelle semaine commence : ses séances naissent du programme.
-  const base = (silent || weekStart(instantDate(now)) !== weekStart(instantDate(prevNow))) && !s.pause ? materializeWeek(s.program, s.sessions, now, () => newId("s"), s.pauses) : s.sessions;
+  const base = (silent || weekStart(instantDate(now)) !== weekStart(instantDate(prevNow))) && !s.pause ? materializeWeek(s.program, s.sessions, now, s.pauses, s.profile.signupDate) : s.sessions;
   const sessions = base.map((x) => advance(x, now, timing(s)));
   const day = instantDate(now);
   const cur = currentSession(sessions, day);
   const ctx = { settings: s.notifications, paused: !!s.pause };
   let banner: Banner | null = null;
   const thread = s.thread.slice();
+  // Identifiants stables : le serveur écrit les mêmes cartes, une seule reste dans le fil.
+  const add = (item: ThreadItem) => {
+    if (!thread.some((t) => t.id === item.id)) thread.push(item);
+  };
+  let bannerId = "";
 
   sessions.forEach((x, i) => {
     const before = base[i]!;
     if (x.status === "manquee" && before.status === "prevue") {
-      thread.push({
+      add({
         kind: "action",
-        id: newId("a"),
+        id: missedCardId(x.id),
         at: x.missedAt ?? now,
         status: "manquee",
         title: "Séance manquée",
@@ -465,6 +471,7 @@ export function applyTime(now: Instant, silent = false) {
         if (canSend(key, addMinutes(instant(cur.date, cur.time), offset), ctx)) {
           const n = notificationForPhase(p, cur, now);
           banner = { title: n.title, body: n.body, to: "interpellation" };
+          bannerId = reminderId(cur.id, key);
         }
         lastPhase = { id: cur.id, phase: p };
       }
@@ -472,6 +479,7 @@ export function applyTime(now: Instant, silent = false) {
       const offset = s.notifications.scenario.find((r) => r.key === "bilan")?.offsetMin ?? 90;
       if (canSend("bilan", addMinutes(instant(cur.date, cur.time), offset), ctx)) {
         banner = { title: "Alors, c'est fait ?", body: "Valide ta séance, ça prend 5 secondes.", to: "interpellation" };
+        bannerId = reminderId(cur.id, "bilan");
       }
     } else if (
       !cur &&
@@ -482,9 +490,10 @@ export function applyTime(now: Instant, silent = false) {
       canSend("relance", now, ctx)
     ) {
       banner = { ...MISSED_NEXT_DAY, to: "coach" };
+      bannerId = reminderId(yesterdayMissed(sessions, day)!.id, "hier");
     }
   }
-  if (banner) thread.push({ kind: "coach", id: newId("c"), at: now, tag: "Relance", text: `${banner.title} ${banner.body}` });
+  if (banner) add({ kind: "coach", id: demoMode ? newId("c") : bannerId, at: now, tag: "Relance", text: `${banner.title} ${banner.body}` });
 
   set({
     now,
