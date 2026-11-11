@@ -38,13 +38,25 @@ function Nav({ label, onPrev, onNext, read, prevOff, nextOff }: { label: string;
 
 const plural = (n: number, a: string, b: string) => `${n} ${n > 1 ? b : a}`;
 
-/** Historique : assiduité, semaines en barres, jours qui tiennent, casier des excuses. */
+const TABS = [
+  ["assiduite", "Assiduité"],
+  ["excuses", "Excuses"],
+  ["corps", "Corps"],
+  ["seances", "Séances"],
+] as const;
+type Tab = (typeof TABS)[number][0];
+
+/**
+ * Historique, en quatre onglets : l'assiduité (chiffre, semaines, calendrier), les excuses (casier, jours qui
+ * tiennent), le corps (muscles, charges) et la liste des séances. Un onglet tient en deux écrans au plus.
+ */
 export function Historique() {
   const navigate = useNavigate();
   const state = useApp();
   const cond = state.conditions;
   const st = useStats();
   const [period, setPeriod] = useState<Period>("8");
+  const [tab, setTab] = useState<Tab>("assiduite");
   const cal = calendarOf(state);
   const weeks = useMemo(() => periodWeeks(state.sessions, cal, state.now, period), [state.sessions, state.now, period, cal.program, cal.pauses]);
 
@@ -77,40 +89,58 @@ export function Historique() {
         </div>
       ) : (
         <>
-          <Chips
-            items={[
-              { key: "4", label: "4 sem." },
-              { key: "8", label: "8 sem." },
-              { key: "6m", label: "6 mois" },
-              { key: "all", label: "Tout" },
-            ]}
-            value={period}
-            onChange={(v) => setPeriod(v as Period)}
-          />
+          <div className="flex gap-1.5" role="tablist" aria-label="Ce que tu regardes">
+            {TABS.map(([k, l]) => (
+              <button key={k} type="button" role="tab" aria-selected={tab === k} className="chip flex-auto px-2 text-[13px] aria-selected:border-texte aria-selected:bg-texte aria-selected:text-fond" onClick={() => setTab(k)}>
+                {l}
+              </button>
+            ))}
+          </div>
+          {tab !== "corps" && (
+            <Chips
+              small
+              items={[
+                { key: "4", label: "4 sem." },
+                { key: "8", label: "8 sem." },
+                { key: "6m", label: "6 mois" },
+                { key: "all", label: "Tout" },
+              ]}
+              value={period}
+              onChange={(v) => setPeriod(v as Period)}
+            />
+          )}
           <div className="grid gap-7 lg:grid-cols-2 lg:gap-x-14">
-            <Indicators weeks={weeks} />
-            <Bars weeks={weeks} key={`b${period}`} />
-            <Evolution weeks={weeks} key={`l${period}`} />
-            <ByWeekday weeks={weeks} />
-            <MonthCalendar />
-            <LockerCard weeks={weeks} period={period} />
-            <Muscles />
-            <Progression />
-            <SessionList weeks={weeks} key={`s${period}`} />
-            <button
-              type="button"
-              onClick={() => navigate("/bilan-hebdo")}
-              className="flex w-full items-center gap-3 self-start rounded-carte border border-bordure bg-surface-1 p-4 text-left"
-            >
-              <span className="flex flex-1 flex-col gap-1">
-                <span className="libelle">Bilan du dimanche · V2</span>
-                <span className="affiche text-[28px]">
-                  Semaine {weeks.at(-1)!.label.slice(1)} : {weeks.at(-1)!.held} sur {weeks.at(-1)!.goal}.
-                </span>
-                <span className="text-[13px] text-texte-2">Quatre panneaux, un verdict, un engagement.</span>
-              </span>
-              <ChevronRight size={20} aria-hidden="true" />
-            </button>
+            {tab === "assiduite" && (
+              <>
+                <Indicators weeks={weeks} />
+                <Bars weeks={weeks} key={`b${period}`} />
+                <Evolution weeks={weeks} key={`l${period}`} />
+                <MonthCalendar />
+                <button type="button" onClick={() => navigate("/bilan-hebdo")} className="flex w-full items-center gap-3 self-start rounded-carte border border-bordure bg-surface-1 p-4 text-left">
+                  <span className="flex flex-1 flex-col gap-1">
+                    <span className="libelle">Bilan du dimanche</span>
+                    <span className="affiche text-[28px]">
+                      Semaine {weeks.at(-1)!.label.slice(1)} : {weeks.at(-1)!.held} sur {weeks.at(-1)!.goal}.
+                    </span>
+                    <span className="text-[13px] text-texte-2">Quatre panneaux, un verdict, un engagement.</span>
+                  </span>
+                  <ChevronRight size={20} aria-hidden="true" />
+                </button>
+              </>
+            )}
+            {tab === "excuses" && (
+              <>
+                <LockerCard weeks={weeks} period={period} />
+                <ByWeekday weeks={weeks} />
+              </>
+            )}
+            {tab === "corps" && (
+              <>
+                <Muscles />
+                <Progression />
+              </>
+            )}
+            {tab === "seances" && <SessionList weeks={weeks} key={`s${period}`} />}
           </div>
         </>
       )}

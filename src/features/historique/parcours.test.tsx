@@ -22,11 +22,13 @@ describe("historique, 8 semaines", () => {
     click("Semaine 40, 1 tenue, 2 ratées");
     expect(screen.getByText("S40 · lun. 28 sept. : 1 tenue, 2 ratées")).toBeInTheDocument();
     expect(screen.getByText("S45 : 100 % sur 4 semaines glissantes")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Excuses" }));
     expect(screen.getByText("Le lundi tient le moins bien : 4 sur 8 le jour prévu.")).toBeInTheDocument();
   });
 
   it("le casier : relevé, lecture du coach, séances concernées", () => {
     renderApp("/historique");
+    fireEvent.click(screen.getByRole("tab", { name: "Excuses" }));
     expect(screen.getByText("Ton problème n'est pas la fatigue. C'est le lundi.")).toBeInTheDocument();
     click("Fatigue : 3 fois. Voir les séances.");
     const sheet = screen.getByRole("dialog", { name: "Fatigue" });
@@ -36,6 +38,7 @@ describe("historique, 8 semaines", () => {
 
   it("la liste se filtre par statut", () => {
     renderApp("/historique");
+    fireEvent.click(screen.getByRole("tab", { name: "Séances" }));
     fireEvent.click(within(screen.getByText(/^Séances · /).parentElement!).getByRole("button", { name: "Reportées" }));
     expect(screen.getByText("Séances · 5 sur la période")).toBeInTheDocument();
   });
