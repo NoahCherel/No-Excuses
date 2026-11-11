@@ -5,9 +5,8 @@ import { Button } from "@/components/ui/button";
 import { WeekCases } from "@/components/WeekCases";
 import { instantTime } from "@/domain/dates";
 import { capitalize, DAY_LONG, formatDate, formatPercent, formatPoints, formatTime } from "@/domain/format";
-import { instant, minutesBetween, weekday } from "@/domain/dates";
+import { weekday } from "@/domain/dates";
 import type { Session } from "@/domain/types";
-import { countdown } from "@/coach/lines";
 import { cn } from "@/lib/utils";
 import { openSheet, setConditions, useApp } from "@/store/app";
 import { useStats } from "@/store/derived";
@@ -16,7 +15,10 @@ import { useHomeTop } from "./useHomeTop";
 
 const TONE_LINE = { accent: "text-accent", tension: "text-tension", echec: "text-echec", neutre: "text-neutre", texte: "text-texte" } as const;
 
-/** Accueil : réplique du coach et action du moment, semaine en cases, série et assiduité ; plus bas, le reste. */
+/**
+ * Accueil : la réplique du coach et l'action du moment, puis l'assiduité et la série (visibles sans défiler),
+ * la semaine en cases et les huit dernières semaines. Sur iPhone, les blocs des deux colonnes s'intercalent.
+ */
 export function Accueil() {
   const st = useStats();
   const top = useHomeTop(st);
@@ -26,7 +28,6 @@ export function Accueil() {
   const perm = useApp((s) => s.notifications.permission);
   const firstDay = useApp((s) => s.firstDay);
   const pause = useApp((s) => s.pause);
-  const memories = useApp((s) => s.memories);
   const commitment = useApp((s) => s.commitment);
   const firstName = useApp((s) => s.profile.firstName);
   const sessions = useApp((s) => s.sessions);
@@ -34,13 +35,12 @@ export function Accueil() {
   if (cond.loading) return <HomeSkeleton />;
 
   const reg = st.regularity;
-  const obs = memories[0];
   const regIcon = reg?.key === "regulier" ? Check : reg?.key === "fragile" ? CircleAlert : ChevronDown;
   const regTone = reg?.key === "regulier" ? "accent" : reg?.key === "fragile" ? "tension" : "echec";
 
   return (
     <div className="flex flex-col gap-4 px-5 pb-7 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start lg:gap-x-14 lg:px-0">
-      <div className="flex min-w-0 flex-col gap-4">
+      <div className="contents min-w-0 lg:flex lg:flex-col lg:gap-4">
         {cond.offline && (
           <div role="status" className="flex items-center gap-2.5 rounded-bouton border border-bordure bg-surface-1 px-3.5 py-2.5 text-[13px] text-texte-2">
             <WifiOff size={16} aria-hidden="true" />
@@ -65,7 +65,7 @@ export function Accueil() {
 
         <h1
           className={cn("affiche m-0 transition-colors duration-[var(--duree-longue)] [text-wrap:balance]", TONE_LINE[top.tone])}
-          style={{ fontSize: top.size }}
+          style={{ fontSize: `min(${top.size}px, 9.2vw)` }}
           aria-live="polite"
         >
           {top.line}
@@ -94,7 +94,7 @@ export function Accueil() {
           )}
         </div>
 
-        <section aria-label={`Semaine ${st.weekNumber}`} className="mt-1 flex flex-col gap-2">
+        <section aria-label={`Semaine ${st.weekNumber}`} className="order-2 flex flex-col gap-2 lg:order-none lg:mt-1">
           <div className="flex items-baseline justify-between">
             <span className="libelle">Semaine {st.weekNumber}</span>
             <span className="affiche text-[28px]">
@@ -105,9 +105,9 @@ export function Accueil() {
         </section>
       </div>
 
-      <div className="flex min-w-0 flex-col gap-4">
+      <div className="contents min-w-0 lg:flex lg:flex-col lg:gap-4">
         {cond.error ? (
-          <div role="alert" className="flex flex-col gap-2.5 rounded-carte border border-echec bg-surface-1 p-4">
+          <div role="alert" className="order-1 flex flex-col gap-2.5 rounded-carte border border-echec bg-surface-1 p-4 lg:order-none">
             <span className="affiche text-[28px]">Tes chiffres ne chargent pas.</span>
             <span className="text-sm text-texte-2">Série, assiduité et activités sont indisponibles. Tes boutons de séance marchent toujours.</span>
             <Button variant="secondary" onClick={() => setConditions({ error: false })}>
@@ -116,11 +116,20 @@ export function Accueil() {
           </div>
         ) : (
           <>
-            <div className="flex border-y border-bordure py-3">
-              <div className="flex flex-1 flex-col gap-0.5">
+            <div className="order-1 flex rounded-carte border border-bordure bg-surface-1 lg:order-none">
+              <button type="button" className="flex flex-[1.25] flex-col gap-0.5 p-4 text-left" onClick={() => navigate("/historique")} aria-label={firstDay || st.attendance8.rate === null ? "Assiduité : rien à mesurer encore. Ouvrir l'historique." : `Assiduité : ${formatPercent(st.attendance8.rate)} sur 8 semaines. Ouvrir l'historique.`}>
+                <span className="libelle">Assiduité</span>
+                <span className={cn("affiche text-[56px] leading-none", !firstDay && reg && TONE_LINE[regTone])}>{firstDay || st.attendance8.rate === null ? "—" : formatPercent(st.attendance8.rate)}</span>
+                <span className="text-[13px] text-texte-2">
+                  {firstDay || st.attendance8.rate === null ? "Première semaine : rien à mesurer encore." : `8 semaines${st.trend !== null ? ` · ${formatPoints(st.trend)}` : ""}`}
+                </span>
+                {!firstDay && reg && <Badge icon={regIcon} label={reg.label} tone={regTone} small className="mt-1" />}
+              </button>
+              <div className="my-4 w-px bg-bordure" />
+              <div className="flex flex-1 flex-col gap-0.5 p-4">
                 <span className="libelle">Série</span>
                 <span className="flex items-baseline gap-1.5">
-                  <span className="affiche text-[40px]">{firstDay ? 0 : st.streak}</span>
+                  <span className="affiche text-[56px] leading-none">{firstDay ? 0 : st.streak}</span>
                   <span className="text-[13px] text-texte-2">{st.streak > 1 ? "semaines" : "semaine"}</span>
                 </span>
                 <span className="text-[13px] text-texte-2">{firstDay ? "Elle commence cette semaine." : `Record : ${Math.max(st.record.weeks, st.streak)} semaines`}</span>
@@ -130,35 +139,14 @@ export function Accueil() {
                     : `${st.consecutive.count} séance${st.consecutive.count > 1 ? "s" : ""} d'affilée`}
                 </span>
               </div>
-              <div className="w-px bg-bordure" />
-              <div className="flex flex-1 flex-col gap-0.5 pl-4">
-                <span className="libelle">Assiduité</span>
-                <span className="affiche text-[40px]">{firstDay || st.attendance8.rate === null ? "—" : formatPercent(st.attendance8.rate)}</span>
-                <span className="text-[13px] text-texte-2">
-                  {firstDay || st.attendance8.rate === null ? "Rien à mesurer encore." : `8 semaines${st.trend !== null ? ` · ${formatPoints(st.trend)}` : ""}`}
-                </span>
-                {!firstDay && reg && <Badge icon={regIcon} label={reg.label} tone={regTone} small className="mt-1" />}
-              </div>
             </div>
-
-            {st.next && !pause && (
-              <button type="button" className="row flex min-h-14 items-center justify-between gap-3 py-1" onClick={() => openSheet({ kind: "fiche", id: st.next!.id })}>
-                <span className="flex flex-col gap-0.5">
-                  <span className="libelle">Prochaine séance</span>
-                  <span className="font-semibold">
-                    {capitalize(formatDate(st.next.date))} · {formatTime(st.next.time)}
-                  </span>
-                </span>
-                <span className="text-[13px] whitespace-nowrap text-texte-2">{countdown(minutesBetween(now, instant(st.next.date, st.next.time)))}</span>
-              </button>
-            )}
 
             {!firstDay && (
               <button
                 type="button"
                 onClick={() => navigate("/historique")}
                 aria-label={`Évolution sur 8 semaines : ${st.attendance8.held} séances tenues sur ${st.attendance8.counted} comptabilisées. Ouvrir l'historique.`}
-                className="flex w-full flex-col gap-3 rounded-carte border border-bordure bg-surface-1 p-4"
+                className="order-3 flex w-full flex-col gap-3 rounded-carte border border-bordure bg-surface-1 p-4 lg:order-none"
               >
                 <span className="flex items-baseline justify-between">
                   <span className="libelle">8 dernières semaines</span>
@@ -181,39 +169,21 @@ export function Accueil() {
               </button>
             )}
 
-            <section className="flex flex-col gap-1">
-              <h2 className="libelle m-0">Activités récentes</h2>
-              {!st.recent.length && <span className="py-2 text-sm text-texte-2">Aucune séance tenue. La première est ce soir.</span>}
-              {st.recent.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className="row flex min-h-[60px] w-full items-center gap-3 border-b border-bordure"
-                  onClick={() => openSheet({ kind: "fiche", id: s.id })}
-                >
-                  <Check size={20} className="text-accent" aria-hidden="true" />
-                  <span className="flex min-w-0 flex-1 flex-col gap-px">
-                    <span className="font-semibold">{capitalize(formatDate(s.date))}</span>
-                    <span className="text-[13px] text-texte-2">{activityLine(s, sessions)}</span>
+            {st.recent[0] && (
+              <button type="button" className="row order-3 flex min-h-[60px] w-full items-center gap-3 border-b border-bordure lg:order-none" onClick={() => navigate("/historique")}>
+                <Check size={20} className="text-accent" aria-hidden="true" />
+                <span className="flex min-w-0 flex-1 flex-col gap-px text-left">
+                  <span className="libelle">Dernière séance tenue</span>
+                  <span className="font-semibold">
+                    {capitalize(formatDate(st.recent[0].date))} · {activityLine(st.recent[0], sessions)}
                   </span>
-                  <span className="text-[13px] whitespace-nowrap text-texte-2">{s.feel ? `${s.feel} sur 5` : ""}</span>
-                </button>
-              ))}
-            </section>
-
-            <div className="flex flex-col gap-2.5 rounded-carte bg-surface-2 p-4">
-              <span className="libelle">Le coach a noté</span>
-              <span className="affiche text-[28px]">{obs ? `${obs.text}.` : "Je ne sais encore rien de toi. Ça viendra vite."}</span>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[13px] text-texte-2">{obs ? `${obs.origin} · ${obs.category.toLowerCase()}` : "Mémoire vide"}</span>
-                <Button variant="secondary" size="sm" className="w-auto" onClick={() => navigate("/coach")}>
-                  En parler
-                </Button>
-              </div>
-            </div>
+                </span>
+                <span className="text-[13px] whitespace-nowrap text-texte-2">Historique</span>
+              </button>
+            )}
 
             {firstDay && (
-              <div className="contract flex flex-col gap-3">
+              <div className="contract order-3 flex flex-col gap-3 lg:order-none">
                 <span className="libelle">Engagement</span>
                 <span className="affiche text-[28px]">« {commitment.text} »</span>
                 <div className="flex items-end justify-between border-t border-bordure pt-2.5">
