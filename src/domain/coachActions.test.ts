@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exercises, templates } from "@/data/mock";
+import { initialLog } from "./content";
 import { mk } from "./__fixtures__/session";
 import { lighten, parseActions, planActions, type ActionState, type CoachAction } from "./coachActions";
 import type { Session } from "./types";
@@ -202,5 +203,43 @@ describe("actions du coach", () => {
     expect(r.settings).toEqual({ tone: "pose", quietFrom: "21:30", durationMin: 75 });
     expect(r.settingLines).toEqual(["Ton : posé", "Silence à partir de : 21 h 30", "Durée d'une séance : 75 min"]);
     expect(r.rejected).toEqual(["Ton : je ne connais pas ce choix.", "Ton objectif hebdomadaire se signe : Paramètres, Profil.", "Ce réglage ne se change pas d'ici."]);
+  });
+
+  describe("pendant la séance", () => {
+    const plan = { name: t1.name, items: t1.items.map((i) => ({ ...i })) };
+    const live = mk({ id: "live", status: "en_cours", plan, log: initialLog(plan, exercises) });
+    const inGym = (actions: CoachAction[]) => run(actions, { sessions: [live], workout: { sessionId: "live", index: 0 } });
+
+    it("« trop lourd » : la charge des séries restantes de l'exercice en cours baisse", () => {
+      const r = inGym([{ type: "w_set", weightKg: 50 }]);
+      expect(r.workout.session!.log![0]!.map((q) => q.weightKg)).toEqual([50, 50, 50, 50]);
+      expect(r.workout.lines).toEqual(["Développé couché : 4 × 8 · 60 kg → 4 × 8 · 50 kg"]);
+      expect(r.changes).toEqual([]);
+    });
+
+    it("ajoute une série, remplace, note, règle le repos et passe à la suite", () => {
+      const r = inGym([
+        { type: "w_add_set" },
+        { type: "w_swap", exercise: "rb", with: "dih" },
+        { type: "w_note", text: "Épaule qui tire" },
+        { type: "w_rest", seconds: 125 },
+        { type: "w_skip" },
+      ]);
+      const s = r.workout.session!;
+      expect(s.log![0]).toHaveLength(5);
+      expect(s.plan!.items[1]!.exerciseId).toBe("dih");
+      expect(s.plan!.items[0]!.note).toBe("Épaule qui tire");
+      expect(r.workout.rest).toEqual({ exerciseId: "dc", seconds: 120 });
+      expect(r.workout.skip).toBe(true);
+      expect(r.workout.lines).toEqual(["Développé couché : 4 × 8 · 60 kg → 5 × 8 · 60 kg", "Rowing barre → Développé incliné haltères, 4 × 8 · 20 kg", "Note sur Développé couché : Épaule qui tire"]);
+      expect(r.rejected).toEqual([]);
+    });
+
+    it("hors séance, ou hors bornes : refusé", () => {
+      expect(run([{ type: "w_add_set" }]).rejected).toEqual(["Ça se règle pendant une séance. Lance-la d'abord."]);
+      expect(inGym([{ type: "w_set", weightKg: 999 }]).rejected).toEqual(["Hors limites : il faut une charge entre 0 et 400 kg."]);
+      expect(inGym([{ type: "w_rest", seconds: 5 }]).rejected).toEqual(["Un repos dure entre 15 secondes et 10 minutes."]);
+      expect(inGym([{ type: "w_set", exercise: "sq", weightKg: 50 }]).rejected).toEqual(["Cet exercice n'est pas dans ta séance."]);
+    });
   });
 });

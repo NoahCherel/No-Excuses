@@ -1,0 +1,90 @@
+// @vitest-environment jsdom
+import { act, fireEvent, screen } from "@testing-library/react";
+import { beforeAll, describe, expect, it } from "vitest";
+import { applyTime, setConditions } from "@/store/app";
+import { coachTiming } from "@/store/coach";
+import { monday, renderApp } from "@/test/render";
+
+beforeAll(() => {
+  coachTiming.typing = 0;
+  Element.prototype.scrollIntoView = () => {};
+});
+
+const click = (name: string | RegExp) => fireEvent.click(screen.getAllByRole("button", { name })[0]!);
+const title = () => screen.getByRole("heading", { level: 1 });
+
+/** Ouvre le mode séance du lundi, premier exercice : développé couché, 4 séries. */
+function enter() {
+  renderApp("/");
+  click("J'y vais");
+  act(() => applyTime("2026-11-09T19:32"));
+  click("J'arrive à la salle");
+}
+
+describe("mode séance : régler en cours de route", () => {
+  it("ajoute et retire une série ; le contenu et la saisie suivent", () => {
+    enter();
+    click("Ajouter une série");
+    expect(monday().log![0]).toHaveLength(5);
+    expect(monday().plan!.items[0]!.sets).toBe(5);
+    click("Retirer une série");
+    click("Retirer une série");
+    expect(monday().log![0]).toHaveLength(3);
+  });
+
+  it("le repos se règle par exercice, et la série suivante le prend", () => {
+    enter();
+    click(/^Repos : 1:30/);
+    click("Série 1 faite");
+    expect(screen.getByRole("timer", { name: "Repos" })).toHaveTextContent("2:00");
+  });
+
+  it("remplace un exercice pas commencé par un autre du même muscle", () => {
+    enter();
+    click("Remplacer");
+    click(/Développé incliné haltères/);
+    expect(title()).toHaveTextContent("Développé incliné haltères");
+    expect(monday().plan!.items[0]).toMatchObject({ exerciseId: "dih", sets: 4, reps: 8 });
+    expect(monday().log![0]).toHaveLength(4);
+    click("Série 1 faite");
+    expect(screen.getByRole("button", { name: "Remplacer" })).toBeDisabled();
+  });
+
+  it("garde une note sur l'exercice", () => {
+    enter();
+    click("Note");
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Épaule qui tire" } });
+    click("Enregistrer");
+    expect(monday().plan!.items[0]!.note).toBe("Épaule qui tire");
+    expect(screen.getByText("Note : Épaule qui tire")).toBeInTheDocument();
+  });
+
+  it("dit que c'est la première fois quand rien n'a encore été saisi sur l'exercice", () => {
+    enter();
+    expect(screen.getByText(/Première fois sur cet exercice/)).toBeInTheDocument();
+  });
+});
+
+describe("mode séance : le coach", () => {
+  it("« Trop lourd » baisse les séries restantes de l'exercice à l'écran, et s'annule", () => {
+    enter();
+    click("Série 1 faite");
+    click("Coach");
+    act(() => setConditions({ ia: false }));
+    click("Trop lourd");
+    expect(monday().log![0]!.map((q) => q.weightKg)).toEqual([62.5, 57.5, 57.5, 57.5]);
+    expect(screen.getByText("Séance en cours modifiée")).toBeInTheDocument();
+    click("Annuler");
+    expect(monday().log![0]!.map((q) => q.weightKg)).toEqual([62.5, 62.5, 62.5, 62.5]);
+  });
+
+  it("« Trop facile » monte d'un cran, « Explique cet exercice » donne le conseil et les muscles", () => {
+    enter();
+    click("Coach");
+    act(() => setConditions({ ia: false }));
+    click("Trop facile");
+    expect(monday().log![0]![0]!.weightKg).toBe(65);
+    click("Explique cet exercice");
+    expect(screen.getByText(/^Développé couché\. .* Ça travaille : pectoraux/)).toBeInTheDocument();
+  });
+});

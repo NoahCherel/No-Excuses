@@ -1,8 +1,9 @@
 import { estimatedDuration, exerciseOf, exercisesLabel, initialLog, kg, recap } from "@/domain/content";
 import { minutesBetween } from "@/domain/dates";
-import type { SetLog, ThreadItem } from "@/domain/types";
+import { create } from "zustand";
+import type { Session, SetLog, ThreadItem } from "@/domain/types";
 import { newId, sessionById, toast, useApp } from "./app";
-import { coachSay, setPlanToday } from "./coach";
+import { coachSay, setPlanToday, workoutHooks } from "./coach";
 import { recordLoads } from "./derived";
 import { proposedPlan } from "./planning";
 
@@ -15,6 +16,46 @@ const get = () => useApp.getState();
 const set = useApp.setState;
 
 export const REST_SECONDS = 90;
+
+const REST_KEY = "ne-repos";
+function savedRest(): Record<string, number> {
+  try {
+    return JSON.parse(localStorage.getItem(REST_KEY) ?? "{}") as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * État d'écran du mode séance : l'exercice affiché (pour que le coach sache où tu en es), le saut demandé
+ * par le coach, et le repos choisi par exercice (gardé sur l'appareil).
+ */
+export const useWorkoutUi = create<{ focus: { sessionId: string; index: number } | null; skip: number; rest: Record<string, number> }>(() => ({
+  focus: null,
+  skip: 0,
+  rest: savedRest(),
+}));
+
+export const restOf = (exerciseId: string, rest = useWorkoutUi.getState().rest) => rest[exerciseId] ?? REST_SECONDS;
+
+export function setRestOf(exerciseId: string, seconds: number) {
+  const rest = { ...useWorkoutUi.getState().rest, [exerciseId]: seconds };
+  useWorkoutUi.setState({ rest });
+  try {
+    localStorage.setItem(REST_KEY, JSON.stringify(rest));
+  } catch {
+    // Stockage indisponible : le réglage vaut pour cette séance.
+  }
+}
+
+/** Applique un changement à la séance en cours (série en plus, remplacement, note…). Renvoie false s'il est refusé. */
+export function editWorkout(id: string, change: (s: Session) => Session | null): boolean {
+  const s = sessionById(id);
+  const next = s && change(s);
+  if (!next) return false;
+  set((st) => ({ sessions: st.sessions.map((x) => (x.id === id ? next : x)) }));
+  return true;
+}
 
 /** Une séance n'a un contenu à préparer qu'avant d'être jouée. */
 export const canPlan = (status: string, hasLog: boolean) => !hasLog && ["prevue", "confirmee", "en_cours"].includes(status);
@@ -126,3 +167,8 @@ setPlanToday(() => {
   );
 });
 
+
+// Le coach lit où tu en es dans la séance, et peut passer à la suite ou régler le repos.
+workoutHooks.focus = () => useWorkoutUi.getState().focus;
+workoutHooks.skip = () => useWorkoutUi.setState((u) => ({ skip: u.skip + 1 }));
+workoutHooks.rest = setRestOf;

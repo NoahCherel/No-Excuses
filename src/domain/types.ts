@@ -103,6 +103,8 @@ export interface PlanItem {
   intensity?: Intensity;
   previousWeightKg?: number;
   why?: string;
+  /** Note laissée pendant la séance, relue par le coach. */
+  note?: string;
 }
 
 export interface SessionPlan {

@@ -1,0 +1,156 @@
+import { ArrowUp } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
+import { Field } from "@/components/Field";
+import { Button } from "@/components/ui/button";
+import { Sheet } from "@/components/ui/sheet";
+import { exerciseOf } from "@/domain/content";
+import type { Exercise, Session } from "@/domain/types";
+import { setNote, swapChoices, swapInWorkout } from "@/domain/workout";
+import { cn } from "@/lib/utils";
+import { toast, useApp } from "@/store/app";
+import type { Intent } from "@/coach/intents";
+import { canUndo, chat, sendDraft, undoCard } from "@/store/coach";
+import { editWorkout } from "@/store/workout";
+
+/** Remplacer l'exercice en cours : le même muscle d'abord. */
+export function SwapSheet({ open, onClose, session, index }: { open: boolean; onClose: () => void; session: Session; index: number }) {
+  const library = useApp((s) => s.exercises);
+  const current = exerciseOf(session.plan!.items[index]!.exerciseId, library);
+  const choices = open ? swapChoices(session, index, library) : [];
+  const pick = (e: Exercise) => {
+    if (editWorkout(session.id, (s) => swapInWorkout(s, index, e.id, library))) toast(`${current.name} remplacé par ${e.name}.`);
+    onClose();
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title={`Remplacer ${current.name}`}>
+      <span className="text-sm text-texte-2">Même muscle d'abord : {current.muscle.toLowerCase()}. Séries et répétitions gardées, la charge repart de 20 kg.</span>
+      {!choices.length && <span className="text-sm">Aucun autre exercice pour ce muscle. Crée-le dans Séances, ou demande-le au coach.</span>}
+      <div className="flex flex-col gap-2">
+        {choices.map((e) => (
+          <button key={e.id} type="button" onClick={() => pick(e)} className="flex min-h-[64px] items-center gap-3 rounded-bouton border border-contour bg-surface-1 px-3 py-2 text-left">
+            <ExerciseMedia exercise={e} width={56} />
+            <span className="flex min-w-0 flex-col">
+              <span className="font-semibold">{e.name}</span>
+              <span className="text-[13px] text-texte-2">
+                {e.muscle} · {e.equipment}
+              </span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </Sheet>
+  );
+}
+
+/** Note sur l'exercice (« épaule qui tire ») : gardée avec la séance, relue par le coach. */
+export function NoteSheet({ open, onClose, session, index }: { open: boolean; onClose: () => void; session: Session; index: number }) {
+  const item = session.plan!.items[index]!;
+  const [text, setText] = useState(item.note ?? "");
+  useEffect(() => {
+    if (open) setText(item.note ?? "");
+  }, [open, item.note]);
+  const save = () => {
+    editWorkout(session.id, (s) => setNote(s, index, text));
+    toast(text.trim() ? "Noté. Le coach le lira." : "Note retirée.");
+    onClose();
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title="Une note sur cet exercice">
+      <Field label="Note" placeholder="Épaule qui tire, machine prise…" value={text} onChange={setText} onEnter={save} maxLength={140} />
+      <Button onClick={save}>Enregistrer</Button>
+    </Sheet>
+  );
+}
+
+const ASKS: [string, Intent][] = [
+  ["Explique cet exercice", "explain"],
+  ["Trop lourd", "lighten"],
+  ["Trop facile", "harder"],
+  ["Remplace-le", "edit_plan"],
+];
+
+/** Le coach pendant la séance : il sait quel exercice et quelle série sont en cours, et peut régler la suite. */
+export function CoachSheet({ open, onClose, exerciseName }: { open: boolean; onClose: () => void; exerciseName: string }) {
+  const thread = useApp((s) => s.thread);
+  const typing = useApp((s) => s.typing);
+  const draft = useApp((s) => s.coachDraft);
+  const blocked = useApp((s) => !s.conditions.ia || s.conditions.offline || s.conditions.limit);
+  // Seuls les échanges de cette ouverture s'affichent : le fil complet reste dans l'onglet Coach.
+  const [from, setFrom] = useState(thread.length);
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) setFrom(useApp.getState().thread.length);
+  }, [open]);
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: "end" });
+  }, [thread, typing]);
+  // Avec le coach, la demande part en texte libre (il explique mieux) ; sans lui, la réponse rapide agit seule.
+  const ask = (text: string, intent: Intent) => {
+    if (blocked) return chat(text, intent);
+    useApp.setState({ coachDraft: text });
+    sendDraft();
+  };
+  const items = thread.slice(from).filter((x) => x.kind === "coach" || x.kind === "me" || x.kind === "action" || x.kind === "sys");
+  return (
+    <Sheet open={open} onClose={onClose} title="Coach">
+      <span className="text-sm text-texte-2">En cours : {exerciseName}. Demande, je règle la suite.</span>
+      <div className="flex min-h-[120px] flex-col gap-2" aria-live="polite">
+        {items.map((it) =>
+          it.kind === "me" ? (
+            <span key={it.id} className={cn("max-w-[85%] self-end rounded-bouton bg-surface-2 px-3.5 py-2.5", it.failed && "text-texte-2")}>
+              {it.text}
+              {it.failed && " · non envoyé"}
+            </span>
+          ) : it.kind === "coach" ? (
+            <span key={it.id} className="max-w-[92%] self-start rounded-bouton border border-bordure px-3.5 py-2.5">
+              {it.shown !== undefined ? it.text.slice(0, it.shown) : it.text}
+            </span>
+          ) : it.kind === "action" ? (
+            <div key={it.id} className="flex items-start gap-2 rounded-bouton border border-accent px-3.5 py-2.5">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className={cn("font-semibold", it.undone && "line-through")}>{it.title}</span>
+                {it.lines?.map((l, k) => (
+                  <span key={k} className={cn("text-sm", it.undone && "text-texte-2 line-through")}>
+                    {l}
+                  </span>
+                ))}
+              </div>
+              {canUndo(it.id) && !it.undone && (
+                <button type="button" className="tbtn" onClick={() => undoCard(it.id)}>
+                  Annuler
+                </button>
+              )}
+            </div>
+          ) : (
+            <span key={it.id} className="text-[13px] text-texte-2">
+              {it.kind === "sys" && it.text}
+            </span>
+          ),
+        )}
+        {typing && <span className="text-sm text-texte-2">Le coach écrit…</span>}
+        <div ref={end} />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {ASKS.map(([a, intent]) => (
+          <button key={a} type="button" className="chip border-contour" onClick={() => ask(a, intent)}>
+            {a}
+          </button>
+        ))}
+      </div>
+      {blocked && <span className="text-[13px] text-texte-2">Coach indisponible : ces quatre demandes marchent quand même.</span>}
+      <form
+        className="flex items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          sendDraft();
+        }}
+      >
+        <input className="field min-w-0 flex-1" aria-label="Message au coach" placeholder="Écris au coach" value={draft} onChange={(e) => useApp.setState({ coachDraft: e.target.value })} />
+        <button type="submit" aria-label="Envoyer" disabled={!draft.trim()} className="flex size-12 flex-none items-center justify-center rounded-full bg-accent text-sur-accent disabled:opacity-40">
+          <ArrowUp size={20} aria-hidden="true" />
+        </button>
+      </form>
+    </Sheet>
+  );
+}

@@ -2,6 +2,7 @@ import { defaultItem, dose, EQUIPMENTS, exerciseOf, kg, MUSCLES } from "./conten
 import { instant, minutesBetween } from "./dates";
 import { formatDate, formatTime } from "./format";
 import { calibrateTemplates } from "./progression";
+import { addSet, removeSet, setNote, setRemaining, swapInWorkout } from "./workout";
 import { roundLoad } from "./progression";
 import type { Demand, Exercise, Frequency, HourMinute, Instant, IsoDate, Personality, PlanItem, ProgramDay, Session, SessionPlan, Template, Tone, Weekday } from "./types";
 
@@ -30,7 +31,15 @@ export type CoachAction =
   | { type: "create_exercise"; id: string; name: string; muscle: string; equipment: string }
   | { type: "build_session"; session: string; name?: string; items: ({ exercise: string } & Dose)[] }
   | { type: "create_template"; name: string; items: ({ exercise: string } & Dose)[] }
-  | { type: "set_setting"; key: string; value: string | number };
+  | { type: "set_setting"; key: string; value: string | number }
+  // Pendant la séance : sans « exercise », l'action vise l'exercice en cours.
+  | ({ type: "w_set"; exercise?: string } & Dose)
+  | { type: "w_add_set"; exercise?: string }
+  | { type: "w_remove_set"; exercise?: string }
+  | { type: "w_swap"; exercise?: string; with: string }
+  | { type: "w_note"; exercise?: string; text: string }
+  | { type: "w_skip" }
+  | { type: "w_rest"; seconds: number };
 
 export const MAX_ACTIONS = 20;
 const MAX_ITEMS = 12;
@@ -51,6 +60,13 @@ const TYPES = [
   "build_session",
   "create_template",
   "set_setting",
+  "w_set",
+  "w_add_set",
+  "w_remove_set",
+  "w_swap",
+  "w_note",
+  "w_skip",
+  "w_rest",
 ];
 
 /** Parcours que le coach peut lancer : les mêmes que les boutons et les réponses rapides. */
@@ -92,6 +108,8 @@ export interface ActionState {
   exercises: Exercise[];
   /** Séances types de référence : leurs charges donnent les rapports entre exercices (recalage). */
   reference?: Template[];
+  /** Mode séance ouvert : la séance jouée et l'exercice à l'écran. */
+  workout?: { sessionId: string; index: number };
 }
 
 export interface SessionChange {
@@ -119,6 +137,8 @@ export interface ActionPlan {
   settingLines: string[];
   /** Parcours à lancer (un seul) : il parle à la place du texte de l'IA. */
   intent: CoachIntent | null;
+  /** Séance en cours : nouvel état, passage à l'exercice suivant, repos réglé (en secondes, par exercice). */
+  workout: { session: Session | null; lines: string[]; skip: boolean; rest: { exerciseId: string; seconds: number } | null };
   /** Ce qui a été refusé, en clair. */
   rejected: string[];
 }
@@ -186,7 +206,7 @@ const editable = (s: Session) => !s.log && ["prevue", "confirmee", "en_cours"].i
  * `planFor` donne le contenu actuel d'une séance (séance type et charges proposées comprises).
  */
 export function planActions(actions: CoachAction[], st: ActionState, planFor: (s: Session) => SessionPlan | null): ActionPlan {
-  const out: ActionPlan = { changes: [], durable: [], memories: [], exercises: [], settings: {}, settingLines: [], intent: null, rejected: [] };
+  const out: ActionPlan = { changes: [], durable: [], memories: [], exercises: [], settings: {}, settingLines: [], intent: null, workout: { session: null, lines: [], skip: false, rest: null }, rejected: [] };
   const today = st.now.slice(0, 10);
   // Les exercices créés dans le même message sont utilisables tout de suite, sous l'identifiant donné par l'IA.
   const alias = new Map<string, string>();
@@ -233,9 +253,64 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
     return w;
   };
 
+  /** Actions sur la séance en cours : le contenu et la saisie changent ensemble. */
+  const inWorkout = (a: CoachAction) => {
+    const live = st.workout && (out.workout.session ?? st.sessions.find((x) => x.id === st.workout!.sessionId));
+    if (!live?.plan || !live.log || live.status !== "en_cours") return void out.rejected.push("Ça se règle pendant une séance. Lance-la d'abord.");
+    const ref = "exercise" in a ? a.exercise : undefined;
+    const i = ref ? live.plan.items.findIndex((x) => x.exerciseId === ref) : st.workout!.index;
+    const it = live.plan.items[i];
+    if (!it) return void out.rejected.push("Cet exercice n'est pas dans ta séance.");
+    const e = exerciseOf(it.exerciseId, library);
+    const before = dose(it, e);
+    const done = (next: Session | null, refusal: string, line?: (n: Session) => string) => {
+      if (!next) return void out.rejected.push(refusal);
+      out.workout.session = next;
+      const n = next.plan!.items[i]!;
+      const text = line ? line(next) : `${e.name} : ${before} → ${dose(n, exerciseOf(n.exerciseId, library))}`;
+      if (!line && before === dose(n, e)) return;
+      out.workout.lines.push(text);
+    };
+    switch (a.type) {
+      case "w_set": {
+        const d = doseOf(a);
+        if (typeof d === "string") return void out.rejected.push(`Hors limites : il faut ${d}.`);
+        const { sets: _sets, ...patch } = fit(e, d);
+        return done(setRemaining(live, i, patch), "");
+      }
+      case "w_add_set":
+        return done(addSet(live, i, library), `${e.name} : pas de série en plus ici.`);
+      case "w_remove_set":
+        return done(removeSet(live, i), `${e.name} : il ne reste pas de série à retirer.`);
+      case "w_swap": {
+        if (!known(a.with)) return void out.rejected.push("Je ne connais pas l'exercice de remplacement.");
+        const to = exerciseOf(a.with, library);
+        return done(swapInWorkout(live, i, to.id, library), `${e.name} est déjà commencé, ou ${to.name} est déjà dans la séance.`, (n) => `${e.name} → ${to.name}, ${dose(n.plan!.items[i]!, to)}`);
+      }
+      case "w_note": {
+        const text = typeof a.text === "string" ? a.text.trim() : "";
+        if (!text) return;
+        return done(setNote(live, i, text), "", () => `Note sur ${e.name} : ${text.slice(0, 140)}`);
+      }
+      case "w_skip":
+        out.workout.skip = true;
+        return;
+      case "w_rest":
+        if (!inRange(a.seconds, 15, 600)) return void out.rejected.push("Un repos dure entre 15 secondes et 10 minutes.");
+        out.workout.rest = { exerciseId: it.exerciseId, seconds: Math.round(a.seconds / 15) * 15 };
+        return;
+      default:
+        return;
+    }
+  };
+
   for (const raw of actions) {
     // Un exercice créé dans ce message se désigne par l'identifiant provisoire donné par l'IA.
     const a = { ...raw, ...("exercise" in raw ? { exercise: real(raw.exercise) } : {}), ...("with" in raw ? { with: real(raw.with) } : {}) } as CoachAction;
+    if (a.type.startsWith("w_")) {
+      inWorkout(a);
+      continue;
+    }
     switch (a.type) {
       case "intent": {
         if (!(COACH_INTENTS as readonly string[]).includes(a.name)) out.rejected.push("Ça, je ne peux pas le lancer d'ici. Passe par les boutons.");
@@ -387,12 +462,13 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
         break;
       }
       default: {
-        const w = open(a.session);
+        const c = a as Extract<CoachAction, { type: "set_item" | "add_exercise" | "remove_exercise" | "swap_exercise" | "use_template" | "lighten" }>;
+        const w = open(c.session);
         if (typeof w === "string") {
           out.rejected.push(w);
           break;
         }
-        if (a.type === "lighten") {
+        if (c.type === "lighten") {
           if (!w.items.length) out.rejected.push("Cette séance n'a pas de contenu à alléger.");
           else {
             const next = lighten(w.items, library);
@@ -403,20 +479,20 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
             });
             w.items = next;
           }
-        } else if (a.type === "use_template") {
-          const t = st.templates.find((x) => x.id === a.template);
+        } else if (c.type === "use_template") {
+          const t = st.templates.find((x) => x.id === c.template);
           if (!t) out.rejected.push("Je ne trouve pas cette séance type.");
           else {
             w.lines.push(`${w.plan.name} → ${t.name}`);
             w.plan = { ...w.plan, templateId: t.id, name: t.name };
             w.items = t.items.map((i) => ({ ...i }));
           }
-        } else if (!known(a.exercise)) out.rejected.push("Je ne connais pas cet exercice. Ajoute-le dans Séances, puis redemande.");
+        } else if (!known(c.exercise)) out.rejected.push("Je ne connais pas cet exercice. Ajoute-le dans Séances, puis redemande.");
         else {
-          const k = w.items.findIndex((i) => i.exerciseId === a.exercise);
-          const e = exerciseOf(a.exercise, library);
-          if (a.type === "add_exercise") {
-            const d = doseOf(a);
+          const k = w.items.findIndex((i) => i.exerciseId === c.exercise);
+          const e = exerciseOf(c.exercise, library);
+          if (c.type === "add_exercise") {
+            const d = doseOf(c as Dose);
             if (k >= 0) out.rejected.push(`${e.name} est déjà dans la séance.`);
             else if (w.items.length >= MAX_ITEMS) out.rejected.push(`Pas plus de ${MAX_ITEMS} exercices dans une séance.`);
             else if (typeof d === "string") out.rejected.push(`Hors limites : il faut ${d}.`);
@@ -426,24 +502,24 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
               w.lines.push(`Ajouté : ${e.name}, ${dose(it, e)}`);
             }
           } else if (k < 0) out.rejected.push(`${e.name} n'est pas dans cette séance.`);
-          else if (a.type === "remove_exercise") {
+          else if (c.type === "remove_exercise") {
             if (w.items.length <= 1) out.rejected.push("Je ne vide pas une séance. Pour ne pas y aller, il y a « Je n'irai pas ».");
             else {
               w.items = w.items.filter((_, j) => j !== k);
               w.lines.push(`Retiré : ${e.name}`);
             }
-          } else if (a.type === "swap_exercise") {
-            if (!known(a.with)) out.rejected.push("Je ne connais pas l'exercice de remplacement.");
-            else if (w.items.some((i) => i.exerciseId === a.with)) out.rejected.push(`${name(a.with)} est déjà dans la séance.`);
+          } else if (c.type === "swap_exercise") {
+            if (!known(c.with)) out.rejected.push("Je ne connais pas l'exercice de remplacement.");
+            else if (w.items.some((i) => i.exerciseId === c.with)) out.rejected.push(`${name(c.with)} est déjà dans la séance.`);
             else {
-              const n = exerciseOf(a.with, library);
+              const n = exerciseOf(c.with, library);
               // Même type d'exercice : on garde séries et répétitions, la charge repart du réglage par défaut.
               const it = n.kind === e.kind && n.kind === "force" ? { ...defaultItem(n), sets: w.items[k]!.sets, reps: w.items[k]!.reps } : defaultItem(n);
               w.items = w.items.map((i, j) => (j === k ? it : i));
               w.lines.push(`${e.name} → ${n.name}, ${dose(it, n)}`);
             }
           } else {
-            const d = doseOf(a);
+            const d = doseOf(c as Dose);
             if (typeof d === "string") out.rejected.push(`Hors limites : il faut ${d}.`);
             else {
               const next = { ...w.items[k]!, ...fit(e, d) };

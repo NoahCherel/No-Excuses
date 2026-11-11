@@ -34,6 +34,8 @@ export type Intent =
   | "plan"
   | "plan_today"
   | "lighten"
+  | "harder"
+  | "explain"
   | "edit_plan"
   | "add"
   | "first"
@@ -59,6 +61,8 @@ export function parseIntent(text: string): Intent {
   if (/n.irai pas|abandon|pas envie/.test(t)) return "nope";
   if (/j.y vais|^oui|^ok/.test(t)) return "go";
   if (/all[eè]ge|plus l[eé]ger|trop lourd|plus court/.test(t)) return "lighten";
+  if (/trop facile|trop l[eé]ger|plus lourd|monte la charge/.test(t)) return "harder";
+  if (/expli|comment (on fait|faire|je fais)|technique|[aà] quoi [cç]a sert/.test(t)) return "explain";
   if (/remplace|change[rz]? (un|l'|d')|modifie[rz]? (ma|la) s[eé]ance|enl[eè]ve|retire|ajoute[rz]? (un|du|des)/.test(t)) return "edit_plan";
   if (/je fais quoi|programme du jour|exercice|au menu/.test(t)) return "plan_today";
   if (/j.en suis|bilan|chiffre/.test(t)) return "status";
