@@ -12,7 +12,7 @@ import { conversations, threadOf, type Conversation } from "@/domain/conversatio
 import { WeekCases } from "@/components/WeekCases";
 import { addDays, instantDate, instantTime, weekStart } from "@/domain/dates";
 import { countOnWeekday, excuseLocker } from "@/domain/excuses";
-import { capitalize, DAY_LONG, formatDate, formatPercent, formatTime } from "@/domain/format";
+import { capitalize, DAY_LONG, formatDate, formatDateYear, formatPercent, formatTime } from "@/domain/format";
 import type { ThreadItem } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { askConfirm, openSheet, setConditions, useApp } from "@/store/app";
@@ -362,7 +362,7 @@ function Item({ it, time, stats }: { it: ThreadItem; time: string; stats: Stats 
           <span className="libelle">Ton engagement</span>
           <span className="affiche text-2xl">« {commitment.text} »</span>
           <div className="flex items-end justify-between">
-            <span className="text-[13px] text-texte-2">Signé le {formatDate(commitment.signedAt)} 2026</span>
+            <span className="text-[13px] text-texte-2">Signé le {formatDateYear(commitment.signedAt)}</span>
             <span className="signature">{firstName}</span>
           </div>
         </div>

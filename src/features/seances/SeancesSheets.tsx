@@ -10,10 +10,9 @@ import { addDays, instant, instantDate, minutesBetween, minutesToTime, timeToMin
 import { capitalize, DAY_LONG, formatDate, formatDuration, formatTime } from "@/domain/format";
 import { statusMeta } from "@/domain/status";
 import type { Exercise, HourMinute, Intensity, PlanItem, Weekday } from "@/domain/types";
-import { askConfirm, closeSheet, openSheet, sessionById, toast, useApp, type SheetState } from "@/store/app";
+import { addExtra, askConfirm, closeSheet, openSheet, sessionById, toast, useApp, type SheetState } from "@/store/app";
 import {
   addExerciseTo,
-  addExtraOn,
   createExercise,
   currentGoal,
   deleteExercise,
@@ -133,7 +132,7 @@ export function AddDaySheet({ sheet }: { sheet: SheetState }) {
     <Sheet open onClose={closeSheet} title="Séance exceptionnelle">
       <p className="m-0 text-[15px] text-texte-2">{capitalize(formatDate(date))}. Elle compte comme une séance prévue.</p>
       <Stepper label="Heure" value={formatTime(time)} onMinus={() => setTime(step30(time, -30))} onPlus={() => setTime(step30(time, 30))} minusLabel="30 minutes plus tôt" plusLabel="30 minutes plus tard" />
-      <Button onClick={() => addExtraOn(date, time)}>Ajouter la séance</Button>
+      <Button onClick={() => addExtra(date, time)}>Ajouter la séance</Button>
     </Sheet>
   );
 }

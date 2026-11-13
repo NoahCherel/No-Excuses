@@ -4,7 +4,7 @@ import { formatDate } from "@/domain/format";
 import { applyProgram } from "@/domain/program";
 import { scaleTemplates, type Level } from "@/domain/progression";
 import type { Memory, MemoryCategory, PausePeriod } from "@/domain/types";
-import { newId, snapshotUndo, toast, useApp, type AppState } from "./app";
+import { commit, newId, snapshotUndo, toast, useApp, type AppState } from "./app";
 import { deleteAccountEverywhere, logoutAccount } from "./account";
 
 /** Paramètres : enregistrés automatiquement, avec une confirmation brève. */
@@ -44,29 +44,30 @@ export function startPause(motive: PausePeriod["motive"], days: number) {
   const until = addDays(today, days);
   const before = snapshotUndo();
   const sessions = s.sessions.filter((x) => !(x.status === "prevue" && !x.extra && x.date >= today && x.date < until && isBefore(s.now, instant(x.date, x.time))));
-  set({
-    pause: { motive, until },
-    pauses: [...s.pauses, { from: today, to: addDays(until, -1), motive }],
-    sessions,
-    sheet: null,
-    toast: { id: Date.now(), message: `Pause jusqu'au ${formatDate(until)}. Séances et relances suspendues.`, undo: before },
-  });
-  setTimeout(() => set({ toast: null }), 5000);
+  commit(
+    {
+      pause: { motive, until },
+      pauses: [...s.pauses, { from: today, to: addDays(until, -1), motive }],
+      sessions,
+    },
+    `Pause jusqu'au ${formatDate(until)}. Séances et relances suspendues.`,
+    before,
+  );
 }
 
 /** Reprendre maintenant : la pause s'arrête hier, les séances à venir reviennent. */
-export function resumeNow() {
+export function resumeNow(quiet?: unknown) {
   const s = get();
   const today = instantDate(s.now);
   const before = snapshotUndo();
   const pauses = s.pauses.map((p, i) => (i === s.pauses.length - 1 && p.to >= today ? { ...p, to: addDays(today, -1) } : p)).filter((p) => p.to >= p.from);
-  set({
+  const patch = {
     pause: null,
     pauses,
     sessions: applyProgram(s.program, s.sessions, s.now, () => newId("p")),
-    toast: { id: Date.now(), message: "Pause levée. On reprend.", undo: before },
-  });
-  setTimeout(() => set({ toast: null }), 5000);
+  };
+  if (quiet === true) set(patch);
+  else commit(patch, "Pause levée. On reprend.", before);
 }
 
 /* ---------- Mémoire du coach ---------- */

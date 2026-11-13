@@ -9,22 +9,12 @@ import { applyProgram, moveProgramDay, plannedWeek } from "@/domain/program";
 import { installProgram, recommendProgram } from "@/domain/programs";
 import { loadFactor, scaleByFactor, startItem, type Level } from "@/domain/progression";
 import type { Exercise, HourMinute, IsoDate, PlanItem, ProgramDay, Session, Template, Weekday } from "@/domain/types";
-import { closeSheet, newId, openSheet, snapshotUndo, toast, useApp, type AppState, type Undo } from "./app";
+import { closeSheet, commit, newId, openSheet, snapshotUndo, toast, useApp } from "./app";
 
 /** Planning et contenu : toutes ces actions restent possibles sans passer par le coach. */
 
 const get = () => useApp.getState();
 const set = useApp.setState;
-
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
-type Patch = Partial<AppState> | ((s: AppState) => Partial<AppState>);
-function commitWithUndo(patch: Patch, message: string, before: Undo) {
-  set(patch);
-  set({ sheet: null });
-  clearTimeout(toastTimer);
-  set({ toast: { id: Date.now(), message, undo: before } });
-  toastTimer = setTimeout(() => set({ toast: null }), 5000);
-}
 
 /** Séances d'une semaine : réelles si elles existent, sinon déduites du programme (semaines à venir). */
 export function weekView(monday: IsoDate): Session[] {
@@ -54,7 +44,7 @@ export function openFiche(v: Session) {
 /** « Cette séance seulement », plus de 24 h avant : simple modification, sans raison. */
 export function moveOne(id: string, date: IsoDate, time: HourMinute) {
   const before = snapshotUndo();
-  commitWithUndo(
+  commit(
     (s) => ({ sessions: s.sessions.map((x) => (x.id === id ? { ...x, date, time, moved: true } : x)) }),
     `Séance déplacée : ${formatDate(date)}, ${formatTime(time)}.`,
     before,
@@ -66,13 +56,7 @@ export function moveAll(from: Weekday, to: Weekday, time: HourMinute) {
   const s = get();
   const before = snapshotUndo();
   const change = moveProgramDay(s.program, s.sessions, from, to, time, s.now);
-  commitWithUndo({ program: change.program, sessions: change.sessions }, `Programme modifié : le ${DAY_LONG[from]} passe au ${DAY_LONG[to]}.`, before);
-}
-
-export function addExtraOn(date: IsoDate, time: HourMinute) {
-  const before = snapshotUndo();
-  const created: Session = { id: newId("x"), date, time, status: "prevue", extra: true };
-  commitWithUndo((s) => ({ sessions: [...s.sessions, created] }), `Séance ajoutée : ${formatDate(date)}, ${formatTime(time)}.`, before);
+  commit({ program: change.program, sessions: change.sessions }, `Programme modifié : le ${DAY_LONG[from]} passe au ${DAY_LONG[to]}.`, before);
 }
 
 /** Programme habituel : jours, heures et durée. Il vaut pour toutes les séances à venir. */
@@ -84,7 +68,7 @@ export function saveProgram(days: Partial<Record<Weekday, HourMinute>>, duration
     .sort((a, b) => a - b)
     .map((d) => ({ weekday: d as Weekday, time: days[d as Weekday]!, templateId: s.program.find((p) => p.weekday === d)?.templateId }));
   const sessions = applyProgram(program, s.sessions, s.now, () => newId("p"));
-  commitWithUndo(
+  commit(
     (st) => ({ program, sessions, profile: { ...st.profile, durationMin } }),
     "Programme enregistré. Il vaut pour toutes les séances à venir.",
     before,

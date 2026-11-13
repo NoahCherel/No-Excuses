@@ -4,9 +4,20 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import { localInstant, planTick, sendPush, tickWindow } from "../_shared/core.js";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
+const enc = new TextEncoder();
+
+function validSecret(got: string | null, expected: string): boolean {
+  if (!expected || !got) return false;
+  const a = enc.encode(got);
+  const b = enc.encode(expected);
+  if (a.byteLength !== b.byteLength) return false;
+  let diff = 0;
+  for (let i = 0; i < a.byteLength; i++) diff |= a[i]! ^ b[i]!;
+  return diff === 0;
+}
 
 Deno.serve(async (req) => {
-  if (!env("CRON_SECRET") || req.headers.get("x-cron-secret") !== env("CRON_SECRET")) {
+  if (!validSecret(req.headers.get("x-cron-secret"), env("CRON_SECRET"))) {
     return new Response("interdit", { status: 401 });
   }
   // Clé serveur injectée par Supabase (nouvelle clé secrète, ou ancienne clé service_role).
@@ -17,48 +28,52 @@ Deno.serve(async (req) => {
 
   let sent = 0;
   for (const p of profiles ?? []) {
-    const now = localInstant(new Date(), p.timezone || "Europe/Paris");
-    const win = tickWindow(now);
-    const { data: rows } = await db.from("sessions").select("data").eq("user_id", p.user_id).gte("date", win.from).lte("date", win.to);
-    const sessions = (rows ?? []).map((r: { data: unknown }) => r.data);
-    const ids = sessions.map((s: { id: string }) => s.id);
-    const { data: already } = await db.from("sent_reminders").select("session_id, key").eq("user_id", p.user_id).in("session_id", ids.length ? ids : ["-"]);
-    // Une carte déjà écrite par l'app ouverte n'est pas réécrite (ignoreDuplicates).
-    const result = planTick(
-      {
-        now,
-        sessions,
-        notifications: p.notifications,
-        frequency: p.coach?.frequency ?? "normale",
-        paused: !!p.pause,
-        durationMin: p.duration_min ?? 60,
-        sent: new Set((already ?? []).map((r: { session_id: string; key: string }) => `${r.session_id}:${r.key}`)),
-        program: p.program ?? [],
-        pauses: p.pauses ?? [],
-        signupDate: p.signup_date ?? undefined,
-      },
-    );
+    try {
+      const now = localInstant(new Date(), p.timezone || "Europe/Paris");
+      const win = tickWindow(now);
+      const { data: rows } = await db.from("sessions").select("data").eq("user_id", p.user_id).gte("date", win.from).lte("date", win.to);
+      const sessions = (rows ?? []).map((r: { data: unknown }) => r.data);
+      const ids = sessions.map((s: { id: string }) => s.id);
+      const { data: already } = await db.from("sent_reminders").select("session_id, key").eq("user_id", p.user_id).in("session_id", ids.length ? ids : ["-"]);
+      // Une carte déjà écrite par l'app ouverte n'est pas réécrite (ignoreDuplicates).
+      const result = planTick(
+        {
+          now,
+          sessions,
+          notifications: p.notifications,
+          frequency: p.coach?.frequency ?? "normale",
+          paused: !!p.pause,
+          durationMin: p.duration_min ?? 60,
+          sent: new Set((already ?? []).map((r: { session_id: string; key: string }) => `${r.session_id}:${r.key}`)),
+          program: p.program ?? [],
+          pauses: p.pauses ?? [],
+          signupDate: p.signup_date ?? undefined,
+        },
+      );
 
-    if (result.updates.length) {
-      await db.from("sessions").upsert(result.updates.map((s: { id: string; date: string; status: string }) => ({ user_id: p.user_id, id: s.id, date: s.date, status: s.status, data: s })));
-    }
-    if (result.thread.length) {
-      await db.from("thread_items").upsert(result.thread.map((t: { id: string; at: string }) => ({ user_id: p.user_id, id: t.id, at: t.at, data: t })), { ignoreDuplicates: true });
-    }
-    if (!result.pushes.length) continue;
+      if (result.updates.length) {
+        await db.from("sessions").upsert(result.updates.map((s: { id: string; date: string; status: string }) => ({ user_id: p.user_id, id: s.id, date: s.date, status: s.status, data: s })));
+      }
+      if (result.thread.length) {
+        await db.from("thread_items").upsert(result.thread.map((t: { id: string; at: string }) => ({ user_id: p.user_id, id: t.id, at: t.at, data: t })), { ignoreDuplicates: true });
+      }
+      if (!result.pushes.length) continue;
 
-    await db.from("sent_reminders").upsert(result.pushes.map((x: { sessionId: string; key: string }) => ({ user_id: p.user_id, session_id: x.sessionId, key: x.key })));
-    const { data: subs } = await db.from("push_subscriptions").select("*").eq("user_id", p.user_id);
-    for (const push of result.pushes) {
-      for (const sub of subs ?? []) {
-        try {
-          const status = await sendPush(sub, { title: push.title, body: push.body, url: push.url, tag: `${push.sessionId}:${push.key}` }, vapid);
-          if (status === 404 || status === 410) await db.from("push_subscriptions").delete().eq("id", sub.id);
-          else if (status < 300) sent++;
-        } catch (e) {
-          console.error("envoi impossible", e);
+      await db.from("sent_reminders").upsert(result.pushes.map((x: { sessionId: string; key: string }) => ({ user_id: p.user_id, session_id: x.sessionId, key: x.key })));
+      const { data: subs } = await db.from("push_subscriptions").select("*").eq("user_id", p.user_id).order("created_at", { ascending: false }).limit(10);
+      for (const push of result.pushes) {
+        for (const sub of subs ?? []) {
+          try {
+            const status = await sendPush(sub, { title: push.title, body: push.body, url: push.url, tag: `${push.sessionId}:${push.key}` }, vapid);
+            if (status === 404 || status === 410) await db.from("push_subscriptions").delete().eq("id", sub.id);
+            else if (status < 300) sent++;
+          } catch (e) {
+            console.error("envoi impossible", e);
+          }
         }
       }
+    } catch (e) {
+      console.error("erreur compte", p.user_id, e);
     }
   }
   return Response.json({ ok: true, comptes: profiles?.length ?? 0, envoyees: sent });

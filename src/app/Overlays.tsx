@@ -9,7 +9,7 @@ import { Monogram } from "@/components/Monogram";
 import { AlertModal } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { weekday } from "@/domain/dates";
-import { DAY_LONG, formatDate } from "@/domain/format";
+import { DAY_LONG, formatDateYear } from "@/domain/format";
 import { weekdayReports } from "@/domain/reports";
 import { confirmGo, doReport, sessionById, undo, useApp } from "@/store/app";
 
@@ -91,7 +91,7 @@ export function ConfrontationHost() {
         <span className="libelle">Tu as signé</span>
         <span className="affiche text-[28px]">« {quote} »</span>
         <div className="flex items-end justify-between">
-          <span className="text-[13px] text-texte-2">Signé le {formatDate(commitment.signedAt)} 2026</span>
+          <span className="text-[13px] text-texte-2">Signé le {formatDateYear(commitment.signedAt)}</span>
           <span className="signature">{firstName}</span>
         </div>
       </div>

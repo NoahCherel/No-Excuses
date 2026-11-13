@@ -87,8 +87,23 @@ export async function encryptPayload(target: PushTarget, payload: string, salt =
   return concat(salt, rs, new Uint8Array([asPublic.length]), asPublic, cipher);
 }
 
+const PUSH_HOSTS = [".push.apple.com", "fcm.googleapis.com", ".push.services.mozilla.com", ".notify.windows.com"];
+
+/** Seules les adresses HTTPS des services Web Push officiels sont acceptées. */
+export function isValidPushEndpoint(endpoint: string): boolean {
+  try {
+    const u = new URL(endpoint);
+    if (u.protocol !== "https:" || u.port !== "" || u.username !== "" || u.password !== "") return false;
+    const host = u.hostname.toLowerCase();
+    return PUSH_HOSTS.some((h) => (h.startsWith(".") ? host.length > h.length && host.endsWith(h) : host === h));
+  } catch {
+    return false;
+  }
+}
+
 /** Envoie une notification. Renvoie le code HTTP (404 ou 410 : abonnement à supprimer). */
 export async function sendPush(target: PushTarget, payload: object, k: VapidKeys, fetchImpl: typeof fetch = fetch): Promise<number> {
+  if (!isValidPushEndpoint(target.endpoint)) return 410;
   const body = await encryptPayload(target, JSON.stringify(payload));
   const res = await fetchImpl(target.endpoint, {
     method: "POST",

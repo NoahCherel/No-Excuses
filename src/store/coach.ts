@@ -4,7 +4,7 @@ import { MISSED_REPLIES, parseIntent, type Intent, type Suggestion } from "@/coa
 import { FEEL_WORD, R, type ReplyContext } from "@/coach/replies";
 import { parseActions, planActions, type CoachAction } from "@/domain/coachActions";
 import { threadOf, withoutConversation } from "@/domain/conversations";
-import { dose, exerciseNamed, exerciseOf } from "@/domain/content";
+import { dose, estimatedDuration, exerciseNamed, exerciseOf, exercisesLabel, kg } from "@/domain/content";
 import { addDays, addMinutes, instant, instantDate, instantTime, minutesBetween, weekday } from "@/domain/dates";
 import { excusedReview, excuseEntries } from "@/domain/excuses";
 import { capitalize, DAY_LONG, formatDate, formatDuration, formatTime } from "@/domain/format";
@@ -30,6 +30,7 @@ import {
 import { deriveStats } from "./derived";
 import { installReadyProgram, proposedPlan, updateTemplate } from "./planning";
 import { resumeNow } from "./settings";
+import { canPlan, setRestOf, useWorkoutUi } from "./workout";
 
 /**
  * Le fil du coach : réponses rapides, suggestions, texte libre, cartes d'action et de contexte.
@@ -268,16 +269,9 @@ export function actionContext(): Pick<CoachRequest, "today" | "sessions" | "temp
   };
 }
 
-/** Branché par le mode séance : où en est la séance jouée, et comment agir sur son écran. */
-export const workoutHooks: { focus: () => { sessionId: string; index: number } | null; skip: () => void; rest: (exerciseId: string, seconds: number) => void } = {
-  focus: () => null,
-  skip: () => {},
-  rest: () => {},
-};
-
 /** La séance jouée en ce moment, si le mode séance est ouvert dessus. */
 function workoutFocus() {
-  const f = workoutHooks.focus();
+  const f = useWorkoutUi.getState().focus;
   const s = f && get().sessions.find((x) => x.id === f.sessionId);
   return s && s.status === "en_cours" && s.plan && s.log ? f : null;
 }
@@ -347,8 +341,8 @@ export function applyReply(reply: CoachReply): void {
     set((x) => ({ sessions: x.sessions.map((y) => (y.id === live.session!.id ? live.session! : y)) }));
     if (live.lines.length) card("en_cours", "Séance en cours modifiée", `${capitalize(formatDate(live.session.date))} · ${live.session.plan?.name ?? ""}`, before, live.lines);
   }
-  if (live.rest) workoutHooks.rest(live.rest.exerciseId, live.rest.seconds);
-  if (live.skip) workoutHooks.skip();
+  if (live.rest) setRestOf(live.rest.exerciseId, live.rest.seconds);
+  if (live.skip) useWorkoutUi.setState((u) => ({ skip: u.skip + 1 }));
   for (const d of plan.durable) {
     if (d.kind === "program") after.push(proposal(d.from, d.to));
     else
@@ -414,8 +408,7 @@ export function runIntent(intent: Intent): void {
     case "resume":
       if (!s.pause) break;
       card("confirmee", "Pause levée", "Séances et relances reprennent", snapshotUndo());
-      resumeNow();
-      set({ toast: null });
+      resumeNow(true);
       return coachSay(R.resumed(ctx.next));
 
     case "go":
@@ -670,10 +663,21 @@ export function runIntent(intent: Intent): void {
   coachSay(R.other(c, ctx.next));
 }
 
-/** Point d'extension : contenu de la séance du jour (branché par l'étape Mode séance). */
-export let planToday: () => void = () => coachSay("Pas de séance type pour ce jour. Choisis-en une dans Séances, ou viens comme tu es : ça comptera.");
-export function setPlanToday(fn: () => void) {
-  planToday = fn;
+/** « Je fais quoi ce soir ? » : le coach présente la séance du jour, avec ses ajustements. */
+function planToday() {
+  const st = get();
+  const c = st.sessions.find((x) => x.date === st.now.slice(0, 10) && x.status !== "reportee");
+  if (!c || !canPlan(c.status, !!c.log)) return coachSay("Rien à préparer aujourd'hui. Ta séance du jour est déjà réglée.");
+  const p = proposedPlan(c);
+  if (!p) return coachSay("Pas de séance type pour ce jour. Choisis-en une dans Séances, ou viens comme tu es : ça comptera.");
+  const adj = p.items.find((i) => i.why);
+  const e = adj && exerciseOf(adj.exerciseId, st.exercises);
+  coachSay(
+    `${p.name}. ${exercisesLabel(p.items.length)}, environ ${estimatedDuration(p.items, st.exercises)}. ${
+      adj && e ? `${e.name} à ${kg(adj.weightKg!)} : ${adj.why}.` : "Rien de neuf : la même, proprement."
+    }`,
+    { after: [{ kind: "plan", sessionId: c.id } as ThreadItem] },
+  );
 }
 
 function proposal(from: Weekday, to: Weekday): ThreadItem {

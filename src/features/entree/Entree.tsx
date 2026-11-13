@@ -11,7 +11,7 @@ import { Stepper } from "@/components/Stepper";
 import { Toggle } from "@/components/Toggle";
 import { Button } from "@/components/ui/button";
 import { brand } from "@/config/brand";
-import { capitalize, DAY_LONG, formatDuration, formatTime } from "@/domain/format";
+import { capitalize, DAY_LONG, formatDateYear, formatDuration, formatTime } from "@/domain/format";
 import { minutesToTime } from "@/domain/dates";
 import { LEVELS } from "@/domain/progression";
 import type { Weekday } from "@/domain/types";
@@ -20,7 +20,7 @@ import { toast } from "@/store/app";
 import { afterSignIn } from "@/store/account";
 import { demoMode } from "@/api/mode";
 import { enablePush, pushSupported } from "@/api/push";
-import { engagementOf, finishEntry, isDesktop, timeOf, useEntree } from "./state";
+import { engagementOf, finishEntry, isDesktop, signupDate, timeOf, useEntree } from "./state";
 
 function Screen({ children, className }: { children: ReactNode; className?: string }) {
   return (
@@ -452,7 +452,7 @@ export function Signature() {
       </button>
       <span className="libelle">Ton engagement</span>
       <h1 className="affiche m-0 text-[46px]">Signe. Je te le ressortirai.</h1>
-      <Contract text={engagementOf(o)} date="Daté du lun. 2 mars 2026" name={o.firstName.trim()} signed={holding} />
+      <Contract text={engagementOf(o)} date={`Daté du ${formatDateYear(signupDate())}`} name={o.firstName.trim()} signed={holding} />
       <div className="flex flex-col gap-2">
         <span className="libelle">Compléter, si tu veux</span>
         <button type="button" className="chip self-start" aria-pressed={o.extra} onClick={() => useEntree.setState({ extra: !o.extra })}>

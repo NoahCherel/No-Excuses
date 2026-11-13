@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { notificationSettings } from "@/data/mock";
+import { localInstant } from "@/domain/dates";
 import { mk } from "@/domain/__fixtures__/session";
 import { planTick, tickWindow, type TickInput } from "./tick";
 
@@ -72,5 +73,10 @@ describe("passage du serveur", () => {
   it("la fenêtre couvre toute la semaine en cours", () => {
     expect(tickWindow("2026-11-09T18:00")).toEqual({ from: "2026-11-07", to: "2026-11-15" });
     expect(tickWindow("2026-11-15T18:00")).toEqual({ from: "2026-11-09", to: "2026-11-16" });
+  });
+
+  it("retombe sur Europe/Paris si le fuseau horaire du profil est invalide", () => {
+    const d = new Date("2026-11-09T17:02:00Z");
+    expect(localInstant(d, "Fuseau/Invalide")).toBe(localInstant(d, "Europe/Paris"));
   });
 });

@@ -36,10 +36,6 @@ export function weekStart(date: IsoDate): IsoDate {
   return addDays(date, -weekday(date));
 }
 
-export function weekEnd(date: IsoDate): IsoDate {
-  return addDays(weekStart(date), 6);
-}
-
 /** Numéro de semaine ISO 8601 (S46 pour le 9 novembre 2026). */
 export function isoWeek(date: IsoDate): number {
   const thursday = addDays(date, 3 - weekday(date));
@@ -96,15 +92,21 @@ export function isBefore(a: Instant, b: Instant): boolean {
  * (celui de l'appareil par défaut ; le serveur passe celui du profil).
  */
 export function localInstant(d: Date = new Date(), timeZone?: string): Instant {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
+  const opts = {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  }).formatToParts(d);
+  } as const;
+  let fmt: Intl.DateTimeFormat;
+  try {
+    fmt = new Intl.DateTimeFormat("en-CA", { ...opts, timeZone });
+  } catch {
+    fmt = new Intl.DateTimeFormat("en-CA", { ...opts, timeZone: "Europe/Paris" });
+  }
+  const parts = fmt.formatToParts(d);
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
 }

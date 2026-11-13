@@ -57,6 +57,7 @@ export const timeOf = (o: Onboarding, d: Weekday) => (o.sameTime || o.times[d] =
 /** Le premier jour : lundi 2 mars 2026 dans la démo ; aujourd'hui sur un vrai compte. */
 export const SIGNUP = "2026-03-02";
 const signupInstant = () => (demoMode ? instant(SIGNUP, "10:00") : localInstant());
+export const signupDate = () => signupInstant().slice(0, 10);
 
 export const isDesktop = () => typeof window !== "undefined" && !!window.matchMedia?.("(min-width: 1024px)").matches;
 

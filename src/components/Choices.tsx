@@ -88,12 +88,3 @@ export function Rows({ rows }: { rows: { k: string; v: string; tone?: string }[]
     </dl>
   );
 }
-
-export function Section({ label, children, className }: { label?: string; children: ReactNode; className?: string }) {
-  return (
-    <section className={cn("flex flex-col gap-2", className)}>
-      {label && <h2 className="libelle m-0">{label}</h2>}
-      {children}
-    </section>
-  );
-}

@@ -1,6 +1,6 @@
 import { weekday } from "@/domain/dates";
 import { capitalize, DAY_LONG, formatTime } from "@/domain/format";
-import type { ConstraintMotive, ExcuseReason, Session } from "@/domain/types";
+import type { ExcuseReason, Session } from "@/domain/types";
 import { weeksWord } from "./lines";
 
 /**
@@ -95,7 +95,6 @@ export const R = {
   templateKept: "Rien ne change dans ta séance type. On en reste là.",
   loadsChanged: "C'est recalé. Tes prochaines séances partent de ces charges, et chaque séance saisie les ajuste.",
   templateCreated: (name: string) => `${name} est dans tes séances types. Tu la places quel jour ?`,
-  extraAdded: "Ajoutée. Tu l'as choisie, tu la tiens.",
   firstAnswer: (next: string) => `Noté. Je m'en souviendrai le jour où ça recommence. Première séance : ${next}.`,
   resumed: (next: string) => `On reprend. Prochaine : ${next}.`,
   other: (s: Session | null, next: string) =>
@@ -104,10 +103,6 @@ export const R = {
 };
 
 export const FEEL_WORD: Record<"f2" | "f3" | "f4", [string, 2 | 3 | 4]> = { f2: ["dur", 2], f3: ["correct", 3], f4: ["facile", 4] };
-
-export function motiveLabel(m: ConstraintMotive) {
-  return m.toLowerCase();
-}
 
 export const NOTICE = {
   offline: "Hors ligne. Le coach est indisponible. Tes actions de séance partent au retour du réseau.",

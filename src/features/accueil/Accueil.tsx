@@ -4,7 +4,7 @@ import { Badge } from "@/components/Badge";
 import { Button } from "@/components/ui/button";
 import { WeekCases } from "@/components/WeekCases";
 import { instantTime } from "@/domain/dates";
-import { capitalize, DAY_LONG, formatDate, formatPercent, formatPoints, formatTime } from "@/domain/format";
+import { capitalize, DAY_LONG, formatDate, formatDateYear, formatPercent, formatPoints, formatTime } from "@/domain/format";
 import { weekday } from "@/domain/dates";
 import type { Session } from "@/domain/types";
 import { cn } from "@/lib/utils";
@@ -187,7 +187,7 @@ export function Accueil() {
                 <span className="libelle">Engagement</span>
                 <span className="affiche text-[28px]">« {commitment.text} »</span>
                 <div className="flex items-end justify-between border-t border-bordure pt-2.5">
-                  <span className="text-[13px] text-texte-2">Signé le {formatDate(commitment.signedAt)} 2026</span>
+                  <span className="text-[13px] text-texte-2">Signé le {formatDateYear(commitment.signedAt)}</span>
                   <span className="signature">{firstName}</span>
                 </div>
               </div>

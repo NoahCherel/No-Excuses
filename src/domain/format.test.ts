@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addDays, isoWeek, minutesBetween, weekday, weekStart } from "./dates";
-import { capitalize, formatCount, formatDate, formatDateLong, formatDecimal, formatDuration, formatPercent, formatPoints, formatTime } from "./format";
+import { capitalize, formatCount, formatDate, formatDateLong, formatDateYear, formatDecimal, formatDuration, formatPercent, formatPoints, formatTime } from "./format";
 
 describe("semaine", () => {
   it("commence le lundi et finit le dimanche", () => {
@@ -31,6 +31,8 @@ describe("formats français", () => {
   it("dates : « lun. 9 nov. », « mar. 29 sept. »", () => {
     expect(formatDate("2026-11-09")).toBe("lun. 9 nov.");
     expect(formatDate("2026-09-29")).toBe("mar. 29 sept.");
+    expect(formatDateYear("2026-03-02")).toBe("lun. 2 mars 2026");
+    expect(formatDateYear("2027-11-09")).toBe("mar. 9 nov. 2027");
     expect(capitalize(formatDate("2026-11-06"))).toBe("Ven. 6 nov.");
     expect(formatDateLong("2026-11-09")).toBe("lundi 9 novembre");
   });

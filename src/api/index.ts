@@ -16,8 +16,7 @@ import type {
 } from "@/domain/types";
 
 /**
- * Accès aux données. L'adaptateur mock lit data/mock.ts ; une API réelle implémentera les mêmes interfaces.
- * Les écritures passent par `save*` : sans serveur, elles ne font rien de plus que l'état local.
+ * Accès aux données : instantané fictif en mode démo (`data/mock.ts`) et adaptateur d'authentification.
  */
 
 export interface Profile {
@@ -48,11 +47,6 @@ export interface Snapshot {
   loads: Record<string, number[]>;
   pause?: { motive: PausePeriod["motive"]; until: string } | null;
   firstDay?: boolean;
-}
-
-export interface DataApi {
-  load(): Promise<Snapshot>;
-  save(patch: Partial<Snapshot>): Promise<void>;
 }
 
 export interface AuthApi {
@@ -88,14 +82,6 @@ export function mockSnapshot(): Snapshot {
     loads: mock.loadProgression,
   });
 }
-
-export const dataApi: DataApi = {
-  load: async () => {
-    await wait(0);
-    return mockSnapshot();
-  },
-  save: async () => {},
-};
 
 /** Connexion : en démo, 123456 passe, 000000 a expiré, le reste est faux ; sinon, code e-mail Supabase. */
 export const authApi: AuthApi = demoMode

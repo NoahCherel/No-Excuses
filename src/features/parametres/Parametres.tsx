@@ -31,7 +31,7 @@ import { Toggle } from "@/components/Toggle";
 import { Button } from "@/components/ui/button";
 import { brand } from "@/config/brand";
 import { addDays, instantDate, minutesToTime, timeToMinutes } from "@/domain/dates";
-import { capitalize, DAY_LONG, DAY_SHORT, formatDate, formatDuration, formatTime } from "@/domain/format";
+import { capitalize, DAY_LONG, DAY_SHORT, formatDate, formatDateYear, formatDuration, formatTime } from "@/domain/format";
 import { LEVELS } from "@/domain/progression";
 import { applyIntensity, inQuietHours, intensityOf, overDailyMax } from "@/domain/reminders";
 import type { MemoryCategory, NotificationSettings, ReminderStep, Weekday } from "@/domain/types";
@@ -328,7 +328,7 @@ function Profil() {
       </div>
       <div className="flex flex-col gap-2">
         <span className="libelle">Engagement signé</span>
-        <Contract text={s.commitment.text} date={`Signé le ${formatDate(s.commitment.signedAt)} ${s.commitment.signedAt.slice(0, 4)}`} name={s.profile.firstName} />
+        <Contract text={s.commitment.text} date={`Signé le ${formatDateYear(s.commitment.signedAt)}`} name={s.profile.firstName} />
         <span className="text-[13px] text-texte-2">Le coach le ressort quand tu négocies. Il change seulement avec ton objectif.</span>
       </div>
     </div>

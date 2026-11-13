@@ -130,6 +130,50 @@ export function chatMessages(r: CoachRequest) {
   return [{ role: "system" as const, content: systemPrompt(r) }, ...r.history.slice(-10), { role: "user" as const, content: r.message }];
 }
 
+const clip = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+const clipList = (v: unknown, maxItems: number, maxLen: number) =>
+  Array.isArray(v) ? v.slice(0, maxItems).map((x) => clip(x, maxLen)).filter(Boolean) : undefined;
+
+/** Nettoie et borne la requête envoyée au coach (1 000 car. par ligne pour ne jamais tronquer une séance). */
+export function sanitizeCoachRequest(raw: unknown): CoachRequest | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const message = clip(r.message, 1000).trim();
+  if (!message) return null;
+  const personality = r.personality === "sergent" || r.personality === "mentor" ? r.personality : "lucide";
+  const tone = r.tone === "pose" || r.tone === "sansfiltre" ? r.tone : "direct";
+  const history = Array.isArray(r.history)
+    ? r.history
+        .slice(-10)
+        .filter(
+          (h): h is { role: "user" | "assistant"; content: string } =>
+            !!h &&
+            typeof h === "object" &&
+            ((h as { role?: unknown }).role === "user" || (h as { role?: unknown }).role === "assistant") &&
+            typeof (h as { content?: unknown }).content === "string",
+        )
+        .map((h) => ({ role: h.role, content: h.content.slice(0, 1000) }))
+    : [];
+  return {
+    message,
+    context: clip(r.context, 1000),
+    personality,
+    tone,
+    firstName: clip(r.firstName, 60),
+    commitment: clip(r.commitment, 500),
+    memories: clipList(r.memories, 30, 500) ?? [],
+    history,
+    today: clip(r.today, 80) || undefined,
+    sessions: clipList(r.sessions, 20, 1000),
+    templates: clipList(r.templates, 15, 1000),
+    exercises: clipList(r.exercises, 150, 1000),
+    program: clip(r.program, 600) || undefined,
+    programs: clipList(r.programs, 10, 600),
+    workout: clip(r.workout, 1000) || undefined,
+    aside: r.aside === true,
+  };
+}
+
 const noNoise = (text: string) => text.replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/\p{Extended_Pictographic}|\uFE0F/gu, "");
 
 /** Garde-fou : sans emoji, sans raisonnement affiché, quatre phrases au plus, sur une seule ligne. */

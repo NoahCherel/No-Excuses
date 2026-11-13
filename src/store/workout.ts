@@ -1,9 +1,8 @@
-import { estimatedDuration, exerciseOf, exercisesLabel, initialLog, kg, recap } from "@/domain/content";
+import { exerciseOf, initialLog, kg, recap } from "@/domain/content";
 import { minutesBetween } from "@/domain/dates";
 import { create } from "zustand";
 import type { Session, SetLog, ThreadItem } from "@/domain/types";
 import { newId, sessionById, toast, useApp } from "./app";
-import { coachSay, setPlanToday, workoutHooks } from "./coach";
 import { recordLoads } from "./derived";
 import { proposedPlan } from "./planning";
 
@@ -149,26 +148,3 @@ export function finishWorkout(id: string) {
     unread: true,
   }));
 }
-
-/** « Je fais quoi ce soir ? » : le coach présente la séance du jour, avec ses ajustements. */
-setPlanToday(() => {
-  const st = get();
-  const c = st.sessions.find((x) => x.date === st.now.slice(0, 10) && x.status !== "reportee");
-  if (!c || !canPlan(c.status, !!c.log)) return coachSay("Rien à préparer aujourd'hui. Ta séance du jour est déjà réglée.");
-  const p = proposedPlan(c);
-  if (!p) return coachSay("Pas de séance type pour ce jour. Choisis-en une dans Séances, ou viens comme tu es : ça comptera.");
-  const adj = p.items.find((i) => i.why);
-  const e = adj && exerciseOf(adj.exerciseId, st.exercises);
-  coachSay(
-    `${p.name}. ${exercisesLabel(p.items.length)}, environ ${estimatedDuration(p.items, st.exercises)}. ${
-      adj && e ? `${e.name} à ${kg(adj.weightKg!)} : ${adj.why}.` : "Rien de neuf : la même, proprement."
-    }`,
-    { after: [{ kind: "plan", sessionId: c.id } as ThreadItem] },
-  );
-});
-
-
-// Le coach lit où tu en es dans la séance, et peut passer à la suite ou régler le repos.
-workoutHooks.focus = () => useWorkoutUi.getState().focus;
-workoutHooks.skip = () => useWorkoutUi.setState((u) => ({ skip: u.skip + 1 }));
-workoutHooks.rest = setRestOf;

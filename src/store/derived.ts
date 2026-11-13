@@ -8,7 +8,7 @@ import {
   type WeekSummary,
 } from "@/domain/attendance";
 import { addDays, instant, instantDate, isoWeek, weekStart } from "@/domain/dates";
-import { capitalize, DAY_LONG, formatDate, formatTime } from "@/domain/format";
+import { capitalize, DAY_LONG, formatTime } from "@/domain/format";
 import { adjustmentsFrom, bestLoads, loadsFromSessions } from "@/domain/progression";
 import { weekdayReports } from "@/domain/reports";
 import { bestStreak, consecutiveSessions, currentStreak } from "@/domain/streak";
@@ -108,8 +108,6 @@ export function useStats(): Stats {
     [sessions, now, profile, program, goals, pauses, firstDay],
   );
 }
-
-export const sessionTitle = (s: Session) => `${capitalize(formatDate(s.date))} · ${formatTime(s.time)}`;
 
 /* ---------- Charges ---------- */
 

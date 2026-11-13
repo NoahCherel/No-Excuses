@@ -4,7 +4,7 @@ import { demoMode } from "@/api/mode";
 import type { Suggestion } from "@/coach/intents";
 import type { Milestone } from "@/domain/milestones";
 import { notificationForPhase, MISSED_NEXT_DAY } from "@/coach/lines";
-import { addMinutes, instant, instantDate, instantTime, localInstant, minutesBetween, timeToMinutes, weekday, weekStart } from "@/domain/dates";
+import { addMinutes, instant, instantDate, instantTime, localInstant, timeToMinutes, weekday, weekStart } from "@/domain/dates";
 import { materializeWeek } from "@/domain/program";
 import { DAY_LONG, formatDate, formatTime } from "@/domain/format";
 import { canSend, missedCardId, reminderId } from "@/domain/reminders";
@@ -53,6 +53,7 @@ export interface Undo {
   sessions: Session[];
   program: ProgramDay[];
   pause: PauseState | null;
+  pauses: PausePeriod[];
   durationMin: number;
 }
 
@@ -223,6 +224,7 @@ export const calendarOf = (s: Pick<AppState, "profile" | "program" | "goals" | "
 /* ---------- Chargement ---------- */
 
 export function hydrate(snapshot: Snapshot, advanceNow = true) {
+  clearTimeout(toastTimer);
   const account = get().account;
   set({ ...fromSnapshot(snapshot), account });
   if (advanceNow) applyTime(snapshot.now, true);
@@ -232,9 +234,7 @@ export function hydrate(snapshot: Snapshot, advanceNow = true) {
 
 export function toast(message: string, withUndo = false, duration = withUndo ? 5000 : 3000) {
   const s = get();
-  const undo: Undo | undefined = withUndo
-    ? { sessions: s.sessions, program: s.program, pause: s.pause, durationMin: s.profile.durationMin }
-    : undefined;
+  const undo: Undo | undefined = withUndo ? snapshotUndo() : undefined;
   clearTimeout(toastTimer);
   set({ toast: { id: Date.now(), message: s.conditions.offline && withUndo ? `${message} À synchroniser.` : message, undo } });
   toastTimer = setTimeout(() => set({ toast: null }), duration);
@@ -243,19 +243,20 @@ export function toast(message: string, withUndo = false, duration = withUndo ? 5
 /** Capture l'état avant une écriture, pour « Annuler ». */
 export function snapshotUndo(): Undo {
   const s = get();
-  return { sessions: s.sessions, program: s.program, pause: s.pause, durationMin: s.profile.durationMin };
+  return { sessions: s.sessions, program: s.program, pause: s.pause, pauses: s.pauses, durationMin: s.profile.durationMin };
 }
 
-function commit(patch: Partial<AppState>, message: string, before: Undo) {
-  const s = get();
+export type AppPatch = Partial<AppState> | ((s: AppState) => Partial<AppState>);
+
+export function commit(patch: AppPatch, message: string, before: Undo) {
   clearTimeout(toastTimer);
-  set({
-    ...patch,
+  set((s) => ({
+    ...(typeof patch === "function" ? patch(s) : patch),
     sheet: null,
     confront: null,
     banner: null,
     toast: { id: Date.now(), message: s.conditions.offline ? `${message} À synchroniser.` : message, undo: before },
-  });
+  }));
   toastTimer = setTimeout(() => set({ toast: null }), 5000);
 }
 
@@ -267,15 +268,11 @@ export function undo() {
     sessions: t.undo!.sessions,
     program: t.undo!.program,
     pause: t.undo!.pause,
+    pauses: t.undo!.pauses,
     profile: { ...s.profile, durationMin: t.undo!.durationMin },
     toast: null,
     interpDone: false,
   }));
-}
-
-export function dismissToast() {
-  clearTimeout(toastTimer);
-  set({ toast: null });
 }
 
 /* ---------- Écritures de séance ---------- */
@@ -330,7 +327,7 @@ export function applyQuiet(id: string, event: SessionEvent): Session | null {
 
 /** Revient à un état capturé (carte d'action annulée dans le fil). */
 export function restore(u: Undo) {
-  set((s) => ({ sessions: u.sessions, program: u.program, pause: u.pause, profile: { ...s.profile, durationMin: u.durationMin } }));
+  set((s) => ({ sessions: u.sessions, program: u.program, pause: u.pause, pauses: u.pauses, profile: { ...s.profile, durationMin: u.durationMin } }));
 }
 
 export function confirmGo(id: string): void {
@@ -519,10 +516,6 @@ export function tickReal(d: Date = new Date()) {
   const now = localInstant(d);
   if (now !== get().now) applyTime(now);
   set({ seconds: d.getSeconds() });
-}
-
-export function minutesUntil(date: IsoDate, time: HourMinute, now: Instant = get().now): number {
-  return minutesBetween(now, instant(date, time));
 }
 
 /* ---------- Réglages divers ---------- */

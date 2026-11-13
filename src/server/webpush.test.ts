@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { b64urlToBytes, bytesToB64url, encryptPayload, vapidAuthorization } from "./webpush";
+import { b64urlToBytes, bytesToB64url, encryptPayload, isValidPushEndpoint, sendPush, vapidAuthorization } from "./webpush";
 
 /** Côté navigateur : déchiffrement aes128gcm, pour vérifier le chiffrement par aller-retour. */
 const buf = (u: Uint8Array): BufferSource => new Uint8Array(u);
@@ -43,5 +43,32 @@ describe("Web Push", () => {
     expect(JSON.parse(new TextDecoder().decode(b64urlToBytes(m[2]!)))).toMatchObject({ aud: "https://web.push.apple.com", sub: "mailto:moi@exemple.fr" });
     const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pair.publicKey, buf(b64urlToBytes(m[3]!)), new TextEncoder().encode(`${m[1]}.${m[2]}`));
     expect(ok).toBe(true);
+  });
+
+  it("n'accepte que les services Web Push officiels en HTTPS et renvoie 410 sinon", async () => {
+    expect(isValidPushEndpoint("https://web.push.apple.com/Qv123")).toBe(true);
+    expect(isValidPushEndpoint("https://fcm.googleapis.com/fcm/send/abc")).toBe(true);
+    expect(isValidPushEndpoint("https://updates.push.services.mozilla.com/wpush/v2/abc")).toBe(true);
+    expect(isValidPushEndpoint("https://db5p.notify.windows.com/w/?token=abc")).toBe(true);
+
+    expect(isValidPushEndpoint("http://web.push.apple.com/Qv123")).toBe(false);
+    expect(isValidPushEndpoint("https://web.push.apple.com:8443/Qv123")).toBe(false);
+    expect(isValidPushEndpoint("https://user:pass@fcm.googleapis.com/fcm/send/abc")).toBe(false);
+    expect(isValidPushEndpoint("https://127.0.0.1:8080/hook")).toBe(false);
+    expect(isValidPushEndpoint("https://evil.example.com/web.push.apple.com")).toBe(false);
+    expect(isValidPushEndpoint("not-a-url")).toBe(false);
+
+    let called = false;
+    const status = await sendPush(
+      { endpoint: "https://evil.example.com/hook", p256dh: "x", auth: "y" },
+      { title: "t" },
+      { publicKey: "a", privateKey: "b", subject: "mailto:x@y.fr" },
+      (async () => {
+        called = true;
+        return new Response(null, { status: 201 });
+      }) as unknown as typeof fetch,
+    );
+    expect(status).toBe(410);
+    expect(called).toBe(false);
   });
 });

@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "@/api";
 import { rowsToSnapshot, profileToRow, sessionToRow, threadToRow } from "@/api/convert";
 import { mk } from "@/domain/__fixtures__/session";
+import { commit, snapshotUndo, toast, useApp } from "./app";
 import { diffById, mergeRemote, noPending, type Mergeable } from "./sync";
 
 describe("synchronisation", () => {
@@ -94,5 +95,17 @@ describe("synchronisation", () => {
       };
       expect(mergeRemote({ ...base, thread: [mine] }, remote, p).thread.map((t) => t.id)).toEqual(["c0", "m1", "c2"]);
     });
+  });
+
+  it("un toast lancé après commit ne s'éteint pas sur le minuteur du premier", () => {
+    vi.useFakeTimers();
+    commit({}, "Premier", snapshotUndo());
+    vi.advanceTimersByTime(4000);
+    toast("Second");
+    vi.advanceTimersByTime(1500);
+    expect(useApp.getState().toast?.message).toBe("Second");
+    vi.advanceTimersByTime(1600);
+    expect(useApp.getState().toast).toBeNull();
+    vi.useRealTimers();
   });
 });

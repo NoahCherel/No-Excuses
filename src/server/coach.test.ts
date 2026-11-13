@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatMessages, cleanLongReply, cleanReply, parseCoachReply, systemPrompt, type CoachRequest } from "./coach";
+import { chatMessages, cleanLongReply, cleanReply, parseCoachReply, sanitizeCoachRequest, systemPrompt, type CoachRequest } from "./coach";
 
 const req: CoachRequest = {
   message: "J'ai pas trop envie ce soir",
@@ -101,6 +101,32 @@ describe("coach IA", () => {
     it("jamais plus de vingt actions, et « actions » absent vaut aucune", () => {
       expect(parseCoachReply(JSON.stringify({ text: "Ok.", actions: Array(29).fill(action) })).actions).toHaveLength(20);
       expect(parseCoachReply('{"text":"Ok."}').actions).toEqual([]);
+    });
+  });
+
+  describe("nettoyage de la requête (sanitizeCoachRequest)", () => {
+    it("refuse une requête vide ou sans message", () => {
+      expect(sanitizeCoachRequest(null)).toBeNull();
+      expect(sanitizeCoachRequest({})).toBeNull();
+      expect(sanitizeCoachRequest({ message: "   " })).toBeNull();
+    });
+
+    it("garde une séance longue de 6 exercices et les conseils techniques (< 1 000 car.) mais coupe les abus", () => {
+      const longSession = "s-2026-11-09 | lun. 9 nov. 19 h 30 | Prévue | " + "dc 4 × 8 · 60 kg ; ".repeat(30);
+      const huge = "x".repeat(2500);
+      const out = sanitizeCoachRequest({
+        ...req,
+        message: huge,
+        sessions: [longSession],
+        exercises: [huge],
+        history: Array.from({ length: 15 }, (_, i) => ({ role: "user" as const, content: `msg-${i}-${huge}` })),
+      });
+      expect(out).not.toBeNull();
+      expect(out!.message).toHaveLength(1000);
+      expect(out!.sessions![0]).toBe(longSession);
+      expect(out!.exercises![0]).toHaveLength(1000);
+      expect(out!.history).toHaveLength(10);
+      expect(out!.history[0]!.content).toHaveLength(1000);
     });
   });
 });

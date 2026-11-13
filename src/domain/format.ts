@@ -26,6 +26,12 @@ export function formatDate(date: IsoDate): string {
   return `${DAY_SHORT[weekday(date)]} ${day} ${MONTH_SHORT[month]}`;
 }
 
+/** « lun. 9 nov. 2026 » */
+export function formatDateYear(date: IsoDate): string {
+  const { day, month, year } = parts(date);
+  return `${DAY_SHORT[weekday(date)]} ${day} ${MONTH_SHORT[month]} ${year}`;
+}
+
 /** « 9 nov. » */
 export function formatDayMonth(date: IsoDate): string {
   const { day, month } = parts(date);
