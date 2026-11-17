@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Analytics } from "@vercel/analytics/react";
 import { Monogram } from "@/components/Monogram";
 import { brand } from "@/config/brand";
 import { DemoPanel, DemoPill, demoEnabled } from "@/demo/DemoPanel";
@@ -158,6 +159,7 @@ export function AppShell() {
           <DemoPanel />
         </>
       )}
+      <Analytics />
     </>
   );
 }
