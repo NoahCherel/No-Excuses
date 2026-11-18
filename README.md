@@ -115,4 +115,4 @@ Un push sur `main` redéploie le site sur Vercel. Les fonctions serveur ne suive
 
 ## Hors périmètre pour l'instant
 
-Preuve photo et GPS (V2) : prévus derrière des interfaces, non branchés. Supersets, calcul des disques, Apple Santé, limite d'usage de l'IA par jour : pas commencés.
+Apple Santé (HealthKit, impossible depuis une PWA web sans app native iOS).

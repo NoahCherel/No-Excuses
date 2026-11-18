@@ -156,14 +156,14 @@ describe("actions du coach", () => {
 
   it("crée un exercice et l'utilise dans le même message", () => {
     const r = run([
-      { type: "create_exercise", id: "n1", name: "Curl araignée", muscle: "Biceps", equipment: "Haltères" },
+      { type: "create_exercise", id: "n1", name: "Curl Zottman", muscle: "Biceps", equipment: "Haltères" },
       { type: "add_exercise", session: "soir", exercise: "n1", sets: 3, reps: 15, weightKg: 15 },
       { type: "create_exercise", id: "n2", name: "Truc", muscle: "Genou", equipment: "Poulie" },
     ]);
     expect(r.exercises).toHaveLength(1);
-    expect(r.exercises[0]).toMatchObject({ name: "Curl araignée", muscle: "Biceps", equipment: "Haltères", own: true, kind: "force" });
+    expect(r.exercises[0]).toMatchObject({ name: "Curl Zottman", muscle: "Biceps", equipment: "Haltères", own: true, kind: "force" });
     expect(r.changes[0]!.session.plan!.items.at(-1)).toMatchObject({ exerciseId: r.exercises[0]!.id, sets: 3, reps: 15, weightKg: 15 });
-    expect(r.changes[0]!.lines).toEqual(["Ajouté : Curl araignée, 3 × 15 · 15 kg"]);
+    expect(r.changes[0]!.lines).toEqual(["Ajouté : Curl Zottman, 3 × 15 · 15 kg"]);
     expect(r.rejected).toEqual(["Truc : il me faut son muscle principal et son matériel."]);
   });
 
@@ -250,5 +250,114 @@ describe("actions du coach", () => {
       expect(inGym([{ type: "w_rest", seconds: 5 }]).rejected).toEqual(["Un repos dure entre 15 secondes et 10 minutes."]);
       expect(inGym([{ type: "w_set", exercise: "sq", weightKg: 50 }]).rejected).toEqual(["Cet exercice n'est pas dans ta séance."]);
     });
+
+    it("gère série par série, échauffement, superset, ajout et retrait d'exercice en séance", () => {
+      const r = inGym([
+        { type: "w_set_one", set: 1, weightKg: 40, reps: 12 },
+        { type: "w_warmup", set: 1 },
+        { type: "w_superset" },
+        { type: "w_add_exercise", exercise: "cb" },
+      ]);
+      const s = r.workout.session!;
+      expect(s.log![0]![0]).toMatchObject({ weightKg: 40, reps: 12, warmup: true });
+      expect(s.plan!.items[0]!.superset).toBe(true);
+      expect(s.plan!.items.at(-1)!.exerciseId).toBe("cb");
+      expect(r.rejected).toEqual([]);
+    });
+  });
+
+  it("crée une séance type et la place directement sur un jour en une proposition unifiée", () => {
+    const r = run([
+      { type: "create_template", id: "t_bras", name: "Bras", items: [{ exercise: "cez", sets: 4, reps: 10 }, { exercise: "etc", sets: 4, reps: 12 }] },
+      { type: "assign_template", weekday: 4, template: "t_bras" },
+    ]);
+    expect(r.durable).toHaveLength(1);
+    expect(r.durable[0]).toMatchObject({ kind: "newTemplate", name: "Bras", weekdays: [4] });
+    expect(r.rejected).toEqual([]);
+  });
+
+  it("modifie entièrement une séance type, change l'heure du programme, ajoute une séance datée et oublie une mémoire", () => {
+    const r = run(
+      [
+        { type: "edit_template", template: t1.id, name: "Haut v2", items: [{ exercise: "dc", sets: 4, reps: 8, weightKg: 65 }] },
+        { type: "set_program_time", weekday: 0, time: "18:30" },
+        { type: "add_session", date: "2026-11-14", time: "10:00", template: t1.id },
+        { type: "forget_memory", id: "m1" },
+        { type: "set_setting", key: "gym", value: "Basic Fit Bastille" },
+        { type: "set_setting", key: "sundayRecap", value: true },
+      ],
+      { memoryIds: ["m1", "m2"] },
+    );
+    expect(r.durable).toEqual([
+      expect.objectContaining({ kind: "template", templateId: t1.id, newName: "Haut v2" }),
+      { kind: "programTime", weekday: 0, time: "18:30" },
+    ]);
+    expect(r.addedSessions).toHaveLength(1);
+    expect(r.addedSessions[0]!.session).toMatchObject({ date: "2026-11-14", time: "10:00", extra: true, templateId: t1.id });
+    expect(r.removedMemories).toEqual(["m1"]);
+    expect(r.settings).toEqual({ gym: "Basic Fit Bastille", sundayRecap: true });
+    expect(r.rejected).toEqual([]);
+  });
+
+  it("add_session évite toute collision d'ID et accepte une séance type créée dans le même message", () => {
+    const existingReported = mk({ id: "e-2026-11-14-1", date: "2026-11-14", status: "reportee" });
+    const r = run(
+      [
+        { type: "create_template", id: "t_new", name: "Express", items: [{ exercise: "dc", sets: 3, reps: 10 }] },
+        { type: "add_session", date: "2026-11-14", time: "11:00", template: "t_new" },
+      ],
+      { sessions: [existingReported] },
+    );
+    expect(r.addedSessions).toHaveLength(1);
+    expect(r.addedSessions[0]!.session.id).toBe("e-2026-11-14-2");
+    expect(r.addedSessions[0]!.session.plan?.name).toBe("Express");
+    expect(r.rejected).toEqual([]);
+  });
+
+  it("gère les cas limites de validation (mutedWeekdays vide, NaN, date impossible, suppression multiple, rename après update)", () => {
+    const r1 = run([
+      { type: "set_setting", key: "mutedWeekdays", value: "" },
+      { type: "set_setting", key: "tone", value: "toString" },
+      { type: "add_session", date: "2026-02-31", time: "10:00" },
+      { type: "update_template", template: t1.id, exercise: "dc", weightKg: 65 },
+      { type: "edit_template", template: t1.id, name: "Haut fort" },
+      { type: "create_template", id: "t_ex", name: "Express", items: [{ exercise: "dc", sets: 3, reps: 10 }], weekdays: [6] },
+      { type: "use_template", session: "mer", template: "t_ex" },
+    ]);
+    expect(r1.settings.mutedWeekdays).toEqual([]);
+    expect(r1.settings.tone).toBeUndefined();
+    expect(r1.addedSessions).toEqual([]);
+    expect(r1.durable[0]).toMatchObject({ kind: "template", templateId: t1.id, newName: "Haut fort" });
+    expect((r1.durable[0] as { items: { exerciseId: string; weightKg?: number }[] }).items[0]!.weightKg).toBe(65);
+    expect(r1.changes[0]!.session.plan?.name).toBe("Express");
+    expect(r1.rejected).toEqual([
+      "Ton : je ne connais pas ce choix.",
+      "Date ou heure invalide pour cette séance.",
+      "Un ou plusieurs jours demandés ne sont pas dans ton programme.",
+    ]);
+
+    const del = run(
+      [
+        { type: "delete_template", template: templates[0]!.id },
+        { type: "delete_template", template: templates[1]!.id },
+      ],
+      { templates: templates.slice(0, 2) },
+    );
+    expect(del.durable).toHaveLength(1);
+    expect(del.rejected).toEqual(["Garde au moins une séance type."]);
+
+    const livePlan = { name: "Haut", items: templates[0]!.items.map((i) => ({ ...i })) };
+    const live = mk({ id: "s-live", status: "en_cours", plan: livePlan, log: initialLog(livePlan, exercises) });
+    const badW = planActions(
+      [
+        { type: "w_warmup", set: "abc" as unknown as number },
+        { type: "w_set_one", set: 1, sets: 5 },
+      ],
+      state({ now: "2026-11-11T19:40", sessions: [live], workout: { sessionId: live.id, index: 0 } }),
+      () => livePlan,
+    );
+    expect(badW.workout.session).toBeNull();
+    expect(badW.workout.lines).toEqual([]);
+    expect(badW.rejected).toEqual(["Numéro de série invalide pour Développé couché."]);
   });
 });

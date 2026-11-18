@@ -137,15 +137,33 @@ describe("le coach modifie une séance", () => {
         text: "C'est réglé. Tu y vas ?",
         actions: [
           { type: "set_setting", key: "tone", value: "pose" },
-          { type: "create_exercise", id: "n1", name: "Curl araignée", muscle: "Biceps", equipment: "Haltères" },
+          { type: "create_exercise", id: "n1", name: "Curl Zottman", muscle: "Biceps", equipment: "Haltères" },
           { type: "add_exercise", session: "s-2026-11-09", exercise: "n1" },
         ],
       }),
     );
     expect(useApp.getState().coach.tone).toBe("pose");
-    expect(useApp.getState().exercises.at(-1)).toMatchObject({ name: "Curl araignée", own: true });
+    expect(useApp.getState().exercises.at(-1)).toMatchObject({ name: "Curl Zottman", own: true });
     expect(monday().plan!.items.at(-1)!.exerciseId).toBe(useApp.getState().exercises.at(-1)!.id);
     expect(screen.getByText("Réglé : Ton : posé")).toBeInTheDocument();
+  });
+
+  it("le coach crée une séance type et la place sur le vendredi en une seule validation", () => {
+    renderApp("/coach");
+    act(() =>
+      applyReply({
+        text: "Je te crée Bras et je la place le vendredi. Tu valides ?",
+        actions: [
+          { type: "create_template", id: "t_bras", name: "Bras", items: [{ exercise: "cez", sets: 4, reps: 10 }, { exercise: "etc", sets: 4, reps: 12 }] },
+          { type: "assign_template", weekday: 4, template: "t_bras" },
+        ],
+      }),
+    );
+    const card = screen.getByText("Créer « Bras » (vendredi)").closest("div")!;
+    fireEvent.click(within(card).getByRole("button", { name: "Accepter" }));
+    const created = useApp.getState().templates.find((t) => t.name === "Bras")!;
+    expect(created).toBeTruthy();
+    expect(useApp.getState().program.find((p) => p.weekday === 4)!.templateId).toBe(created.id);
   });
 });
 

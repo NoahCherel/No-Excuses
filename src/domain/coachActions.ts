@@ -1,10 +1,9 @@
 import { dose, EQUIPMENTS, exerciseOf, kg, MUSCLES } from "./content";
 import { instant, minutesBetween } from "./dates";
-import { formatDate, formatTime } from "./format";
-import { calibrateTemplates, loadFactor, startItem } from "./progression";
-import { addSet, removeSet, setNote, setRemaining, swapInWorkout } from "./workout";
-import { roundLoad } from "./progression";
-import type { Demand, Exercise, Frequency, HourMinute, Instant, IsoDate, Personality, PlanItem, ProgramDay, Session, SessionPlan, Template, Tone, Weekday } from "./types";
+import { DAY_LONG, formatDate, formatTime } from "./format";
+import { calibrateTemplates, loadFactor, roundLoad, startItem } from "./progression";
+import { addExerciseInWorkout, addSet, removeExerciseInWorkout, removeSet, setNote, setOne, setRemaining, swapInWorkout, toggleSuperset, toggleWarmup } from "./workout";
+import type { Demand, Exercise, Frequency, HourMinute, Instant, IsoDate, NotificationSettings, Personality, PlanItem, ProgramDay, Session, SessionPlan, Template, Tone, Weekday } from "./types";
 
 /**
  * Ce que le coach a le droit de changer, et dans quelles limites.
@@ -23,18 +22,29 @@ export type CoachAction =
   | { type: "use_template"; session: string; template: string }
   | { type: "lighten"; session: string }
   | { type: "move_session"; session: string; date: IsoDate; time?: HourMinute }
+  | { type: "add_session"; date: IsoDate; time: HourMinute; template?: string; name?: string; items?: ({ exercise: string } & Dose)[] }
   | ({ type: "update_template"; template: string; exercise: string } & Dose)
+  | { type: "edit_template"; template: string; name?: string; items?: ({ exercise: string } & Dose)[] }
+  | { type: "delete_template"; template: string }
+  | { type: "assign_template"; weekday: Weekday; template: string }
   | { type: "move_program_day"; from: Weekday; to: Weekday }
+  | { type: "set_program_time"; weekday?: Weekday; time: HourMinute }
   | { type: "remember"; text: string }
+  | { type: "forget_memory"; id: string }
   | { type: "intent"; name: string }
   | { type: "calibrate"; exercise: string; weightKg: number }
   | { type: "create_exercise"; id: string; name: string; muscle: string; equipment: string }
   | { type: "build_session"; session: string; name?: string; items: ({ exercise: string } & Dose)[] }
-  | { type: "create_template"; name: string; items: ({ exercise: string } & Dose)[] }
-  | { type: "set_setting"; key: string; value: string | number }
+  | { type: "create_template"; id?: string; name: string; items: ({ exercise: string } & Dose)[]; weekdays?: Weekday[] }
+  | { type: "set_setting"; key: string; value: string | number | boolean | number[] }
   | { type: "use_program"; program: string }
   // Pendant la séance : sans « exercise », l'action vise l'exercice en cours.
   | ({ type: "w_set"; exercise?: string } & Dose)
+  | ({ type: "w_set_one"; exercise?: string; set: number } & Dose)
+  | { type: "w_warmup"; exercise?: string; set?: number }
+  | { type: "w_superset"; exercise?: string }
+  | { type: "w_add_exercise"; exercise: string }
+  | { type: "w_remove_exercise"; exercise?: string }
   | { type: "w_add_set"; exercise?: string }
   | { type: "w_remove_set"; exercise?: string }
   | { type: "w_swap"; exercise?: string; with: string }
@@ -52,9 +62,15 @@ const TYPES = [
   "use_template",
   "lighten",
   "move_session",
+  "add_session",
   "update_template",
+  "edit_template",
+  "delete_template",
+  "assign_template",
   "move_program_day",
+  "set_program_time",
   "remember",
+  "forget_memory",
   "intent",
   "calibrate",
   "create_exercise",
@@ -63,6 +79,11 @@ const TYPES = [
   "set_setting",
   "use_program",
   "w_set",
+  "w_set_one",
+  "w_warmup",
+  "w_superset",
+  "w_add_exercise",
+  "w_remove_exercise",
   "w_add_set",
   "w_remove_set",
   "w_swap",
@@ -84,6 +105,12 @@ export interface SettingsPatch {
   quietFrom?: HourMinute;
   quietTo?: HourMinute;
   durationMin?: number;
+  gym?: string;
+  sportGoal?: string;
+  notifTone?: Tone | null;
+  notifIntensity?: NotificationSettings["intensity"];
+  sundayRecap?: boolean;
+  mutedWeekdays?: Weekday[];
 }
 
 const SETTING: Record<string, { label: string; values?: Record<string, string> }> = {
@@ -91,12 +118,18 @@ const SETTING: Record<string, { label: string; values?: Record<string, string> }
   tone: { label: "Ton", values: { pose: "posé", direct: "direct", sansfiltre: "sans filtre" } },
   demand: { label: "Exigence", values: { souple: "souple", normale: "normale", stricte: "stricte" } },
   frequency: { label: "Fréquence", values: { min: "minimale", normale: "normale", soutenue: "soutenue" } },
+  notifTone: { label: "Ton des relances", values: { coach: "celui du coach", pose: "posé", direct: "direct", sansfiltre: "sans filtre" } },
+  notifIntensity: { label: "Intensité des relances", values: { legere: "légère", normale: "normale", insistante: "insistante" } },
   quietFrom: { label: "Silence à partir de" },
   quietTo: { label: "Silence jusqu'à" },
   durationMin: { label: "Durée d'une séance" },
+  gym: { label: "Salle" },
+  sportGoal: { label: "Objectif sportif" },
+  sundayRecap: { label: "Bilan du dimanche" },
+  mutedWeekdays: { label: "Jours sans relance" },
 };
 
-/** Garde ce qui ressemble à une action ; le reste est ignoré. Cinq actions au plus par message. */
+/** Garde ce qui ressemble à une action ; le reste est ignoré. Vingt actions au plus par message. */
 export function parseActions(raw: unknown): CoachAction[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter((a): a is CoachAction => !!a && typeof a === "object" && TYPES.includes((a as { type?: string }).type ?? "")).slice(0, MAX_ACTIONS);
@@ -108,6 +141,8 @@ export interface ActionState {
   templates: Template[];
   program: ProgramDay[];
   exercises: Exercise[];
+  /** Identifiants des observations en mémoire (pour forget_memory). */
+  memoryIds?: string[];
   /** Programmes prêts à l'emploi que le coach peut proposer. */
   programs?: { id: string; name: string }[];
   /** Mode séance ouvert : la séance jouée et l'exercice à l'écran. */
@@ -121,18 +156,24 @@ export interface SessionChange {
 }
 
 export type DurableChange =
-  | { kind: "template"; templateId: string; name: string; items: PlanItem[]; lines: string[] }
+  | { kind: "template"; templateId: string; name: string; newName?: string; items: PlanItem[]; lines: string[] }
   | { kind: "templates"; title: string; templates: { id: string; items: PlanItem[] }[]; lines: string[] }
-  | { kind: "newTemplate"; name: string; items: PlanItem[]; lines: string[] }
+  | { kind: "newTemplate"; aliasId?: string; name: string; items: PlanItem[]; weekdays?: Weekday[]; lines: string[] }
+  | { kind: "assignTemplate"; weekday: Weekday; templateId: string; templateName: string }
+  | { kind: "deleteTemplate"; templateId: string; name: string }
   | { kind: "program"; from: Weekday; to: Weekday }
+  | { kind: "programTime"; weekday?: Weekday; time: HourMinute }
   | { kind: "readyProgram"; id: string; name: string };
 
 export interface ActionPlan {
   /** Séances modifiées, à appliquer tout de suite (annulables). */
   changes: SessionChange[];
+  /** Séances exceptionnelles ajoutées, à appliquer tout de suite (annulables). */
+  addedSessions: SessionChange[];
   /** Changements durables : ils demandent un accord. */
   durable: DurableChange[];
   memories: string[];
+  removedMemories: string[];
   /** Exercices créés à la demande : ajoutés à la bibliothèque. */
   exercises: Exercise[];
   /** Réglages changés, avec leur libellé : « Ton : posé ». */
@@ -147,6 +188,12 @@ export interface ActionPlan {
 }
 
 const inRange = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
+
+const validIsoDate = (d: unknown): d is IsoDate => {
+  if (typeof d !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  const dt = new Date(`${d}T12:00:00Z`);
+  return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === d;
+};
 
 /** Vérifie les bornes d'une dose et renvoie ce qui change ; une chaîne décrit le refus. */
 function doseOf(a: Dose): Dose | string {
@@ -209,7 +256,19 @@ const editable = (s: Session) => !s.log && ["prevue", "confirmee", "en_cours"].i
  * `planFor` donne le contenu actuel d'une séance (séance type et charges proposées comprises).
  */
 export function planActions(actions: CoachAction[], st: ActionState, planFor: (s: Session) => SessionPlan | null): ActionPlan {
-  const out: ActionPlan = { changes: [], durable: [], memories: [], exercises: [], settings: {}, settingLines: [], intent: null, workout: { session: null, lines: [], skip: false, rest: null }, rejected: [] };
+  const out: ActionPlan = {
+    changes: [],
+    addedSessions: [],
+    durable: [],
+    memories: [],
+    removedMemories: [],
+    exercises: [],
+    settings: {},
+    settingLines: [],
+    intent: null,
+    workout: { session: null, lines: [], skip: false, rest: null },
+    rejected: [],
+  };
   const today = st.now.slice(0, 10);
   // Niveau du compte : un exercice ajouté ou mis à la place d'un autre part d'une charge qui lui ressemble.
   const factor = loadFactor(st.templates, st.exercises);
@@ -262,6 +321,16 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
   const inWorkout = (a: CoachAction) => {
     const live = st.workout && (out.workout.session ?? st.sessions.find((x) => x.id === st.workout!.sessionId));
     if (!live?.plan || !live.log || live.status !== "en_cours") return void out.rejected.push("Ça se règle pendant une séance. Lance-la d'abord.");
+    if (a.type === "w_add_exercise") {
+      if (!known(a.exercise)) return void out.rejected.push("Je ne connais pas cet exercice.");
+      const to = exerciseOf(a.exercise, library);
+      const next = addExerciseInWorkout(live, to.id, library, factor);
+      if (!next) return void out.rejected.push(`${to.name} est déjà dans la séance, ou elle est complète.`);
+      out.workout.session = next;
+      const added = next.plan!.items.at(-1)!;
+      out.workout.lines.push(`Ajouté : ${to.name}, ${dose(added, to)}`);
+      return;
+    }
     const ref = "exercise" in a ? a.exercise : undefined;
     const i = ref ? live.plan.items.findIndex((x) => x.exerciseId === ref) : st.workout!.index;
     const it = live.plan.items[i];
@@ -271,10 +340,10 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
     const done = (next: Session | null, refusal: string, line?: (n: Session) => string) => {
       if (!next) return void out.rejected.push(refusal);
       out.workout.session = next;
-      const n = next.plan!.items[i]!;
-      const text = line ? line(next) : `${e.name} : ${before} → ${dose(n, exerciseOf(n.exerciseId, library))}`;
-      if (!line && before === dose(n, e)) return;
-      out.workout.lines.push(text);
+      const n = next.plan!.items[i];
+      const text = line ? line(next) : n ? `${e.name} : ${before} → ${dose(n, exerciseOf(n.exerciseId, library))}` : "";
+      if (!line && n && before === dose(n, e)) return;
+      if (text) out.workout.lines.push(text);
     };
     switch (a.type) {
       case "w_set": {
@@ -283,6 +352,33 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
         const { sets: _sets, ...patch } = fit(e, d);
         return done(setRemaining(live, i, patch), "");
       }
+      case "w_set_one": {
+        const d = doseOf(a);
+        if (typeof d === "string") return void out.rejected.push(`Hors limites : il faut ${d}.`);
+        const setIdx = inRange(a.set, 1, live.log[i]!.length) ? Math.round(a.set) - 1 : -1;
+        if (setIdx < 0) return void out.rejected.push(`Numéro de série invalide pour ${e.name}.`);
+        const { sets: _sets, ...patch } = fit(e, d);
+        if (!Object.keys(patch).length) return;
+        return done(setOne(live, i, setIdx, patch), "", () => `${e.name} · série ${setIdx + 1} modifiée`);
+      }
+      case "w_warmup": {
+        const setIdx =
+          a.set != null
+            ? inRange(a.set, 1, live.log[i]!.length)
+              ? Math.round(a.set) - 1
+              : -1
+            : live.log[i]!.findIndex((q) => !q.done);
+        if (setIdx < 0) return void out.rejected.push(`Numéro de série invalide pour ${e.name}.`);
+        return done(toggleWarmup(live, i, setIdx, library), `${e.name} : échauffement réservé aux exercices de force.`, (n) =>
+          `${e.name} · série ${setIdx + 1} ${n.log![i]![setIdx]!.warmup ? "en échauffement" : "en série de travail"}`,
+        );
+      }
+      case "w_superset":
+        return done(toggleSuperset(live, i, library), `${e.name} ne peut pas être lié en superset ici.`, (n) =>
+          n.plan!.items[i]!.superset ? `Superset activé : ${e.name} + ${name(n.plan!.items[i + 1]!.exerciseId)}` : `Superset retiré sur ${e.name}`,
+        );
+      case "w_remove_exercise":
+        return done(removeExerciseInWorkout(live, i), `${e.name} est déjà commencé ou est le seul exercice.`, () => `Retiré : ${e.name}`);
       case "w_add_set":
         return done(addSet(live, i, library), `${e.name} : pas de série en plus ici.`);
       case "w_remove_set":
@@ -329,12 +425,18 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
         break;
       }
       case "set_setting": {
-        const def = SETTING[a.key];
+        const def = typeof a.key === "string" && Object.hasOwn(SETTING, a.key) ? SETTING[a.key] : undefined;
         const v = a.value;
         if (a.key === "weeklyGoal" || a.key === "goal") out.rejected.push("Ton objectif hebdomadaire se signe : Paramètres, Profil.");
         else if (!def) out.rejected.push("Ce réglage ne se change pas d'ici.");
-        else if (def.values) {
-          if (typeof v !== "string" || !def.values[v]) out.rejected.push(`${def.label} : je ne connais pas ce choix.`);
+        else if (a.key === "notifTone") {
+          if (typeof v !== "string" || !def.values || !Object.hasOwn(def.values, v)) out.rejected.push(`${def.label} : je ne connais pas ce choix.`);
+          else {
+            out.settings.notifTone = v === "coach" ? null : (v as Tone);
+            out.settingLines.push(`${def.label} : ${def.values[v]}`);
+          }
+        } else if (def.values) {
+          if (typeof v !== "string" || !Object.hasOwn(def.values, v)) out.rejected.push(`${def.label} : je ne connais pas ce choix.`);
           else {
             (out.settings as Record<string, unknown>)[a.key] = v;
             out.settingLines.push(`${def.label} : ${def.values[v]}`);
@@ -344,6 +446,38 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
           else {
             out.settings.durationMin = Math.round(v / 15) * 15;
             out.settingLines.push(`${def.label} : ${out.settings.durationMin} min`);
+          }
+        } else if (a.key === "gym" || a.key === "sportGoal") {
+          const text = typeof v === "string" ? v.trim().slice(0, 50) : "";
+          if (text.length < 2) out.rejected.push(`${def.label} : valeur trop courte.`);
+          else {
+            out.settings[a.key] = text;
+            out.settingLines.push(`${def.label} : ${text}`);
+          }
+        } else if (a.key === "sundayRecap") {
+          const bool = typeof v === "boolean" ? v : v === "oui" || v === "true" ? true : v === "non" || v === "false" ? false : null;
+          if (bool === null) out.rejected.push(`${def.label} : oui ou non.`);
+          else {
+            out.settings.sundayRecap = bool;
+            out.settingLines.push(`${def.label} : ${bool ? "activé" : "désactivé"}`);
+          }
+        } else if (a.key === "mutedWeekdays") {
+          const arr = Array.isArray(v)
+            ? v
+            : typeof v === "string"
+              ? v.trim() === ""
+                ? []
+                : v
+                    .split(",")
+                    .map((x) => x.trim())
+                    .filter(Boolean)
+                    .map(Number)
+              : null;
+          if (!arr || arr.some((n) => !inRange(n, 0, 6))) out.rejected.push(`${def.label} : jours entre 0 (lundi) et 6 (dimanche).`);
+          else {
+            const uniq = [...new Set(arr.map((n) => Math.round(n) as Weekday))].sort((x, y) => x - y);
+            out.settings.mutedWeekdays = uniq;
+            out.settingLines.push(`${def.label} : ${uniq.length ? uniq.map((d) => DAY_LONG[d]).join(", ") : "aucun"}`);
           }
         } else if (typeof v !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) out.rejected.push(`${def.label} : il me faut une heure, comme 22:00.`);
         else {
@@ -396,10 +530,165 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
       case "create_template": {
         const label = typeof a.name === "string" ? a.name.trim().slice(0, 30) : "";
         const items = build(a.items);
+        const wantedDays = Array.isArray(a.weekdays)
+          ? [...new Set((a.weekdays as unknown[]).filter((d): d is number => inRange(d, 0, 6)).map((d) => Math.round(d) as Weekday))]
+          : [];
+        const weekdays = wantedDays.filter((d) => st.program.some((p) => p.weekday === d));
         if (label.length < 2) out.rejected.push("Il me faut un nom pour cette séance type.");
         else if (typeof items === "string") out.rejected.push(items);
         else if (st.templates.length >= 12) out.rejected.push("Tu as déjà beaucoup de séances types. Supprime-en une d'abord.");
-        else out.durable.push({ kind: "newTemplate", name: label, items, lines: listOf(items) });
+        else {
+          if (wantedDays.length > weekdays.length) out.rejected.push("Un ou plusieurs jours demandés ne sont pas dans ton programme.");
+          out.durable.push({
+            kind: "newTemplate",
+            ...(typeof a.id === "string" && a.id.trim() ? { aliasId: a.id.trim() } : {}),
+            name: label,
+            items,
+            ...(weekdays.length ? { weekdays } : {}),
+            lines: listOf(items),
+          });
+        }
+        break;
+      }
+      case "edit_template": {
+        const t = st.templates.find((x) => x.id === a.template);
+        if (!t) out.rejected.push("Je ne trouve pas cette séance type.");
+        else {
+          const prev = out.durable.find((x) => x.kind === "template" && x.templateId === t.id) as Extract<DurableChange, { kind: "template" }> | undefined;
+          const newName = typeof a.name === "string" && a.name.trim().length >= 2 ? a.name.trim().slice(0, 30) : undefined;
+          const items = a.items ? build(a.items) : (prev?.items ?? t.items);
+          if (typeof items === "string") out.rejected.push(items);
+          else {
+            const nameLine = newName && newName !== t.name ? [`Nom : ${t.name} → ${newName}`] : [];
+            const lines = [...nameLine, ...(a.items ? listOf(items) : prev ? prev.lines : [])];
+            if (!lines.length) break;
+            if (prev) {
+              prev.items = items;
+              if (newName) prev.newName = newName;
+              prev.lines = lines;
+            } else out.durable.push({ kind: "template", templateId: t.id, name: t.name, ...(newName ? { newName } : {}), items, lines });
+          }
+        }
+        break;
+      }
+      case "delete_template": {
+        const t = st.templates.find((x) => x.id === a.template);
+        const pendingDeletes = out.durable.filter((d) => d.kind === "deleteTemplate").length;
+        if (!t) out.rejected.push("Je ne trouve pas cette séance type.");
+        else if (out.durable.some((d) => d.kind === "deleteTemplate" && d.templateId === t.id)) break;
+        else if (st.templates.length - pendingDeletes <= 1) out.rejected.push("Garde au moins une séance type.");
+        else {
+          out.durable.push({ kind: "deleteTemplate", templateId: t.id, name: t.name });
+        }
+        break;
+      }
+      case "assign_template": {
+        if (!inRange(a.weekday, 0, 6) || !st.program.some((p) => p.weekday === a.weekday)) {
+          out.rejected.push("Ce jour n'est pas dans ton programme.");
+          break;
+        }
+        const day = Math.round(a.weekday) as Weekday;
+        // Fusionne dans la proposition de création si la séance type vient d'être créée dans le même message.
+        const created = out.durable.find(
+          (d): d is Extract<DurableChange, { kind: "newTemplate" }> =>
+            d.kind === "newTemplate" && (d.aliasId === a.template || d.name.toLowerCase() === String(a.template ?? "").toLowerCase()),
+        );
+        if (created) {
+          const list = created.weekdays ?? [];
+          if (!list.includes(day)) created.weekdays = [...list, day];
+          break;
+        }
+        const t = st.templates.find((x) => x.id === a.template);
+        if (!t) out.rejected.push("Je ne trouve pas cette séance type.");
+        else out.durable.push({ kind: "assignTemplate", weekday: day, templateId: t.id, templateName: t.name });
+        break;
+      }
+      case "set_program_time": {
+        if (typeof a.time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(a.time)) {
+          out.rejected.push("Il me faut une heure valide, comme 18:30.");
+          break;
+        }
+        if (a.weekday != null) {
+          if (!inRange(a.weekday, 0, 6) || !st.program.some((p) => p.weekday === a.weekday)) {
+            out.rejected.push("Ce jour n'est pas dans ton programme.");
+            break;
+          }
+          out.durable.push({ kind: "programTime", weekday: Math.round(a.weekday) as Weekday, time: a.time });
+        } else {
+          if (!st.program.length) out.rejected.push("Ton programme est vide.");
+          else out.durable.push({ kind: "programTime", time: a.time });
+        }
+        break;
+      }
+      case "add_session": {
+        const time = a.time;
+        if (!validIsoDate(a.date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time ?? "")) {
+          out.rejected.push("Date ou heure invalide pour cette séance.");
+          break;
+        }
+        if (minutesBetween(st.now, instant(a.date, time)) <= 0) {
+          out.rejected.push("Je n'ajoute pas une séance dans le passé.");
+          break;
+        }
+        if (minutesBetween(st.now, instant(a.date, time)) > 60 * 24 * 28) {
+          out.rejected.push("Pas plus de quatre semaines à l'avance.");
+          break;
+        }
+        if (st.sessions.some((x) => x.date === a.date && x.status !== "reportee") || out.addedSessions.some((x) => x.session.date === a.date)) {
+          out.rejected.push("Tu as déjà une séance prévue ce jour-là.");
+          break;
+        }
+        let plan: SessionPlan | undefined;
+        let templateId: string | undefined;
+        let lines: string[] = [`${formatDate(a.date)}, ${formatTime(time)}`];
+        if (a.items?.length) {
+          const items = build(a.items);
+          if (typeof items === "string") {
+            out.rejected.push(items);
+            break;
+          }
+          const label = typeof a.name === "string" && a.name.trim() ? a.name.trim().slice(0, 30) : "Séance libre";
+          plan = { name: label, items, accepted: true, source: "coach+" };
+          lines = [`${formatDate(a.date)}, ${formatTime(time)} · ${label}`, ...listOf(items)];
+        } else if (a.template) {
+          const created = out.durable.find(
+            (d): d is Extract<DurableChange, { kind: "newTemplate" }> =>
+              d.kind === "newTemplate" && (d.aliasId === a.template || d.name.toLowerCase() === String(a.template).toLowerCase()),
+          );
+          const t = st.templates.find((x) => x.id === a.template);
+          if (!t && !created) {
+            out.rejected.push("Je ne trouve pas cette séance type.");
+            break;
+          }
+          const tplName = created ? created.name : t!.name;
+          const tplItems = (created ? created.items : t!.items).map((i) => ({ ...i }));
+          if (t) templateId = t.id;
+          plan = { ...(t ? { templateId: t.id } : {}), name: tplName, items: tplItems, accepted: true, source: "coach+" };
+          lines = [`${formatDate(a.date)}, ${formatTime(time)} · ${tplName}`, ...listOf(tplItems)];
+        }
+        let seq = 1;
+        while (
+          st.sessions.some((x) => x.id === `e-${a.date}-${seq}`) ||
+          out.addedSessions.some((x) => x.session.id === `e-${a.date}-${seq}`)
+        ) {
+          seq++;
+        }
+        const session: Session = {
+          id: `e-${a.date}-${seq}`,
+          date: a.date,
+          time,
+          status: "prevue",
+          extra: true,
+          ...(templateId ? { templateId } : {}),
+          ...(plan ? { plan } : {}),
+        };
+        out.addedSessions.push({ session, lines });
+        break;
+      }
+      case "forget_memory": {
+        const id = typeof a.id === "string" ? a.id.trim() : "";
+        if (!id || (st.memoryIds && !st.memoryIds.includes(id))) out.rejected.push("Je ne retrouve pas cette observation en mémoire.");
+        else if (!out.removedMemories.includes(id)) out.removedMemories.push(id);
         break;
       }
       case "build_session": {
@@ -420,7 +709,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
         break;
       }
       case "move_program_day": {
-        if (!inRange(a.from, 0, 6) || !inRange(a.to, 0, 6) || a.from === a.to) out.rejected.push("Ce changement de jour n'est pas clair.");
+        if (!inRange(a.from, 0, 6) || !inRange(a.to, 0, 6) || !Number.isInteger(a.from) || !Number.isInteger(a.to) || a.from === a.to) out.rejected.push("Ce changement de jour n'est pas clair.");
         else if (!st.program.some((p) => p.weekday === a.from)) out.rejected.push("Ce jour n'est pas dans ton programme.");
         else if (st.program.some((p) => p.weekday === a.to)) out.rejected.push("Tu as déjà une séance ce jour-là dans ton programme.");
         else out.durable.push({ kind: "program", from: a.from, to: a.to });
@@ -454,7 +743,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
         const s = sessionOf(a.session);
         const time = a.time ?? (typeof s === "string" ? "19:30" : s.time);
         if (typeof s === "string") out.rejected.push(s);
-        else if (!/^\d{4}-\d{2}-\d{2}$/.test(a.date ?? "") || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || Number.isNaN(Date.parse(a.date))) out.rejected.push("Cette date ou cette heure n'est pas claire.");
+        else if (!validIsoDate(a.date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) out.rejected.push("Cette date ou cette heure n'est pas claire.");
         else if (s.status !== "prevue" || minutesBetween(st.now, instant(s.date, s.time)) <= 1440)
           // À moins de 24 h, déplacer est un report : il se donne avec sa raison, et il compte.
           out.rejected.push("À moins de 24 h de la séance, c'est un report. Passe par « Je reporte » : je veux la raison.");
@@ -491,12 +780,18 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
             w.items = next;
           }
         } else if (c.type === "use_template") {
+          const created = out.durable.find(
+            (d): d is Extract<DurableChange, { kind: "newTemplate" }> =>
+              d.kind === "newTemplate" && (d.aliasId === c.template || d.name.toLowerCase() === String(c.template ?? "").toLowerCase()),
+          );
           const t = st.templates.find((x) => x.id === c.template);
-          if (!t) out.rejected.push("Je ne trouve pas cette séance type.");
+          if (!t && !created) out.rejected.push("Je ne trouve pas cette séance type.");
           else {
-            w.lines.push(`${w.plan.name} → ${t.name}`);
-            w.plan = { ...w.plan, templateId: t.id, name: t.name };
-            w.items = t.items.map((i) => ({ ...i }));
+            const tplName = created ? created.name : t!.name;
+            const tplItems = (created ? created.items : t!.items).map((i) => ({ ...i }));
+            w.lines.push(`${w.plan.name} → ${tplName}`);
+            w.plan = { ...w.plan, templateId: t?.id, name: tplName };
+            w.items = tplItems;
           }
         } else if (!known(c.exercise)) out.rejected.push("Je ne connais pas cet exercice. Ajoute-le dans Séances, puis redemande.");
         else {

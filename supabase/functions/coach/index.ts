@@ -6,7 +6,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import { chatMessages, parseCoachReply, sanitizeCoachRequest } from "../_shared/core.js";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
-const MAX_BODY_BYTES = 65_536;
+const MAX_BODY_BYTES = 98_304;
 const DEFAULT_DAILY_LIMIT = 50;
 
 Deno.serve(async (req) => {
@@ -29,7 +29,7 @@ Deno.serve(async (req) => {
   const { data: authData, error: authErr } = await db.auth.getUser(token);
   if (authErr || !authData?.user) return Response.json({ error: "interdit" }, { status: 401, headers: cors });
 
-  // 2. Taille brute maximale (64 Ko).
+  // 2. Taille brute maximale (96 Ko).
   const raw = await req.text();
   if (raw.length > MAX_BODY_BYTES) return Response.json({ error: "trop_long" }, { status: 413, headers: cors });
 

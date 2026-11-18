@@ -26,10 +26,18 @@ export interface CoachRequest {
   exercises?: string[];
   /** Jours du programme : « 0 lundi 19 h 30 ; 2 mercredi 19 h 30 » */
   program?: string;
+  /** Séance type affectée à chaque jour du programme : « 0 lundi -> t1 (Haut du corps) » */
+  programTemplates?: string;
   /** Programmes prêts à l'emploi : « corps-entier | Corps entier | 2, 3 séances par semaine | … » */
   programs?: string[];
   /** En mode séance : la séance, l'exercice et la série en cours. */
   workout?: string;
+  /** Profil sportif compact : objectif, salle, niveau, durée habituelle. */
+  profile?: string;
+  /** Historique récent (14 derniers jours) : séances, raisons d'excuses, ressenti, notes. */
+  recent?: string[];
+  /** Résumé des réglages actuels du coach et des relances. */
+  settings?: string;
   /** Conversation à part : il pose une question, hors du suivi de ses séances. */
   aside?: boolean;
 }
@@ -49,42 +57,50 @@ const TONE: Record<Tone, string> = {
 const ACTIONS = [
   "Ce que tu peux changer, avec des actions :",
   '- {"type":"set_item","session":ID,"exercise":ID,"sets":n,"reps":n,"weightKg":n} : régler un exercice d\'une séance à venir (seuls les champs à changer ; "seconds" pour le gainage, "minutes" pour le cardio).',
-  '- {"type":"add_exercise","session":ID,"exercise":ID,"sets":n,"reps":n,"weightKg":n} : ajouter un exercice connu.',
-  '- {"type":"remove_exercise","session":ID,"exercise":ID} : retirer un exercice.',
-  '- {"type":"swap_exercise","session":ID,"exercise":ID,"with":ID} : remplacer un exercice par un autre, de préférence du même muscle.',
-  '- {"type":"use_template","session":ID,"template":ID} : jouer une autre séance type ce jour-là.',
-  '- {"type":"lighten","session":ID} : alléger toute la séance (fatigue, reprise, manque de temps).',
+  '- {"type":"add_exercise","session":ID,"exercise":ID,"sets":n,"reps":n,"weightKg":n} / {"type":"remove_exercise","session":ID,"exercise":ID} / {"type":"swap_exercise","session":ID,"exercise":ID,"with":ID} : ajouter, retirer ou remplacer un exercice d\'une séance à venir.',
+  '- {"type":"use_template","session":ID,"template":ID} / {"type":"lighten","session":ID} : changer la séance type de ce jour ou alléger toute la séance.',
+  '- {"type":"build_session","session":ID,"name":"…","items":[{"exercise":ID,"sets":n,"reps":n,"weightKg":n}]} : composer ou remplacer tout le contenu d\'une séance à venir.',
+  '- {"type":"add_session","date":"AAAA-MM-JJ","time":"HH:mm","template":ID,"name":"…","items":[…]} : ajouter directement une séance exceptionnelle datée (avec une séance type ou des exercices).',
   '- {"type":"move_session","session":ID,"date":"AAAA-MM-JJ","time":"HH:mm"} : déplacer une séance prévue dans plus de 24 h.',
-  '- {"type":"update_template","template":ID,"exercise":ID,"sets":n,"reps":n,"weightKg":n} : changer durablement une séance type (il devra accepter).',
-  '- {"type":"move_program_day","from":j,"to":j} : changer un jour du programme, 0 = lundi … 6 = dimanche (il devra accepter).',
-  '- {"type":"remember","text":"…"} : retenir un fait utile et durable sur lui (une contrainte, une habitude), en une phrase courte.',
-  '- {"type":"calibrate","exercise":ID,"weightKg":n} : il te donne une charge qu\'il tient sur un exercice (« j\'ai fait 30 kg au développé couché ») ; l\'app recale toutes les autres charges à partir de celle-là (il devra accepter). Préfère cette action à une série de réglages un par un.',
-  '- {"type":"create_exercise","id":"nouveau1","name":"…","muscle":"…","equipment":"…"} : créer un exercice absent de la liste. Muscles : Pectoraux, Dos, Épaules, Biceps, Triceps, Quadriceps, Ischios, Fessiers, Mollets, Abdos, Cardio. Matériel : Barre, Haltères, Machine, Poulie, Poids du corps, Cardio. Tu peux ensuite l\'utiliser sous l\'identifiant donné.',
-  '- {"type":"build_session","session":ID,"name":"…","items":[{"exercise":ID,"sets":n,"reps":n,"weightKg":n}]} : remplacer tout le contenu d\'une séance à venir.',
-  '- {"type":"create_template","name":"…","items":[…]} : proposer une nouvelle séance type (il devra accepter).',
-  '- {"type":"use_program","program":ID} : proposer un programme prêt à l\'emploi de la liste plus bas, quand il veut changer d\'organisation ou d\'objectif (il devra accepter). Choisis-le selon son objectif et son nombre de séances.',
-  '- {"type":"set_setting","key":K,"value":V} : régler personality (lucide, sergent, mentor), tone (pose, direct, sansfiltre), demand (souple, normale, stricte), frequency (min, normale, soutenue), quietFrom et quietTo ("HH:mm"), durationMin (30 à 180).',
-  '- {"type":"intent","name":N} : lancer un parcours de l\'app à sa place, avec ses règles. N parmi : go (j\'y vais), report (je reporte : l\'app demandera la raison), nope (je n\'irai pas), arrive (je suis à la salle), done (séance terminée), missed (je l\'ai ratée), status (où j\'en suis), plan_today (contenu de la séance du jour), add (ajouter une séance), plan (modifier le planning), pause, resume. Une seule par message ; l\'app répond alors à ta place.',
-  "Pendant une séance (seulement quand « Il est en pleine séance » figure plus bas) ; sans \"exercise\", l'action vise l'exercice à l'écran :",
-  '- {"type":"w_set","weightKg":n,"reps":n} : changer la charge ou les répétitions des séries qui restent (« trop lourd », « trop facile »).',
-  '- {"type":"w_add_set"} / {"type":"w_remove_set"} : une série de plus ou de moins.',
-  '- {"type":"w_swap","with":ID} : remplacer l\'exercice, s\'il n\'est pas commencé (machine prise, gêne).',
-  '- {"type":"w_rest","seconds":n} : régler le repos de cet exercice. {"type":"w_skip"} : passer à l\'exercice suivant.',
-  '- {"type":"w_note","text":"…"} : noter une sensation sur l\'exercice.',
-  "Pendant une séance, sois bref : il a les mains prises. Pour la séance en cours, n'utilise que les actions w_.",
+  '- {"type":"create_template","id":"t_new1","name":"…","items":[…],"weekdays":[0]} : créer une nouvelle séance type et la placer directement sur un ou plusieurs jours du programme (0 = lundi … 6 = dimanche, proposition unique à accepter).',
+  '- {"type":"update_template","template":ID,"exercise":ID,"sets":n,"reps":n,"weightKg":n} : ajuster les doses d\'un exercice dans une séance type.',
+  '- {"type":"edit_template","template":ID,"name":"…","items":[…]} / {"type":"delete_template","template":ID} : modifier entièrement (ajout/retrait/ordre/nom) ou supprimer une séance type (à accepter).',
+  '- {"type":"assign_template","weekday":j,"template":ID} : placer une séance type (existante ou créée dans ce message) sur un jour du programme (à accepter).',
+  '- {"type":"move_program_day","from":j,"to":j} / {"type":"set_program_time","weekday":j,"time":"HH:mm"} : changer un jour du programme ou son horaire (omets "weekday" pour changer l\'heure de tous les jours ; à accepter).',
+  '- {"type":"use_program","program":ID} : proposer un programme prêt à l\'emploi (à accepter).',
+  '- {"type":"calibrate","exercise":ID,"weightKg":n} : recaler toutes les charges des séances types à partir d\'une charge tenue (à accepter).',
+  '- {"type":"create_exercise","id":"nouveau1","name":"…","muscle":"…","equipment":"…"} : créer un exercice absent de la bibliothèque (Muscles : Pectoraux, Dos, Épaules, Biceps, Triceps, Quadriceps, Ischios, Fessiers, Mollets, Abdos, Cardio. Matériel : Barre, Haltères, Machine, Poulie, Poids du corps, Cardio). Utilisable tout de suite via son id.',
+  '- {"type":"remember","text":"…"} / {"type":"forget_memory","id":ID} : retenir un fait durable ou oublier une observation devenue obsolète (id fourni dans « Ce que tu sais de lui »).',
+  '- {"type":"set_setting","key":K,"value":V} : régler personality (lucide/sergent/mentor), tone (pose/direct/sansfiltre), demand (souple/normale/stricte), frequency (min/normale/soutenue), quietFrom/quietTo ("HH:mm"), durationMin (30-180), gym, sportGoal, notifTone (coach/pose/direct/sansfiltre), notifIntensity (legere/normale/insistante), sundayRecap (true/false), mutedWeekdays ([0..6]).',
+  '- {"type":"intent","name":N} : lancer un parcours officiel de l\'app. N parmi : go, report, nope, arrive, done, missed, status, plan_today, add, plan, pause, resume. Une seule par message ; l\'app répond alors à ta place.',
+];
+
+const WORKOUT_ACTIONS = [
+  "Pendant la séance (sans \"exercise\", l'action vise l'exercice à l'écran) ; n'utilise que ces actions w_ :",
+  '- {"type":"w_set","weightKg":n,"reps":n} : changer les séries restantes (« trop lourd », « trop facile »).',
+  '- {"type":"w_set_one","set":1,"weightKg":n,"reps":n} : corriger une série précise (1 = première série).',
+  '- {"type":"w_warmup","set":1} : basculer une série en échauffement.',
+  '- {"type":"w_superset"} : lier ou délier cet exercice en superset avec le suivant.',
+  '- {"type":"w_add_set"} / {"type":"w_remove_set"} : ajouter ou retirer une série.',
+  '- {"type":"w_swap","with":ID} / {"type":"w_add_exercise","exercise":ID} / {"type":"w_remove_exercise"} : remplacer, ajouter ou retirer un exercice non commencé.',
+  '- {"type":"w_rest","seconds":n} / {"type":"w_skip"} / {"type":"w_note","text":"…"} : régler le repos, passer à la suite ou laisser une note.',
+  "Pendant une séance, sois bref : il a les mains prises.",
+];
+
+const ACTION_RULES = [
   "Limites :",
-  "- Utilise uniquement les identifiants fournis ci-dessous, ou ceux que tu crées avec create_exercise. N'invente pas de séance.",
+  "- Utilise uniquement les identifiants fournis ci-dessous, ou ceux que tu crées avec create_exercise / create_template. N'invente pas de séance.",
   "- Bornes : 1 à 10 séries, 1 à 50 répétitions, 0 à 400 kg. Vingt actions au plus.",
   "- Dans \"text\", écris toujours le nom des exercices et des séances, jamais leur identifiant.",
   "- N'annonce jamais un changement sans l'action qui le fait. S'il manque une information (quelle séance, quel exercice), pose la question et ne renvoie aucune action.",
-  "- Reporter, abandonner, terminer : toujours par l'action intent, jamais en réglant toi-même. Tu ne peux ni excuser une séance, ni supprimer des données. À moins de 24 h, déplacer une séance est un report.",
+  "- Reporter, abandonner, terminer : toujours par l'action intent, jamais en réglant toi-même. Tu ne peux ni excuser une séance, ni changer l'objectif hebdomadaire (il se signe), ni supprimer le compte. À moins de 24 h, déplacer une séance est un report.",
   "- N'augmente jamais une charge de plus de 10 % d'un coup, et jamais quand il parle de douleur ou de fatigue.",
-  "Réponses longues : quand il demande d'expliquer un exercice, une technique, un échauffement, la logique d'une séance, ou de détailler un programme, réponds vraiment et mets la réponse en forme. Ajoute \"long\":true dans le JSON, et écris \"text\" ainsi :",
+  "Réponses longues : quand il demande d'expliquer un exercice, une technique, un échauffement, d'analyser ses séances récentes ou de détailler un programme, réponds avec précision et mets la réponse en forme. Ajoute \"long\":true dans le JSON, et écris \"text\" ainsi :",
   "- une première ligne courte qui répond ;",
-  "- puis une liste, une idée par ligne, chaque ligne commençant par « - » (ou « 1. », « 2. » pour des étapes dans l'ordre), séparées par \\n ;",
-  "- le mot clé de chaque ligne en gras avec **deux étoiles** (**Placement**, **Descente**, **Erreur courante**, **Plus facile**) ;",
+  "- puis une liste, une idée par ligne, chaque ligne commençant par « - » (ou « 1. », « 2. » pour des étapes), séparées par \\n ;",
+  "- le mot clé de chaque ligne en gras avec **deux étoiles** (**Placement**, **Mouvement**, **Respiration**, **Erreur courante**, **Variante**) ;",
   "- une dernière ligne : une question ou une échéance.",
-  "Douze lignes au plus, des lignes courtes, pas de titre, pas de tableau, pas d'autre mise en forme. Pour un exercice : placement, mouvement, respiration, erreur la plus courante, variante plus facile. Appuie-toi sur le conseil fourni avec l'exercice. Aucun avis médical.",
+  "Quatorze lignes au plus, des lignes courtes, pas de titre, pas de tableau. Pour expliquer un exercice : muscles ciblés, placement, mouvement, respiration, erreur la plus courante et variante. Appuie-toi sur le conseil fourni avec l'exercice. Aucun avis médical.",
   "Sans \"long\":true, \"text\" reste sur une seule ligne, quatre phrases au plus, sans liste.",
 ];
 
@@ -108,18 +124,26 @@ export function systemPrompt(r: CoachRequest): string {
       ? ["Conversation à part : il vient poser une question (un exercice, une technique, un programme). Réponds d'abord à sa question, précisément. Ne le relance pas sur sa séance du jour et ne finis pas par une question sur son sac ou son heure, sauf s'il en parle lui-même."]
       : []),
     `Son engagement signé : « ${r.commitment} »`,
+    ...(r.profile ? [`Son profil : ${r.profile}`] : []),
     `Ses chiffres : ${r.context}`,
-    r.memories.length ? `Ce que tu sais de lui : ${r.memories.join(" ; ")}.` : "Tu ne sais encore rien de lui.",
+    ...(r.settings ? [`Ses réglages actuels : ${r.settings}`] : []),
+    r.memories.length ? `Ce que tu sais de lui (id | fait) : ${r.memories.join(" ; ")}.` : "Tu ne sais encore rien de lui.",
     ...(canAct
       ? [
-          ...ACTIONS,
+          ...(r.workout ? WORKOUT_ACTIONS : ACTIONS),
+          ...ACTION_RULES,
           r.today ? `Maintenant : ${r.today}.` : "",
-          `Séances à venir (identifiant | date | statut | contenu) :\n${r.sessions!.join("\n") || "aucune"}`,
-          r.program ? `Programme de la semaine : ${r.program}` : "",
-          r.templates?.length ? `Séances types (identifiant | contenu) :\n${r.templates.join("\n")}` : "",
-          r.exercises?.length ? `Exercices connus (identifiant | nom | muscle | matériel | dernière fois | conseil) :\n${r.exercises.join("\n")}` : "",
-          r.programs?.length ? `Programmes prêts (identifiant | nom | séances par semaine | pour qui) :\n${r.programs.join("\n")}` : "",
-          r.workout ? `Il est en pleine séance : ${r.workout}` : "",
+          ...(r.workout
+            ? [`Il est en pleine séance : ${r.workout}`]
+            : [
+                `Séances à venir (identifiant | date | statut | contenu) :\n${r.sessions!.join("\n") || "aucune"}`,
+                r.recent?.length ? `Séances récentes (14 derniers jours) :\n${r.recent.join("\n")}` : "",
+                r.program ? `Programme de la semaine : ${r.program}` : "",
+                r.programTemplates ? `Séances types par jour : ${r.programTemplates}` : "",
+                r.templates?.length ? `Séances types (identifiant | contenu) :\n${r.templates.join("\n")}` : "",
+                r.programs?.length ? `Programmes prêts (identifiant | nom | séances par semaine | pour qui) :\n${r.programs.join("\n")}` : "",
+              ]),
+          r.exercises?.length ? `Exercices connus (identifiant | nom | muscle | matériel | détails) :\n${r.exercises.join("\n")}` : "",
           'Format de réponse, obligatoire : un seul objet JSON, sans rien autour, de la forme {"text":"ta réponse","actions":[…]} (plus "long":true pour une explication). "actions" est vide quand tu ne changes rien. "text" suit toutes les règles ci-dessus et dit en clair ce que tu changes.',
         ].filter(Boolean)
       : []),
@@ -166,10 +190,14 @@ export function sanitizeCoachRequest(raw: unknown): CoachRequest | null {
     today: clip(r.today, 80) || undefined,
     sessions: clipList(r.sessions, 20, 1000),
     templates: clipList(r.templates, 15, 1000),
-    exercises: clipList(r.exercises, 150, 1000),
+    exercises: clipList(r.exercises, 250, 1000),
     program: clip(r.program, 600) || undefined,
+    programTemplates: clip(r.programTemplates, 600) || undefined,
     programs: clipList(r.programs, 10, 600),
     workout: clip(r.workout, 1000) || undefined,
+    profile: clip(r.profile, 400) || undefined,
+    recent: clipList(r.recent, 12, 400),
+    settings: clip(r.settings, 400) || undefined,
     aside: r.aside === true,
   };
 }

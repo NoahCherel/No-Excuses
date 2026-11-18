@@ -23,6 +23,13 @@ describe("texte libre reconnu par mots-clés", () => {
   it("santé d'abord : la maladie passe avant la fatigue", () => {
     expect(parseIntent("Crevé et malade")).toBe("sick");
   });
+
+  it("santé d'abord : douleur, blessure et maladie restent toujours en local, même avec un exercice ou une demande de changement", () => {
+    expect(parseIntent("J'ai mal au dos")).toBe("hurt");
+    expect(parseIntent("Je me suis blessé au squat")).toBe("hurt");
+    expect(parseIntent("J'ai un peu mal au genou au squat, remplace-le par de la presse")).toBe("hurt");
+    expect(parseIntent("J'ai de la fièvre, change ma séance")).toBe("sick");
+  });
 });
 
 const ctx = (p: Partial<QuickContext> = {}): QuickContext => ({

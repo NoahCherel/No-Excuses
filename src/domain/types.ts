@@ -243,10 +243,16 @@ type ThreadEntry =
       /** Un jour du programme qui change, ou le nouveau contenu d'une séance type. */
       change:
         | { from: Weekday; to: Weekday }
-        | { templateId: string; items: PlanItem[] }
+        | { templateId: string; name?: string; items: PlanItem[] }
         /** Plusieurs séances types d'un coup (recalage des charges). */
         | { templates: { id: string; items: PlanItem[] }[] }
-        | { newTemplate: { name: string; items: PlanItem[] } }
+        | { newTemplate: { name: string; items: PlanItem[]; weekdays?: Weekday[] } }
+        /** Affecter une séance type à un jour du programme. */
+        | { assignTemplate: { weekday: Weekday; templateId: string } }
+        /** Supprimer une séance type. */
+        | { deleteTemplateId: string }
+        /** Changer l'horaire d'un jour (ou de tous les jours) du programme. */
+        | { programTime: { weekday?: Weekday; time: HourMinute } }
         /** Un programme prêt à l'emploi à mettre en place. */
         | { programId: string };
       lines?: string[];

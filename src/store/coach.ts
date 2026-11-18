@@ -4,12 +4,13 @@ import { MISSED_REPLIES, parseIntent, type Intent, type Suggestion } from "@/coa
 import { FEEL_WORD, R, type ReplyContext } from "@/coach/replies";
 import { parseActions, planActions, type CoachAction } from "@/domain/coachActions";
 import { threadOf, withoutConversation } from "@/domain/conversations";
-import { dose, estimatedDuration, exerciseNamed, exerciseOf, exercisesLabel, kg } from "@/domain/content";
+import { dose, estimatedDuration, exerciseNamed, exerciseOf, exercisesLabel, exercisesMentioned, kg } from "@/domain/content";
 import { addDays, addMinutes, instant, instantDate, instantTime, minutesBetween, weekday } from "@/domain/dates";
 import { excusedReview, excuseEntries } from "@/domain/excuses";
 import { capitalize, DAY_LONG, formatDate, formatDuration, formatTime } from "@/domain/format";
 import { moveProgramDay } from "@/domain/program";
 import { lastPerf, roundLoad } from "@/domain/progression";
+import { applyIntensity } from "@/domain/reminders";
 import { reportOptions } from "@/domain/reports";
 import { focusText } from "@/domain/workout";
 import { statusMeta } from "@/domain/status";
@@ -17,6 +18,7 @@ import type { ConstraintMotive, ExcuseReason, Feel, Memory, PlanItem, Session, T
 import type { CoachReply, CoachRequest } from "@/server/coach";
 import {
   applyQuiet,
+  checkArrivalGps,
   doReport,
   newId,
   openSheet,
@@ -28,7 +30,7 @@ import {
   type Undo,
 } from "./app";
 import { deriveStats } from "./derived";
-import { installReadyProgram, proposedPlan, updateTemplate } from "./planning";
+import { currentLevel, installReadyProgram, proposedPlan, updateTemplate } from "./planning";
 import { resumeNow } from "./settings";
 import { canPlan, setRestOf, useWorkoutUi } from "./workout";
 
@@ -206,9 +208,9 @@ export function retry(itemId: string) {
 
 function answerFreeText(text: string) {
   const intent = parseIntent(text);
-  // Avec un adaptateur IA, la réponse libre et les changements de contenu viennent de lui ;
-  // les statuts de séance (j'y vais, report, abandon, santé) restent pilotés ici.
-  if (aiCoach && ["other", "lighten", "harder", "explain", "edit_plan"].includes(intent)) {
+  // Santé d'abord (CLAUDE.md) : douleur, blessure et maladie ne vont jamais à l'IA.
+  // Tout le reste du texte libre part vers l'IA quand elle est disponible.
+  if (aiCoach && intent !== "sick" && intent !== "hurt") {
     const s = get();
     set({ typing: true });
     aiCoach
@@ -219,13 +221,13 @@ function answerFreeText(text: string) {
         tone: s.coach.tone,
         firstName: s.profile.firstName,
         commitment: s.commitment.text,
-        memories: s.memories.slice(0, 12).map((m) => m.text),
+        memories: s.memories.slice(0, 15).map((m) => `${m.id} | ${m.text}`),
         aside: !!s.conv && !s.conv.startsWith("w-"),
         history: threadOf(s.thread, s.conv)
           .filter((x) => x.kind === "coach" || x.kind === "me")
           .slice(-11, -1)
           .map((x) => ({ role: x.kind === "me" ? ("user" as const) : ("assistant" as const), content: (x as { text: string }).text })),
-        ...actionContext(),
+        ...actionContext(text),
       })
       .then(applyReply)
       .catch(() => runIntent(intent));
@@ -238,33 +240,93 @@ function answerFreeText(text: string) {
 
 const itemsText = (items: PlanItem[]) => {
   const lib = get().exercises;
-  return items.map((i) => `${i.exerciseId} ${dose(i, exerciseOf(i.exerciseId, lib))}`).join(" ; ");
+  return items.map((i) => `${i.exerciseId} ${dose(i, exerciseOf(i.exerciseId, lib))}${i.note ? ` [note: ${i.note}]` : ""}`).join(" ; ");
 };
 
-/** Ce que le coach doit connaître pour proposer un changement : séances à venir, séances types, exercices. */
-export function actionContext(): Pick<CoachRequest, "today" | "sessions" | "templates" | "exercises" | "program" | "programs" | "workout"> {
+/** Ce que le coach doit connaître pour proposer un changement : séances, programme, historique récent et exercices. */
+export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "sessions" | "templates" | "exercises" | "program" | "programTemplates" | "programs" | "workout" | "profile" | "recent" | "settings"> {
   const s = get();
   const day = instantDate(s.now);
+  const f = workoutFocus();
+  const playing = f && s.sessions.find((x) => x.id === f.sessionId);
+
+  // En mode séance : contexte resserré (exercices de la séance + remplaçants de même muscle) pour garder des réponses rapides.
+  if (playing) {
+    const curIds = new Set(playing.plan!.items.map((i) => i.exerciseId));
+    const curMuscles = new Set(playing.plan!.items.flatMap((i) => {
+      const ex = exerciseOf(i.exerciseId, s.exercises);
+      return [ex.muscle, ...ex.secondary];
+    }));
+    const mentioned = new Set(exercisesMentioned(messageText, s.exercises).map((e) => e.id));
+    const relevant = s.exercises.filter((e) => curIds.has(e.id) || mentioned.has(e.id) || curMuscles.has(e.muscle));
+    return {
+      today: `${DAY_LONG[weekday(day)]} ${day}, ${formatTime(instantTime(s.now))}`,
+      sessions: [],
+      workout: `${playing.plan?.name}. ${focusText(playing, f.index, s.exercises)}. Contenu : ${itemsText(playing.plan!.items)}`,
+      exercises: relevant.map((e) => {
+        const last = lastPerf(s.sessions, s.exercises, e.id, playing.id);
+        const detailed = curIds.has(e.id) || mentioned.has(e.id);
+        return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${detailed && e.secondary.length ? ` | sec: ${e.secondary.join(", ")}` : ""}${last ? ` | dernière fois ${last.text}` : ""}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}`;
+      }),
+    };
+  }
+
   const upcoming = s.sessions
     .filter((x) => x.date >= day && x.date <= addDays(day, 7) && x.status !== "reportee")
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-  const f = workoutFocus();
-  const playing = f && s.sessions.find((x) => x.id === f.sessionId);
+  const recentFrom = addDays(day, -14);
+  const recent = s.sessions
+    .filter((x) => x.date >= recentFrom && x.date <= day && ["terminee", "manquee", "abandonnee", "reportee", "excusee"].includes(x.status))
+    .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))
+    .slice(0, 8)
+    .map((x) => {
+      const notes = (x.plan?.items ?? []).filter((i) => i.note).map((i) => `${exerciseOf(i.exerciseId, s.exercises).name}: ${i.note}`);
+      const extra = [
+        x.reason ? `raison: ${x.reason}` : "",
+        x.motive ? `motif: ${x.motive}` : "",
+        x.feel ? `ressenti ${x.feel}/5` : "",
+        notes.length ? `notes: ${notes.join(", ")}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      return `${DAY_LONG[weekday(x.date)]} ${x.date} | ${statusMeta(x.status).label}${x.plan?.name ? ` (${x.plan.name})` : ""}${extra ? ` | ${extra}` : ""}`;
+    });
+
+  // Conseils complets + secondaires + refKg uniquement pour ses exercices + ceux mentionnés dans le message récent (budget tokens maîtrisé).
+  const recentText = [
+    messageText,
+    ...threadOf(s.thread, s.conv)
+      .filter((x) => x.kind === "me" || x.kind === "coach")
+      .slice(-2)
+      .map((x) => (x as { text: string }).text),
+  ].join(" ");
+  const mentioned = new Set(exercisesMentioned(recentText, s.exercises).map((e) => e.id));
   const mine = new Set([...s.templates.flatMap((t) => t.items), ...upcoming.flatMap((x) => proposedPlan(x)?.items ?? [])].map((i) => i.exerciseId));
+  const tplName = (id?: string) => {
+    const t = id ? s.templates.find((x) => x.id === id) : undefined;
+    return t ? ` -> ${t.id} (${t.name})` : "";
+  };
+
   return {
-    ...(playing ? { workout: `${playing.plan?.name}. ${focusText(playing, f.index, s.exercises)}. Contenu : ${itemsText(playing.plan!.items)}` } : {}),
     today: `${DAY_LONG[weekday(day)]} ${day}, ${formatTime(instantTime(s.now))}`,
+    profile: `${s.profile.sportGoal} | salle ${s.profile.gym} | niveau ${currentLevel()} | durée ${s.profile.durationMin} min`,
+    settings: `exigence ${s.coach.demand}, fréquence ${s.coach.frequency}, silence ${s.notifications.quietFrom}-${s.notifications.quietTo}, intensité ${s.notifications.intensity}, bilan dimanche ${s.notifications.sundayRecap ? "oui" : "non"}`,
     sessions: upcoming.map((x) => {
       const p = proposedPlan(x);
       return `${x.id} | ${DAY_LONG[weekday(x.date)]} ${x.date} ${formatTime(x.time)} | ${statusMeta(x.status).label} | ${p?.items.length ? `${p.name} : ${itemsText(p.items)}` : "sans contenu"}`;
     }),
+    ...(recent.length ? { recent } : {}),
     program: s.program.map((p) => `${p.weekday} ${DAY_LONG[p.weekday]} ${formatTime(p.time)}`).join(" ; "),
+    programTemplates: s.program
+      .filter((p) => p.templateId)
+      .map((p) => `${p.weekday} ${DAY_LONG[p.weekday]}${tplName(p.templateId)}`)
+      .join(" ; ") || undefined,
     templates: s.templates.map((t) => `${t.id} | ${t.name} : ${itemsText(t.items)}`),
     programs: PROGRAMS.map((x) => `${x.id} | ${x.name} | ${x.days.join(", ")} séances par semaine | ${x.pitch}`),
-    // Toute la bibliothèque part avec le message ; le conseil détaillé seulement pour les exercices de ses séances.
     exercises: s.exercises.map((e) => {
-      const last = lastPerf(s.sessions, s.exercises, e.id);
-      return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${last ? ` | dernière fois ${last.text}` : ""}${e.tip && mine.has(e.id) ? ` | conseil : ${e.tip}` : ""}`;
+      const detailed = mine.has(e.id) || mentioned.has(e.id);
+      const last = detailed ? lastPerf(s.sessions, s.exercises, e.id) : null;
+      return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${last ? ` | dernière fois ${last.text}` : ""}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}${detailed && e.secondary.length ? ` | sec : ${e.secondary.join(", ")}` : ""}${detailed && e.refKg ? ` | ref ${kg(e.refKg)}` : ""}`;
     }),
   };
 }
@@ -302,19 +364,46 @@ export function applyReply(reply: CoachReply): void {
   const s = get();
   const plan = planActions(
     parseActions(reply.actions),
-    { now: s.now, sessions: s.sessions, templates: s.templates, program: s.program, exercises: s.exercises, programs: PROGRAMS, workout: workoutFocus() ?? undefined },
+    {
+      now: s.now,
+      sessions: s.sessions,
+      templates: s.templates,
+      program: s.program,
+      exercises: s.exercises,
+      memoryIds: s.memories.map((m) => m.id),
+      programs: PROGRAMS,
+      workout: workoutFocus() ?? undefined,
+    },
     proposedPlan,
   );
   const after: Omit<ThreadItem, "id" | "at">[] = [];
 
-  // Exercices créés à la demande, puis réglages : sans carte, une ligne dans le fil suffit.
+  // Exercices créés à la demande, mémoires oubliées, puis réglages : sans carte, une ligne dans le fil suffit.
   if (plan.exercises.length) set((x) => ({ exercises: [...x.exercises, ...plan.exercises] }));
+  if (plan.removedMemories.length) {
+    const gone = new Set(plan.removedMemories);
+    set((x) => ({ memories: x.memories.filter((m) => !gone.has(m.id)) }));
+    after.push({ kind: "sys", text: `Mémoire mise à jour : ${plan.removedMemories.length} observation${plan.removedMemories.length > 1 ? "s" : ""} retirée${plan.removedMemories.length > 1 ? "s" : ""}.` } as Omit<ThreadItem, "id" | "at">);
+  }
   if (plan.settingLines.length) {
-    const { quietFrom, quietTo, durationMin, ...coach } = plan.settings;
+    const { quietFrom, quietTo, durationMin, gym, sportGoal, notifTone, notifIntensity, sundayRecap, mutedWeekdays, ...coach } = plan.settings;
     set((x) => ({
       coach: { ...x.coach, ...coach },
-      notifications: { ...x.notifications, ...(quietFrom ? { quietFrom } : {}), ...(quietTo ? { quietTo } : {}) },
-      profile: durationMin ? { ...x.profile, durationMin } : x.profile,
+      notifications: {
+        ...x.notifications,
+        ...(quietFrom ? { quietFrom } : {}),
+        ...(quietTo ? { quietTo } : {}),
+        ...(notifTone !== undefined ? { tone: notifTone } : {}),
+        ...(notifIntensity ? { intensity: notifIntensity, scenario: applyIntensity(x.notifications.scenario, notifIntensity) } : {}),
+        ...(sundayRecap !== undefined ? { sundayRecap } : {}),
+        ...(mutedWeekdays !== undefined ? { mutedWeekdays } : {}),
+      },
+      profile: {
+        ...x.profile,
+        ...(durationMin ? { durationMin } : {}),
+        ...(gym ? { gym } : {}),
+        ...(sportGoal ? { sportGoal } : {}),
+      },
     }));
     after.push({ kind: "sys", text: `Réglé : ${plan.settingLines.join(" · ")}` } as Omit<ThreadItem, "id" | "at">);
   }
@@ -323,7 +412,7 @@ export function applyReply(reply: CoachReply): void {
   if (plan.changes.length) {
     const before = snapshotUndo();
     const next = new Map(plan.changes.map((c) => [c.session.id, c.session]));
-    set({ sessions: s.sessions.map((x) => next.get(x.id) ?? x) });
+    set((x) => ({ sessions: x.sessions.map((y) => next.get(y.id) ?? y) }));
     const many = plan.changes.length > 1;
     const first = plan.changes[0]!;
     card(
@@ -332,6 +421,18 @@ export function applyReply(reply: CoachReply): void {
       many ? `${plan.changes.length} séances` : `${capitalize(formatDate(first.session.date))} · ${formatTime(first.session.time)}`,
       before,
       plan.changes.flatMap((c) => (many ? [`${capitalize(formatDate(c.session.date))} :`, ...c.lines] : c.lines)),
+    );
+  }
+  if (plan.addedSessions.length) {
+    const before = snapshotUndo();
+    set((x) => ({ sessions: [...x.sessions, ...plan.addedSessions.map((a) => a.session)] }));
+    const first = plan.addedSessions[0]!;
+    card(
+      "prevue",
+      plan.addedSessions.length > 1 ? "Séances ajoutées" : "Séance ajoutée",
+      plan.addedSessions.length > 1 ? `${plan.addedSessions.length} séances` : `${capitalize(formatDate(first.session.date))} · ${formatTime(first.session.time)}`,
+      before,
+      plan.addedSessions.flatMap((a) => a.lines),
     );
   }
   // Séance en cours : le changement se voit tout de suite à l'écran, et s'annule comme les autres.
@@ -345,10 +446,40 @@ export function applyReply(reply: CoachReply): void {
   if (live.skip) useWorkoutUi.setState((u) => ({ skip: u.skip + 1 }));
   for (const d of plan.durable) {
     if (d.kind === "program") after.push(proposal(d.from, d.to));
-    else
+    else if (d.kind === "assignTemplate") {
       after.push({
         kind: "proposal",
-        title: d.kind === "template" ? `Modifier ${d.name}` : d.kind === "templates" ? d.title : d.kind === "readyProgram" ? `Passer à « ${d.name} »` : `Créer « ${d.name} »`,
+        title: `Placer « ${d.templateName} » le ${DAY_LONG[d.weekday]}`,
+        body: `Toutes tes prochaines séances du ${DAY_LONG[d.weekday]} partiront de cette séance type.`,
+        change: { assignTemplate: { weekday: d.weekday, templateId: d.templateId } },
+      } as Omit<ThreadItem, "id" | "at">);
+    } else if (d.kind === "deleteTemplate") {
+      after.push({
+        kind: "proposal",
+        title: `Supprimer « ${d.name} »`,
+        body: "Elle quitte tes séances types. Ton historique ne bouge pas.",
+        change: { deleteTemplateId: d.templateId },
+      } as Omit<ThreadItem, "id" | "at">);
+    } else if (d.kind === "programTime") {
+      after.push({
+        kind: "proposal",
+        title: d.weekday != null ? `Passer le ${DAY_LONG[d.weekday]} à ${formatTime(d.time)}` : `Passer tout le programme à ${formatTime(d.time)}`,
+        body: "L'horaire change pour le programme et tes prochaines séances (à plus de 24 h).",
+        change: { programTime: { ...(d.weekday != null ? { weekday: d.weekday } : {}), time: d.time } },
+      } as Omit<ThreadItem, "id" | "at">);
+    } else
+      after.push({
+        kind: "proposal",
+        title:
+          d.kind === "template"
+            ? `Modifier ${d.name}`
+            : d.kind === "templates"
+              ? d.title
+              : d.kind === "readyProgram"
+                ? `Passer à « ${d.name} »`
+                : d.weekdays?.length
+                  ? `Créer « ${d.name} » (${d.weekdays.map((w) => DAY_LONG[w]).join(", ")})`
+                  : `Créer « ${d.name} »`,
         body:
           d.kind === "template"
             ? "Ta séance type change pour toutes les prochaines séances."
@@ -356,20 +487,29 @@ export function applyReply(reply: CoachReply): void {
               ? "Les charges de tes séances types changent. Séries et répétitions ne bougent pas."
               : d.kind === "readyProgram"
                 ? "Ses séances types s'ajoutent, réglées sur tes charges, et prennent tes jours de programme. Tes heures ne changent pas."
-                : "Une nouvelle séance type, à placer ensuite sur un jour.",
+                : d.weekdays?.length
+                  ? `Elle s'ajoute à tes séances types et se place le ${d.weekdays.map((w) => DAY_LONG[w]).join(" et le ")}.`
+                  : "Une nouvelle séance type, à placer ensuite sur un jour.",
         lines: d.kind === "readyProgram" ? (PROGRAMS.find((x) => x.id === d.id)?.templates.map((t) => t.name) ?? []) : d.lines,
         change:
           d.kind === "template"
-            ? { templateId: d.templateId, items: d.items }
+            ? { templateId: d.templateId, ...(d.newName ? { name: d.newName } : {}), items: d.items }
             : d.kind === "templates"
               ? { templates: d.templates }
               : d.kind === "readyProgram"
                 ? { programId: d.id }
-                : { newTemplate: { name: d.name, items: d.items } },
+                : { newTemplate: { name: d.name, items: d.items, ...(d.weekdays?.length ? { weekdays: d.weekdays } : {}) } },
       } as Omit<ThreadItem, "id" | "at">);
   }
   for (const text of plan.memories) after.push({ kind: "memory", text } as Omit<ThreadItem, "id" | "at">);
-  const applied = plan.changes.length + plan.durable.length + plan.exercises.length + plan.settingLines.length + (live.session || live.rest || live.skip ? 1 : 0);
+  const applied =
+    plan.changes.length +
+    plan.addedSessions.length +
+    plan.durable.length +
+    plan.exercises.length +
+    plan.removedMemories.length +
+    plan.settingLines.length +
+    (live.session || live.rest || live.skip ? 1 : 0);
   if (plan.rejected.length && (applied || plan.intent)) after.push({ kind: "sys", text: `Non appliqué : ${plan.rejected.join(" ")}` } as Omit<ThreadItem, "id" | "at">);
   // Un parcours lancé (j'y vais, report, séance terminée…) parle à la place de l'IA, avec ses propres règles.
   if (plan.intent) {
@@ -536,8 +676,10 @@ export function runIntent(intent: Intent): void {
       if (c?.status !== "confirmee") break;
       {
         const before = snapshotUndo();
-        applyQuiet(c.id, { type: "arriver" });
+        const done = applyQuiet(c.id, { type: "arriver" });
+        if (!done) break;
         set({ seconds: 0 });
+        checkArrivalGps(c.id);
         card("en_cours", "Arrivée signalée", `${dayLabel(c)}, ${formatTime(instantTime(s.now))}`, before);
         return coachSay(R.arrived);
       }
@@ -716,15 +858,74 @@ export function answerProposal(itemId: string, ok: boolean) {
   if ("newTemplate" in it.change) {
     if (!ok) return coachSay(R.templateKept);
     const created = it.change.newTemplate;
-    set((x) => ({ templates: [...x.templates, { id: newId("t"), name: created.name, items: created.items }] }));
-    return coachSay(R.templateCreated(created.name));
+    const tid = newId("t");
+    const days = created.weekdays ?? [];
+    const today = instantDate(s.now);
+    set((x) => ({
+      templates: [...x.templates, { id: tid, name: created.name, items: created.items }],
+      ...(days.length
+        ? {
+            program: x.program.map((p) => (days.includes(p.weekday) ? { ...p, templateId: tid } : p)),
+            sessions: x.sessions.map((y) =>
+              y.status === "prevue" && !y.plan && !y.extra && !y.reportedFrom && y.date >= today && days.includes(weekday(y.date)) ? { ...y, templateId: tid } : y,
+            ),
+          }
+        : {}),
+    }));
+    return coachSay(days.length ? `${created.name} est créée et placée le ${days.map((d) => DAY_LONG[d]).join(" et le ")}.` : R.templateCreated(created.name));
+  }
+  if ("assignTemplate" in it.change) {
+    if (!ok) return coachSay(R.templateKept);
+    const { weekday: wd, templateId: tid } = it.change.assignTemplate;
+    const t = s.templates.find((x) => x.id === tid);
+    if (!t) return coachSay("Cette séance type n'existe plus. Rien à changer.");
+    const today = instantDate(s.now);
+    set((x) => ({
+      program: x.program.map((p) => (p.weekday === wd ? { ...p, templateId: tid } : p)),
+      sessions: x.sessions.map((y) =>
+        y.status === "prevue" && !y.plan && !y.extra && !y.reportedFrom && y.date >= today && weekday(y.date) === wd ? { ...y, templateId: tid } : y,
+      ),
+    }));
+    return coachSay(`${t.name} est maintenant placée sur tes ${DAY_LONG[wd]}s.`);
+  }
+  if ("deleteTemplateId" in it.change) {
+    if (!ok) return coachSay(R.templateKept);
+    const tid = it.change.deleteTemplateId;
+    const t = s.templates.find((x) => x.id === tid);
+    if (!t) return coachSay("Cette séance type n'existe déjà plus.");
+    if (s.templates.length <= 1) return coachSay("Garde au moins une séance type.");
+    set((x) => ({
+      templates: x.templates.filter((z) => z.id !== tid),
+      program: x.program.map((p) => (p.templateId === tid ? { ...p, templateId: undefined } : p)),
+    }));
+    return coachSay(`${t.name} est supprimée de tes séances types.`);
+  }
+  if ("programTime" in it.change) {
+    if (!ok) return coachSay(R.programKeptAny);
+    const { weekday: wd, time } = it.change.programTime;
+    const before = snapshotUndo();
+    set((x) => ({
+      program: x.program.map((p) => (wd == null || p.weekday === wd ? { ...p, time } : p)),
+      sessions: x.sessions.map((y) =>
+        y.status === "prevue" &&
+        !y.extra &&
+        !y.reportedFrom &&
+        (wd == null || weekday(y.date) === wd) &&
+        minutesBetween(x.now, instant(y.date, y.time)) > 1440
+          ? { ...y, time }
+          : y,
+      ),
+    }));
+    card("confirmee", "Horaire modifié", wd != null ? `${capitalize(DAY_LONG[wd]!)} à ${formatTime(time)}` : `Programme à ${formatTime(time)}`, before);
+    return coachSay(wd != null ? `C'est noté : le ${DAY_LONG[wd]} passe à ${formatTime(time)}.` : `C'est noté : tout ton programme passe à ${formatTime(time)}.`);
   }
   if ("templateId" in it.change) {
     if (!ok) return coachSay(R.templateKept);
-    const t = s.templates.find((x) => x.id === (it.change as { templateId: string }).templateId);
+    const ch = it.change as { templateId: string; name?: string; items: PlanItem[] };
+    const t = s.templates.find((x) => x.id === ch.templateId);
     if (!t) return coachSay("Cette séance type n'existe plus. Rien à changer.");
-    updateTemplate(t.id, { items: it.change.items });
-    return coachSay(R.templateChanged(t.name));
+    updateTemplate(t.id, { items: ch.items, ...(ch.name ? { name: ch.name } : {}) });
+    return coachSay(R.templateChanged(ch.name ?? t.name));
   }
   const change = it.change;
   if (!ok) return coachSay(change.from === 0 ? R.programKept : R.programKeptAny);
