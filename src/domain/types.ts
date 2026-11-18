@@ -63,6 +63,10 @@ export interface Session {
   moved?: boolean;
   /** Troisième séance excusée en 30 jours, maintenue : le signalement apparaît dans l'historique. */
   flagged?: boolean;
+  /** Vérification GPS optionnelle au clic « J'arrive à la salle » (sans jamais stocker les coordonnées). */
+  gpsStatus?: "a_la_salle" | "hors_zone" | "indisponible";
+  /** Preuve photo optionnelle : seule la trace horodatée part en base, la vignette reste sur l'appareil. */
+  photoProof?: { takenAt: Instant; imported: boolean };
   templateId?: string;
   plan?: SessionPlan;
   log?: SetLog[][];
@@ -105,6 +109,8 @@ export interface PlanItem {
   why?: string;
   /** Note laissée pendant la séance, relue par le coach. */
   note?: string;
+  /** Enchaîné en superset avec l'exercice suivant (sans repos entre A1 et A2). */
+  superset?: boolean;
 }
 
 export interface SessionPlan {
@@ -147,6 +153,8 @@ export interface SetLog {
   weightKg?: number;
   seconds?: number;
   minutes?: number;
+  /** Série d'échauffement : exclue du calcul de double progression et du volume de travail. */
+  warmup?: boolean;
   done: boolean;
 }
 

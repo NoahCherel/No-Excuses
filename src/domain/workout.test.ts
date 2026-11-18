@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { exercises, templates } from "@/data/mock";
 import { mk } from "./__fixtures__/session";
 import { initialLog } from "./content";
-import { addSet, focusText, removeSet, setNote, setRemaining, swapChoices, swapInWorkout } from "./workout";
+import { addExerciseInWorkout, addSet, focusText, nextAfterSet, removeExerciseInWorkout, removeSet, setNote, setOne, setRemaining, swapChoices, swapInWorkout, toggleSuperset, toggleWarmup } from "./workout";
 import type { Session } from "./types";
 
 const plan = { name: "Haut du corps", items: templates[0]!.items.map((i) => ({ ...i })) };
@@ -63,5 +63,50 @@ describe("séance en cours", () => {
     expect(noted.plan!.items[0]!.note).toBe("Épaule qui tire");
     expect(setNote(noted, 0, "").plan!.items[0]).not.toHaveProperty("note");
     expect(focusText(noted, 0, exercises)).toBe("Développé couché (dc), exercice 1 sur 6, série 1 sur 4, 8 × 60 kg, note : Épaule qui tire");
+  });
+
+  it("modifie une seule série (même déjà faite) et bascule une série en échauffement", () => {
+    const s = setOne(start(), 0, 0, { done: true, weightKg: 40 })!;
+    const edited = setOne(s, 0, 0, { reps: 10, weightKg: 42.5 })!;
+    expect(edited.log![0]!.map((q) => [q.reps, q.weightKg, q.done])).toEqual([
+      [10, 42.5, true],
+      [8, 60, false],
+      [8, 60, false],
+      [8, 60, false],
+    ]);
+    const warm = toggleWarmup(edited, 0, 0, exercises)!;
+    expect(warm.log![0]![0]!.warmup).toBe(true);
+    expect(toggleWarmup(warm, 0, 0, exercises)!.log![0]![0]!.warmup).toBeUndefined();
+  });
+
+  it("enchaîne un superset A1 -> A2 sans repos, puis retour sur A1 avec repos", () => {
+    const linked = toggleSuperset(start(), 0, exercises)!;
+    expect(linked.plan!.items[0]!.superset).toBe(true);
+    expect(nextAfterSet(linked, 0, 0)).toEqual({ nextIndex: 1, startRest: false, finished: false });
+    const afterA1 = setOne(linked, 0, 0, { done: true })!;
+    expect(nextAfterSet(afterA1, 1, 0)).toEqual({ nextIndex: 0, startRest: true, finished: false });
+  });
+
+  it("ajoute et retire un exercice non commencé en cours de séance", () => {
+    const added = addExerciseInWorkout(start(), "cb", exercises, 1)!;
+    expect(added.plan!.items.at(-1)!.exerciseId).toBe("cb");
+    expect(added.log).toHaveLength(added.plan!.items.length);
+    const removed = removeExerciseInWorkout(added, added.plan!.items.length - 1)!;
+    expect(removed.plan!.items).toHaveLength(start().plan!.items.length);
+  });
+
+  it("ne copie pas warmup lors d'un ajout de série et casse un superset si le partenaire passe en cardio", () => {
+    const oneWarmup = toggleWarmup(
+      { ...start(), plan: { name: "Haut", items: [{ exerciseId: "dc", sets: 1, reps: 8, weightKg: 40 }] }, log: [[{ reps: 8, weightKg: 40, done: false }]] },
+      0,
+      0,
+      exercises,
+    )!;
+    const withAdded = addSet(oneWarmup, 0, exercises)!;
+    expect(withAdded.log![0]![1]!.warmup).toBeUndefined();
+
+    const linked = toggleSuperset(start(), 0, exercises)!;
+    const swappedCardio = swapInWorkout(linked, 1, "ra", exercises)!;
+    expect(swappedCardio.plan!.items[0]!.superset).toBeUndefined();
   });
 });

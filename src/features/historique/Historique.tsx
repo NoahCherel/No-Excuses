@@ -10,6 +10,7 @@ import { addDays, instantDate, isoWeek, weekday, weekStart } from "@/domain/date
 import { statusMeta } from "@/domain/status";
 import { capitalize, DAY_LONG, formatDate, formatDayMonth, formatDecimal, formatPercent, formatTime, MONTH_LONG } from "@/domain/format";
 import { heldOnPlannedDay } from "@/domain/attendance";
+import { bestEstimated1RM } from "@/domain/progression";
 import { kpis, loadSeries, lockerVerdict, monthlyAttendance, periodLocker, periodSessions, periodWeeks, rateTone, rollingAttendance, sessionLine, type ListFilter, type Period } from "@/domain/history";
 import type { Session } from "@/domain/types";
 import { cn } from "@/lib/utils";
@@ -523,6 +524,7 @@ function Progression() {
   const id = ex && ids.includes(ex) ? ex : ids[0];
   const series = id ? loadSeries(id, loads, state.sessions, monday) : [];
   const e = id ? exerciseOf(id, state.exercises) : null;
+  const oneRm = id ? bestEstimated1RM(state.sessions, state.exercises, id) : null;
   const min = Math.min(...series);
   const max = Math.max(...series);
   const i = sel !== null && sel < series.length ? sel : series.length - 1;
@@ -542,6 +544,7 @@ function Progression() {
               <span className="affiche text-[40px] text-accent">{kg(series.at(-1)!)}</span>
               <span className="text-[13px] text-texte-2">
                 {series.at(-1)! > series[0]! ? `+ ${kg(series.at(-1)! - series[0]!)} depuis S${first}` : `Stable depuis S${first}`} · meilleure charge : {kg(max)}
+                {oneRm ? ` · 1RM estimé : ${kg(oneRm)}` : ""}
               </span>
             </div>
           </div>

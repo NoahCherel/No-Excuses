@@ -63,6 +63,23 @@ describe("mode séance : régler en cours de route", () => {
     enter();
     expect(screen.getByText(/Première fois sur cet exercice/)).toBeInTheDocument();
   });
+
+  it("affiche les disques par côté sur une barre, modifie une série seule et enchaîne un superset", () => {
+    enter();
+    expect(screen.getByText("Par côté (barre 20 kg) : 20 + 1,25 kg")).toBeInTheDocument();
+    click("Série 1 faite");
+    // Sélectionner la série 1 déjà faite et monter sa charge seule sans toucher aux séries 2-4
+    click(/^Série 1, faite/);
+    click("Charge : plus");
+    expect(monday().log![0]!.map((q) => q.weightKg)).toEqual([65, 62.5, 62.5, 62.5]);
+    click("OK");
+    // Activer le superset avec Rowing barre et valider la série 2 -> passe à Rowing barre sans repos
+    click("Enchaîner en superset avec l'exercice suivant");
+    expect(screen.getByText(/Superset avec Rowing barre/)).toBeInTheDocument();
+    click(/Série 2, puis superset/);
+    expect(title()).toHaveTextContent("Rowing barre");
+    expect(screen.queryByRole("timer", { name: "Repos" })).not.toBeInTheDocument();
+  });
 });
 
 describe("mode séance : le coach", () => {

@@ -31,13 +31,97 @@ export function setRemaining(s: Session, i: number, patch: Partial<Pick<SetLog, 
   );
 }
 
+/** Modifie une seule série (même déjà validée) sans toucher aux autres séries de l'exercice. */
+export function setOne(s: Session, i: number, setIdx: number, patch: Partial<Pick<SetLog, "reps" | "weightKg" | "seconds" | "minutes" | "warmup" | "done">>): Session | null {
+  if (!playing(s, i) || setIdx < 0 || setIdx >= s.log[i]!.length) return null;
+  const nextLog = s.log[i]!.map((q, k) => (k === setIdx ? { ...q, ...patch } : q));
+  return withExercise(s, i, s.plan.items[i]!, nextLog);
+}
+
+/** Marque ou démarque une série d'échauffement (exercices de force uniquement). */
+export function toggleWarmup(s: Session, i: number, setIdx: number, library: Exercise[]): Session | null {
+  if (!playing(s, i) || setIdx < 0 || setIdx >= s.log[i]!.length) return null;
+  if (exerciseOf(s.plan.items[i]!.exerciseId, library).kind !== "force") return null;
+  const cur = s.log[i]![setIdx]!;
+  return setOne(s, i, setIdx, { warmup: cur.warmup ? undefined : true });
+}
+
+/** Lie ou délie l'exercice i en superset avec i + 1 (hors cardio, sans chaîne de 3). */
+export function toggleSuperset(s: Session, i: number, library: Exercise[]): Session | null {
+  if (!playing(s, i) || i >= s.plan.items.length - 1) return null;
+  const a = s.plan.items[i]!;
+  const b = s.plan.items[i + 1]!;
+  if (exerciseOf(a.exerciseId, library).kind === "cardio" || exerciseOf(b.exerciseId, library).kind === "cardio") return null;
+  if (!a.superset && i > 0 && s.plan.items[i - 1]?.superset) return null;
+  const nextItem: PlanItem = a.superset ? { ...a, superset: undefined } : { ...a, superset: true };
+  return withExercise(s, i, nextItem, s.log[i]!);
+}
+
+/**
+ * Calcule l'exercice suivant et s'il faut lancer le repos après validation d'une série.
+ * En superset (A1 -> A2) : on enchaîne A2 sans repos, puis retour sur A1 avec repos.
+ */
+export function nextAfterSet(s: Session, i: number, completedSetIdx: number): { nextIndex: number; startRest: boolean; finished: boolean } {
+  if (!playing(s, i)) return { nextIndex: i, startRest: false, finished: false };
+  const items = s.plan.items;
+  const log = s.log;
+  const hasMore = (idx: number) => (log[idx] ?? []).some((q, k) => !(idx === i && k === completedSetIdx) && !q.done);
+
+  // A1 -> A2 sans repos tant que A2 a encore une série à faire.
+  if (items[i]!.superset && i + 1 < items.length && hasMore(i + 1)) {
+    return { nextIndex: i + 1, startRest: false, finished: false };
+  }
+  // A2 -> retour sur A1 avec repos tant que A1 a encore une série à faire.
+  if (i > 0 && items[i - 1]?.superset && hasMore(i - 1)) {
+    return { nextIndex: i - 1, startRest: true, finished: false };
+  }
+  // Exercice courant pas fini -> reste dessus avec repos.
+  if (hasMore(i)) return { nextIndex: i, startRest: true, finished: false };
+  // Tout l'exercice courant est terminé : passer au suivant non fini (ou terminer).
+  const next = items.findIndex((_, idx) => idx > i && hasMore(idx));
+  if (next >= 0) return { nextIndex: next, startRest: true, finished: false };
+  const anyLeft = items.findIndex((_, idx) => hasMore(idx));
+  if (anyLeft >= 0) return { nextIndex: anyLeft, startRest: true, finished: false };
+  return { nextIndex: i, startRest: false, finished: true };
+}
+
+/** Ajoute un exercice à la fin d'une séance en cours. */
+export function addExerciseInWorkout(s: Session, exerciseId: string, library: Exercise[], factor = 0.5): Session | null {
+  if (!s.plan || !s.log || s.plan.items.length >= 12) return null;
+  if (s.plan.items.some((x) => x.exerciseId === exerciseId)) return null;
+  const to = exerciseOf(exerciseId, library);
+  const item = startItem(to, factor);
+  const sets: SetLog[] =
+    to.kind === "cardio"
+      ? [{ minutes: item.minutes ?? 15, done: false }]
+      : Array.from({ length: item.sets ?? 3 }, () => (to.kind === "temps" ? { seconds: item.seconds ?? 45, done: false } : { reps: item.reps ?? 10, weightKg: item.weightKg ?? 0, done: false }));
+  return {
+    ...s,
+    plan: { ...s.plan, items: [...s.plan.items, item] },
+    log: [...s.log, sets],
+  };
+}
+
+/** Retire un exercice pas encore commencé d'une séance en cours. */
+export function removeExerciseInWorkout(s: Session, i: number): Session | null {
+  if (!playing(s, i) || s.plan.items.length <= 1 || s.log[i]!.some((q) => q.done)) return null;
+  return {
+    ...s,
+    plan: {
+      ...s.plan,
+      items: s.plan.items.filter((_, k) => k !== i).map((it, k, arr) => (k === i - 1 || k === arr.length - 1 ? { ...it, superset: undefined } : it)),
+    },
+    log: s.log.filter((_, k) => k !== i),
+  };
+}
+
 /** Une série de plus, copiée sur la dernière. */
 export function addSet(s: Session, i: number, library: Exercise[]): Session | null {
   if (!playing(s, i)) return null;
   const log = s.log[i]!;
   if (exerciseOf(s.plan.items[i]!.exerciseId, library).kind === "cardio" || log.length >= MAX_SETS) return null;
   const last = log.at(-1)!;
-  return withExercise(s, i, { ...s.plan.items[i]!, sets: log.length + 1 }, [...log, { ...last, done: false }]);
+  return withExercise(s, i, { ...s.plan.items[i]!, sets: log.length + 1 }, [...log, { ...last, done: false, warmup: undefined }]);
 }
 
 /** Retire la dernière série pas encore faite. Il en reste toujours au moins une. */
@@ -67,7 +151,14 @@ export function swapInWorkout(s: Session, i: number, exerciseId: string, library
     to.kind === "cardio"
       ? [{ minutes: item.minutes ?? 15, done: false }]
       : Array.from({ length: item.sets ?? 3 }, () => (to.kind === "temps" ? { seconds: item.seconds ?? 45, done: false } : { reps: item.reps ?? 10, weightKg: item.weightKg ?? 0, done: false }));
-  return withExercise(s, i, item, log);
+  const next = withExercise(s, i, item, log);
+  if (to.kind === "cardio" && i > 0 && next.plan!.items[i - 1]?.superset) {
+    return {
+      ...next,
+      plan: { ...next.plan!, items: next.plan!.items.map((x, k) => (k === i - 1 ? { ...x, superset: undefined } : x)) },
+    };
+  }
+  return next;
 }
 
 /** Exercices proposés en remplacement : même muscle d'abord, puis ceux qui le travaillent en secondaire. */

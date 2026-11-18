@@ -1,4 +1,4 @@
-import { ChevronDown, MessageSquare, Minus, NotebookPen, Plus, Repeat, Timer } from "lucide-react";
+import { ChevronDown, Flame, Link2, MessageSquare, Minus, NotebookPen, Plus, Repeat, Timer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
@@ -9,9 +9,9 @@ import type { SetLog } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { sessionById, useApp } from "@/store/app";
 import { formatDate } from "@/domain/format";
-import { lastPerf } from "@/domain/progression";
-import { addSet, removeSet, REST_CHOICES, setRemaining } from "@/domain/workout";
-import { completeSet, editWorkout, finishWorkout, restOf, setLog, setRestOf, useWorkoutUi } from "@/store/workout";
+import { lastPerf, platesLabel } from "@/domain/progression";
+import { addSet, nextAfterSet, removeSet, REST_CHOICES, setOne, setRemaining, toggleSuperset, toggleWarmup } from "@/domain/workout";
+import { completeSet, editWorkout, finishWorkout, restOf, setRestOf, useWorkoutUi } from "@/store/workout";
 import { CoachSheet, NoteSheet, SwapSheet } from "./WorkoutSheets";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -79,6 +79,7 @@ export function Workout() {
   const [, tick] = useState(0);
   const [panel, setPanel] = useState<"swap" | "note" | "coach" | null>(null);
   const [flash, setFlash] = useState(false);
+  const [pickedSet, setPickedSet] = useState<number | null>(null);
   const sessions = useApp((st) => st.sessions);
   const rests = useWorkoutUi((u) => u.rest);
   const skip = useWorkoutUi((u) => u.skip);
@@ -129,38 +130,57 @@ export function Workout() {
   const left = rest ? Math.max(0, Math.ceil((rest.end - Date.now()) / 1000)) : 0;
   const goTo = (a: number) => {
     setIndex(a);
+    setPickedSet(null);
     setRest(null);
   };
   const finish = () => {
     finishWorkout(s.id);
     navigate(`/recap/${s.id}`, { replace: true });
   };
-  /** Ajuste les séries restantes de l'exercice en cours. */
-  const update = (p: Partial<SetLog>) => editWorkout(s.id, (x) => setRemaining(x, i, p));
+  const activeIdx = pickedSet !== null && pickedSet < L.length ? pickedSet : j;
+  const activeSet = activeIdx >= 0 ? L[activeIdx]! : null;
+  const singleMode = pickedSet !== null && pickedSet < L.length;
+  /** Ajuste soit la série sélectionnée seule, soit toutes les séries restantes à faire. */
+  const update = (p: Partial<SetLog>) => {
+    if (singleMode) editWorkout(s.id, (x) => setOne(x, i, activeIdx, p));
+    else editWorkout(s.id, (x) => setRemaining(x, i, p));
+  };
   const restSec = restOf(e.id, rests);
   const previous = lastPerf(sessions, library, e.id, s.id);
   const started = L.some((z) => z.done);
-  const toggle = (b: number) => setLog(s.id, s.log!.map((l, a) => (a === i ? l.map((z, c) => (c === b ? { ...z, done: !z.done } : z)) : l)));
+  const partnerNext = it.superset && items[i + 1] ? exerciseOf(items[i + 1]!.exerciseId, library) : null;
+  const partnerPrev = i > 0 && items[i - 1]?.superset ? exerciseOf(items[i - 1]!.exerciseId, library) : null;
+  const canSuperset =
+    e.kind !== "cardio" &&
+    i < items.length - 1 &&
+    !!items[i + 1] &&
+    exerciseOf(items[i + 1]!.exerciseId, library).kind !== "cardio" &&
+    !(i > 0 && items[i - 1]?.superset);
+  const plates = e.equipment === "Barre" && activeSet?.weightKg ? platesLabel(activeSet.weightKg) : null;
 
   const primary = () => {
     unlockSound();
+    setPickedSet(null);
     if (!q0) return last ? finish() : goTo(i + 1);
-    const lastSet = j === L.length - 1;
+    const nav = nextAfterSet(s, i, j);
     completeSet(s.id, i, j);
-    if (lastSet && last) return finish();
-    if (lastSet) setIndex(i + 1);
-    setRest(e.kind !== "cardio" ? { end: Date.now() + restSec * 1000, total: restSec } : null);
+    if (nav.finished) return finish();
+    if (nav.nextIndex !== i) setIndex(nav.nextIndex);
+    setRest(nav.startRest && e.kind !== "cardio" ? { end: Date.now() + restSec * 1000, total: restSec } : null);
   };
+  const nextIfDone = q0 ? nextAfterSet(s, i, j) : null;
   const primaryLabel = q0
-    ? j === L.length - 1
+    ? nextIfDone?.finished
       ? e.kind === "cardio"
-        ? last
-          ? "C'est fait, fini"
-          : "C'est fait, suivant"
-        : last
-          ? "Dernière série, fini"
-          : `Série ${j + 1}, puis suivant`
-      : `Série ${j + 1} faite`
+        ? "C'est fait, fini"
+        : "Dernière série, fini"
+      : it.superset && nextIfDone && nextIfDone.nextIndex === i + 1 && partnerNext
+        ? `Série ${j + 1}, puis superset`
+        : j === L.length - 1
+          ? e.kind === "cardio"
+            ? "C'est fait, suivant"
+            : `Série ${j + 1}, puis suivant`
+          : `Série ${j + 1} faite`
     : last
       ? "Terminer la séance"
       : "Exercice suivant";
@@ -214,52 +234,90 @@ export function Workout() {
             {previous ? `La dernière fois (${formatDate(previous.date)}) : ${previous.text}.` : e.kind === "force" ? "Première fois sur cet exercice : ce que tu saisis devient ta référence." : e.tip}
             {it.why && it.weightKg ? ` Le coach propose ${kg(it.weightKg)}.` : ""}
           </span>
+          {partnerNext && <span className="text-[13px] font-semibold text-accent">Superset avec {partnerNext.name} · sans repos entre les deux</span>}
+          {partnerPrev && <span className="text-[13px] font-semibold text-accent">Superset après {partnerPrev.name}</span>}
           {it.note && <span className="text-[13px] text-tension">Note : {it.note}</span>}
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {L.map((q, b) => (
-            <button
-              key={b}
-              type="button"
-              aria-pressed={q.done}
-              aria-label={`Série ${b + 1}${q.done ? ", faite. Toucher pour annuler." : ", à faire."}`}
-              onClick={() => toggle(b)}
-              className={cn(
-                "chip gap-1.5 border-2 font-bold",
-                q.done ? "border-accent bg-accent text-sur-accent" : b === j ? "border-texte" : "border-contour",
-              )}
-            >
-              <span className="affiche text-[17px]">{b + 1}</span>
-              <span>{e.kind === "cardio" ? `${q.minutes} min` : e.kind === "temps" ? `${q.seconds} s` : `${q.reps} × ${q.weightKg ? kg(q.weightKg) : "corps"}`}</span>
-            </button>
-          ))}
+          {L.map((q, b) => {
+            const selected = pickedSet === b;
+            return (
+              <button
+                key={b}
+                type="button"
+                aria-pressed={q.done}
+                aria-label={`Série ${b + 1}${q.warmup ? ", échauffement" : ""}${q.done ? ", faite. Toucher pour modifier." : ", à faire. Toucher pour régler seule."}`}
+                onClick={() => setPickedSet(selected ? null : b)}
+                className={cn(
+                  "chip gap-1.5 border-2 font-bold",
+                  selected
+                    ? "border-tension bg-surface-2 text-texte"
+                    : q.done
+                      ? "border-accent bg-accent text-sur-accent"
+                      : b === j
+                        ? "border-texte"
+                        : "border-contour",
+                )}
+              >
+                <span className="affiche text-[17px]">{q.warmup ? "Éch." : b + 1}</span>
+                <span>{e.kind === "cardio" ? `${q.minutes} min` : e.kind === "temps" ? `${q.seconds} s` : `${q.reps} × ${q.weightKg ? kg(q.weightKg) : "corps"}`}</span>
+              </button>
+            );
+          })}
         </div>
-        {q0 && (
-          <div className="flex gap-3">
-            {(e.kind === "cardio"
-              ? [["Durée", `${q0.minutes} min`, () => update({ minutes: Math.max(5, (q0.minutes ?? 15) - 5) }), () => update({ minutes: Math.min(120, (q0.minutes ?? 15) + 5) })]]
-              : e.kind === "temps"
-                ? [["Durée", `${q0.seconds} s`, () => update({ seconds: Math.max(10, (q0.seconds ?? 45) - 5) }), () => update({ seconds: Math.min(300, (q0.seconds ?? 45) + 5) })]]
-                : [
-                    ["Répétitions", String(q0.reps), () => update({ reps: Math.max(1, (q0.reps ?? 10) - 1) }), () => update({ reps: Math.min(30, (q0.reps ?? 10) + 1) })],
-                    ["Charge", q0.weightKg ? kg(q0.weightKg) : "Corps", () => update({ weightKg: Math.max(0, (q0.weightKg ?? 0) - 2.5) }), () => update({ weightKg: Math.min(300, (q0.weightKg ?? 0) + 2.5) })],
-                  ]
-            ).map(([l, v, minus, plus]) => (
-              <div key={l as string} className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="libelle">{l as string}</span>
-                <div className="flex items-center gap-1">
-                  <button type="button" className="chip w-11 flex-none p-0" aria-label={`${l} : moins`} onClick={minus as () => void}>
-                    −
-                  </button>
-                  <span className="affiche min-w-0 flex-1 text-center text-[22px] whitespace-nowrap" aria-live="polite">
-                    {v as string}
-                  </span>
-                  <button type="button" className="chip w-11 flex-none p-0" aria-label={`${l} : plus`} onClick={plus as () => void}>
-                    +
-                  </button>
+        {singleMode && activeSet && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-bouton border border-tension/60 bg-surface-1 px-3 py-2 text-[13px]">
+            <span className="font-semibold">
+              Série {activeIdx + 1} seule{activeSet.done ? " · faite" : ""}
+            </span>
+            <div className="flex items-center gap-1.5">
+              {activeSet.done && (
+                <button
+                  type="button"
+                  className="chip min-h-11 px-3 text-xs"
+                  onClick={() => {
+                    editWorkout(s.id, (x) => setOne(x, i, activeIdx, { done: false }));
+                    setPickedSet(null);
+                  }}
+                >
+                  Décocher
+                </button>
+              )}
+              <button type="button" className="chip min-h-11 px-3 text-xs" onClick={() => setPickedSet(null)}>
+                OK
+              </button>
+            </div>
+          </div>
+        )}
+        {activeSet && (
+          <div className="flex flex-col gap-1.5">
+            <div className="flex gap-3">
+              {(e.kind === "cardio"
+                ? [["Durée", `${activeSet.minutes} min`, () => update({ minutes: Math.max(5, (activeSet.minutes ?? 15) - 5) }), () => update({ minutes: Math.min(120, (activeSet.minutes ?? 15) + 5) })]]
+                : e.kind === "temps"
+                  ? [["Durée", `${activeSet.seconds} s`, () => update({ seconds: Math.max(10, (activeSet.seconds ?? 45) - 5) }), () => update({ seconds: Math.min(300, (activeSet.seconds ?? 45) + 5) })]]
+                  : [
+                      ["Répétitions", String(activeSet.reps), () => update({ reps: Math.max(1, (activeSet.reps ?? 10) - 1) }), () => update({ reps: Math.min(30, (activeSet.reps ?? 10) + 1) })],
+                      ["Charge", activeSet.weightKg ? kg(activeSet.weightKg) : "Corps", () => update({ weightKg: Math.max(0, (activeSet.weightKg ?? 0) - 2.5) }), () => update({ weightKg: Math.min(300, (activeSet.weightKg ?? 0) + 2.5) })],
+                    ]
+              ).map(([l, v, minus, plus]) => (
+                <div key={l as string} className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="libelle">{l as string}</span>
+                  <div className="flex items-center gap-1">
+                    <button type="button" className="chip w-11 flex-none p-0" aria-label={`${l} : moins`} onClick={minus as () => void}>
+                      −
+                    </button>
+                    <span className="affiche min-w-0 flex-1 text-center text-[22px] whitespace-nowrap" aria-live="polite">
+                      {v as string}
+                    </span>
+                    <button type="button" className="chip w-11 flex-none p-0" aria-label={`${l} : plus`} onClick={plus as () => void}>
+                      +
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
+            {plates && <span className="text-[13px] text-texte-2">{plates}</span>}
           </div>
         )}
         {flash && (
@@ -293,7 +351,16 @@ export function Workout() {
                 <Plus size={16} aria-hidden="true" />
                 <span>Série</span>
               </button>
-              <button type="button" className="chip gap-1" aria-label="Retirer une série" disabled={!q0 || L.length <= 1} onClick={() => editWorkout(s.id, (x) => removeSet(x, i))}>
+              <button
+                type="button"
+                className="chip gap-1"
+                aria-label="Retirer une série"
+                disabled={!q0 || L.length <= 1}
+                onClick={() => {
+                  setPickedSet(null);
+                  editWorkout(s.id, (x) => removeSet(x, i));
+                }}
+              >
                 <Minus size={16} aria-hidden="true" />
                 <span>Série</span>
               </button>
@@ -307,6 +374,30 @@ export function Workout() {
                 <span>Repos {clock(restSec)}</span>
               </button>
             </>
+          )}
+          {e.kind === "force" && activeSet && (
+            <button
+              type="button"
+              className="chip gap-1"
+              aria-pressed={!!activeSet.warmup}
+              aria-label={`Série ${activeIdx + 1} en échauffement`}
+              onClick={() => editWorkout(s.id, (x) => toggleWarmup(x, i, activeIdx, library))}
+            >
+              <Flame size={16} aria-hidden="true" />
+              <span>Échauffement</span>
+            </button>
+          )}
+          {canSuperset && (
+            <button
+              type="button"
+              className="chip gap-1"
+              aria-pressed={!!it.superset}
+              aria-label={it.superset ? "Retirer le superset" : "Enchaîner en superset avec l'exercice suivant"}
+              onClick={() => editWorkout(s.id, (x) => toggleSuperset(x, i, library))}
+            >
+              <Link2 size={16} aria-hidden="true" />
+              <span>Superset</span>
+            </button>
           )}
           <button type="button" className="chip gap-1" disabled={started} onClick={() => setPanel("swap")}>
             <Repeat size={16} aria-hidden="true" />

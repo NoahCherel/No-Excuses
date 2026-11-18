@@ -24,12 +24,13 @@ function perfsOf(sessions: Session[], library: Exercise[]): Record<string, Perf[
     s.plan!.items.forEach((it, k) => {
       if (exerciseOf(it.exerciseId, library).kind !== "force") return;
       const log = s.log![k] ?? [];
-      const done = log.filter((q) => q.done);
+      const work = log.filter((q) => !q.warmup);
+      const done = work.filter((q) => q.done);
       if (!done.length) return;
       const weight = Math.max(...done.map((q) => q.weightKg ?? 0));
       const reps = it.reps ?? 10;
-      const held = done.length === log.length && log.every((q) => (q.reps ?? 0) >= reps && (q.weightKg ?? 0) >= weight);
-      (out[it.exerciseId] ??= []).push({ date: s.date, sets: log.length, reps, weight, held });
+      const held = done.length === work.length && work.every((q) => (q.reps ?? 0) >= reps && (q.weightKg ?? 0) >= weight);
+      (out[it.exerciseId] ??= []).push({ date: s.date, sets: work.length, reps, weight, held });
     });
   }
   return out;
@@ -98,6 +99,54 @@ export function bestLoads(sessions: Session[], library: Exercise[], exceptId?: s
 export function lastPerf(sessions: Session[], library: Exercise[], exerciseId: string, exceptId?: string): { date: IsoDate; text: string } | null {
   const p = perfsOf(sessions.filter((s) => s.id !== exceptId), library)[exerciseId]?.at(-1);
   return p ? { date: p.date, text: `${p.sets} × ${p.reps}${p.weight ? ` à ${kg(p.weight)}` : ""}` } : null;
+}
+
+/** 1RM théorique (formule d'Epley), arrondi au pas standard. */
+export function estimated1RM(weightKg: number, reps: number): number {
+  if (weightKg <= 0 || reps <= 0) return 0;
+  if (reps === 1) return weightKg;
+  return roundLoad(weightKg * (1 + reps / 30));
+}
+
+/** Meilleur 1RM estimé sur les séries de travail saisies d'un exercice. */
+export function bestEstimated1RM(sessions: Session[], library: Exercise[], exerciseId: string): number | null {
+  let best = 0;
+  for (const s of played(sessions)) {
+    s.plan!.items.forEach((it, k) => {
+      if (it.exerciseId !== exerciseId || exerciseOf(it.exerciseId, library).kind !== "force") return;
+      for (const q of s.log![k] ?? []) {
+        if (!q.done || q.warmup || !q.weightKg || !q.reps) continue;
+        const est = estimated1RM(q.weightKg, q.reps);
+        if (est > best) best = est;
+      }
+    });
+  }
+  return best > 0 ? best : null;
+}
+
+const PLATES_Q = [100, 80, 60, 40, 20, 10, 5]; // 25, 20, 15, 10, 5, 2.5, 1.25 kg en quarts de kilo.
+
+/** Disques à charger par côté pour une charge totale sur barre de 20 kg. */
+export function platesPerSide(weightKg: number, barKg = 20): number[] {
+  if (weightKg <= barKg) return [];
+  let remQ = Math.round(((weightKg - barKg) / 2) * 4);
+  const out: number[] = [];
+  for (const p of PLATES_Q) {
+    while (remQ >= p) {
+      out.push(p / 4);
+      remQ -= p;
+    }
+  }
+  return remQ === 0 ? out : [];
+}
+
+/** Texte lisible des disques à charger par côté sur une barre olympique de 20 kg. */
+export function platesLabel(weightKg: number, barKg = 20): string | null {
+  if (weightKg < barKg) return null;
+  if (weightKg === barKg) return `Barre à vide (${barKg} kg)`;
+  const plates = platesPerSide(weightKg, barKg);
+  if (!plates.length) return null;
+  return `Par côté (barre ${barKg} kg) : ${plates.map((p) => String(p).replace(".", ",")).join(" + ")} kg`;
 }
 
 /* ---------- Charges de départ ---------- */

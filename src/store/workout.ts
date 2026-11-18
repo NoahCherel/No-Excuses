@@ -104,13 +104,13 @@ export function completeSet(id: string, i: number, j: number): boolean {
   if (!q) return false;
   const e = exerciseOf(s.plan.items[i]!.exerciseId, get().exercises);
   const best = Math.max(0, ...(recordLoads(get(), id)[e.id] ?? []));
-  const already = s.log[i]!.some((z) => z.done && (z.weightKg ?? 0) >= (q.weightKg ?? 0));
+  const already = s.log[i]!.some((z) => z.done && !z.warmup && (z.weightKg ?? 0) >= (q.weightKg ?? 0));
   setLog(
     id,
     s.log.map((l, a) => (a === i ? l.map((z, b) => (b === j ? { ...z, done: true } : z)) : l)),
   );
   // Un record n'est pas un moment fort animé : une confirmation brève, puis une phrase du coach au récapitulatif.
-  if (e.kind === "force" && best && (q.weightKg ?? 0) > best && !already) {
+  if (e.kind === "force" && !q.warmup && best && (q.weightKg ?? 0) > best && !already) {
     toast(`${e.name} : ${kg(q.weightKg!)}. Jamais autant avant.`);
     return true;
   }

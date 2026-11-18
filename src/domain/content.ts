@@ -119,7 +119,7 @@ export function muscleCounts(items: PlanItem[], library: Exercise[], log?: SetLo
   const cnt: Record<string, number> = {};
   items.forEach((it, i) => {
     const e = exerciseOf(it.exerciseId, library);
-    const n = log ? (log[i] ?? []).filter((q) => q.done).length : e.kind === "cardio" ? 1 : (it.sets ?? 3);
+    const n = log ? (log[i] ?? []).filter((q) => q.done && !q.warmup).length : e.kind === "cardio" ? 1 : (it.sets ?? 3);
     if (!n) return;
     cnt[e.muscle] = (cnt[e.muscle] ?? 0) + n;
     for (const m of e.secondary) cnt[m] = (cnt[m] ?? 0) + n / 2;
@@ -156,11 +156,16 @@ export function recap(p: SessionPlan, log: SetLog[][], library: Exercise[], best
       if (e.kind === "cardio") summary = `${d[0]!.minutes} min · ${(it.intensity ?? "Modéré").toLowerCase()}`;
       else if (e.kind === "temps") summary = `${d.length} × ${d[0]!.seconds} s`;
       else {
-        const top = d.reduce((m, q) => ((q.weightKg ?? 0) > (m.weightKg ?? 0) || ((q.weightKg ?? 0) === (m.weightKg ?? 0) && (q.reps ?? 0) > (m.reps ?? 0)) ? q : m), d[0]!);
-        for (const q of d) volume += (q.reps ?? 0) * (q.weightKg ?? 0);
-        summary = `${d.length} série${d.length > 1 ? "s" : ""} · ${top.reps} × ${top.weightKg ? kg(top.weightKg) : "poids du corps"}`;
-        const prev = Math.max(0, ...(best[e.id] ?? []));
-        if (prev && (top.weightKg ?? 0) > prev) records.push({ exerciseId: e.id, name: e.name, weight: top.weightKg!, previous: prev });
+        const work = d.filter((q) => !q.warmup);
+        if (!work.length) {
+          summary = `${d.length} série${d.length > 1 ? "s" : ""} d'échauffement`;
+        } else {
+          const top = work.reduce((m, q) => ((q.weightKg ?? 0) > (m.weightKg ?? 0) || ((q.weightKg ?? 0) === (m.weightKg ?? 0) && (q.reps ?? 0) > (m.reps ?? 0)) ? q : m), work[0]!);
+          for (const q of work) volume += (q.reps ?? 0) * (q.weightKg ?? 0);
+          summary = `${work.length} série${work.length > 1 ? "s" : ""} · ${top.reps} × ${top.weightKg ? kg(top.weightKg) : "poids du corps"}`;
+          const prev = Math.max(0, ...(best[e.id] ?? []));
+          if (prev && (top.weightKg ?? 0) > prev) records.push({ exerciseId: e.id, name: e.name, weight: top.weightKg!, previous: prev });
+        }
       }
     }
     return { exercise: e, summary, skipped: !d.length };
@@ -184,15 +189,53 @@ const plain = (t: string) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 
-/** L'exercice dont le nom apparaît dans une phrase (« comment faire un squat ? »). Le nom le plus long l'emporte. */
-export function exerciseNamed(text: string, library: Exercise[]): Exercise | null {
+/** Abréviations et noms anglais courants en salle → identifiant de la bibliothèque. */
+const ALIASES: [RegExp, string][] = [
+  [/\b(bench press|bench|dc)\b/, "dc"],
+  [/\b(incline bench|di|developpe incline)\b/, "dib"],
+  [/\b(deadlift|souleve de terre|sdt)\b/, "sdtc"],
+  [/\b(rdl|roumain)\b/, "sdt"],
+  [/\b(ohp|overhead press|militaire)\b/, "dm"],
+  [/\b(pull[\s-]?ups?|traction)\b/, "tr"],
+  [/\b(chin[\s-]?ups?)\b/, "trs"],
+  [/\b(lat pulldown|tirage vertical)\b/, "tv"],
+  [/\b(seated row|tirage horizontal)\b/, "th"],
+  [/\b(barbell row|rowing barre)\b/, "rb"],
+  [/\b(leg press|presse)\b/, "pr"],
+  [/\b(bulgarian|bulgare)\b/, "bss"],
+  [/\b(hip thrust)\b/, "ht"],
+  [/\b(face[\s-]?pull)\b/, "fp"],
+  [/\b(pec[\s-]?deck)\b/, "pd"],
+  [/\b(skull[\s-]?crusher|barre au front)\b/, "baf"],
+  [/\b(hammer curl|marteau)\b/, "cm"],
+  [/\b(ez curl|barre ez)\b/, "cez"],
+  [/\b(bayesian)\b/, "cbay"],
+  [/\b(nordic)\b/, "nor"],
+  [/\b(pallof)\b/, "pal"],
+  [/\b(sled|traineau)\b/, "sled"],
+  [/\b(box jump)\b/, "box"],
+];
+
+/** Tous les exercices mentionnés dans un texte (par nom exact ou alias de salle), triés du plus précis au plus court. */
+export function exercisesMentioned(text: string, library: Exercise[]): Exercise[] {
   const t = plain(text);
-  let best: Exercise | null = null;
+  const byId = new Map<string, { e: Exercise; score: number }>();
   for (const e of library) {
     const name = plain(e.name);
     // « tractions » se dit aussi « traction », « pompes » « pompe ».
     const hit = t.includes(name) || (name.endsWith("s") && !name.includes(" ") && t.includes(name.slice(0, -1)));
-    if (hit && (!best || e.name.length > best.name.length)) best = e;
+    if (hit) byId.set(e.id, { e, score: e.name.length + 100 });
   }
-  return best;
+  for (const [re, id] of ALIASES) {
+    if (re.test(t) && !byId.has(id)) {
+      const e = library.find((x) => x.id === id);
+      if (e) byId.set(id, { e, score: e.name.length });
+    }
+  }
+  return [...byId.values()].sort((a, b) => b.score - a.score).map((x) => x.e);
+}
+
+/** L'exercice dont le nom apparaît dans une phrase (« comment faire un squat ? »). Le nom le plus long l'emporte. */
+export function exerciseNamed(text: string, library: Exercise[]): Exercise | null {
+  return exercisesMentioned(text, library)[0] ?? null;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { exercises, templates } from "@/data/mock";
 import { mk } from "./__fixtures__/session";
-import { adjustmentsFrom, bestLoads, lastPerf, loadsFromSessions, roundLoad, scaleTemplates } from "./progression";
+import { adjustmentsFrom, bestEstimated1RM, bestLoads, estimated1RM, lastPerf, loadsFromSessions, platesLabel, platesPerSide, roundLoad, scaleTemplates } from "./progression";
 import type { Session, SetLog } from "./types";
 
 /** Séance terminée avec un seul exercice de force saisi. */
@@ -75,5 +75,52 @@ describe("charges de départ", () => {
   it("recale un compte dont les charges ont dérivé", () => {
     const mine = [{ ...templates[0]!, items: [{ exerciseId: "dc", sets: 5, reps: 5, weightKg: 100 }] }];
     expect(scaleTemplates(mine, exercises, "debutant")[0]!.items[0]).toEqual({ exerciseId: "dc", sets: 5, reps: 5, weightKg: 30 });
+  });
+});
+
+describe("disques, 1RM estimé et échauffement", () => {
+  it("calcule les disques par côté sur une barre de 20 kg", () => {
+    expect(platesPerSide(20)).toEqual([]);
+    expect(platesLabel(20)).toBe("Barre à vide (20 kg)");
+    expect(platesPerSide(62.5)).toEqual([20, 1.25]);
+    expect(platesLabel(62.5)).toBe("Par côté (barre 20 kg) : 20 + 1,25 kg");
+    expect(platesPerSide(100)).toEqual([25, 15]);
+  });
+
+  it("estime le 1RM par Epley et ignore les séries d'échauffement pour la double progression", () => {
+    expect(estimated1RM(60, 8)).toBe(75);
+    expect(estimated1RM(100, 1)).toBe(100);
+    const withWarmup = (date: string): Session =>
+      mk({
+        id: `w-${date}`,
+        date,
+        status: "terminee",
+        plan: { name: "Haut", items: [{ exerciseId: "dc", sets: 4, reps: 8, weightKg: 60 }] },
+        log: [
+          [
+            { reps: 10, weightKg: 20, warmup: true, done: true },
+            { reps: 8, weightKg: 60, done: true },
+            { reps: 8, weightKg: 60, done: true },
+            { reps: 8, weightKg: 60, done: true },
+          ],
+        ],
+      });
+    const list = [withWarmup("2026-11-02"), withWarmup("2026-11-09")];
+    expect(adjustmentsFrom(list, exercises).dc!.weightKg).toBe(62.5);
+    expect(bestEstimated1RM(list, exercises, "dc")).toBe(75);
+  });
+
+  it("n'utilise jamais des séries d'échauffement seules pour la progression, et refuse les charges non exactes pour les disques", () => {
+    const warmupOnly = mk({
+      id: "w-only",
+      date: "2026-11-09",
+      status: "terminee",
+      plan: { name: "Haut", items: [{ exerciseId: "dc", sets: 2, reps: 10, weightKg: 40 }] },
+      log: [[{ reps: 10, weightKg: 40, warmup: true, done: true }, { reps: 10, weightKg: 40, warmup: true, done: true }]],
+    });
+    expect(adjustmentsFrom([warmupOnly], exercises)).toEqual({});
+    expect(bestLoads([warmupOnly], exercises)).toEqual({});
+    expect(platesPerSide(61)).toEqual([]);
+    expect(platesLabel(61)).toBeNull();
   });
 });

@@ -8,9 +8,9 @@ const t1 = templates[0]!;
 
 describe("bibliothèque et séances types", () => {
   it("une bibliothèque d'une centaine d'exercices, tous illustrés, et trois séances types de six exercices", () => {
-    expect(exercises.length).toBeGreaterThanOrEqual(95);
+    expect(exercises.length).toBeGreaterThanOrEqual(160);
     expect(new Set(exercises.map((e) => e.id)).size).toBe(exercises.length);
-    expect(exercises.filter((e) => !FIG[e.id]).map((e) => e.id)).toEqual([]);
+    expect(exercises.filter((e) => !FIG[e.id]?.a || !FIG[e.id]?.b).map((e) => e.id)).toEqual([]);
     expect(exercises.filter((e) => e.kind === "force" && e.equipment !== "Poids du corps" && !e.refKg).map((e) => e.id)).toEqual([]);
     expect(templates.map((t) => [t.name, t.items.length])).toEqual([
       ["Haut du corps", 6],
@@ -76,9 +76,15 @@ describe("saisie et récapitulatif", () => {
     expect(r.order.slice(0, 2)).toEqual(["Épaules", "Dos"]);
   });
 
-  it("un exercice passé apparaît comme passé", () => {
+  it("un exercice passé apparaît comme passé, et des séries d'échauffement seules ne comptent ni en volume ni en record", () => {
     const log = initialLog(t1, exercises);
     expect(recap(t1, log, exercises, loadProgression).items[0]!.summary).toBe("Passé");
+    const warmLog = initialLog(t1, exercises);
+    warmLog[0] = [{ reps: 10, weightKg: 90, warmup: true, done: true }];
+    const r = recap(t1, warmLog, exercises, loadProgression);
+    expect(r.volume).toBe(0);
+    expect(r.records).toEqual([]);
+    expect(r.items[0]!.summary).toBe("1 série d'échauffement");
   });
 
   it("le muscle principal compte une série, chaque secondaire une demie", () => {
