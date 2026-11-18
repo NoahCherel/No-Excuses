@@ -1,11 +1,13 @@
-import { MISSED_NEXT_DAY, notificationFor } from "@/coach/lines";
-import { addDays, instantDate, instantTime, minutesBetween, timeToMinutes, weekStart } from "@/domain/dates";
+import { eveSessionNotification, MISSED_NEXT_DAY, notificationFor, pauseResumeEveNotification, sundayNotification } from "@/coach/lines";
+import { weekSummary } from "@/domain/attendance";
+import { addDays, instantDate, instantTime, minutesBetween, timeToMinutes, weekday, weekStart } from "@/domain/dates";
 import { formatDate } from "@/domain/format";
-import { materializeWeek } from "@/domain/program";
-import { canSend, missedCardId, reminderId, sentReminders } from "@/domain/reminders";
+import { materializeWeek, plannedWeek } from "@/domain/program";
+import { canSend, canSendAt, canSendPauseEve, canSendSunday, missedCardId, reminderId, sentReminders } from "@/domain/reminders";
+import { currentStreak } from "@/domain/streak";
 import { currentSession, yesterdayMissed } from "@/domain/today";
 import { advance } from "@/domain/transitions";
-import type { Frequency, Instant, IsoDate, NotificationSettings, PausePeriod, ProgramDay, Session, ThreadItem } from "@/domain/types";
+import type { CalendarContext, Frequency, GoalChange, Instant, IsoDate, NotificationSettings, PausePeriod, ProgramDay, Session, ThreadItem, Tone } from "@/domain/types";
 
 /**
  * Passage du serveur, toutes les 5 minutes, pour un utilisateur : séances de la semaine créées depuis le
@@ -19,13 +21,20 @@ export interface TickInput {
   notifications: NotificationSettings;
   frequency: Frequency;
   paused: boolean;
+  /** Date de reprise de la pause en cours (si en pause). */
+  pauseUntil?: IsoDate | null;
   durationMin: number;
   /** Relances déjà parties : « idSéance:clé ». */
   sent: Set<string>;
   /** Programme du compte : sans lui, aucune séance n'est créée. */
   program?: ProgramDay[];
+  goals?: GoalChange[];
   pauses?: PausePeriod[];
   signupDate?: IsoDate;
+  /** Ton du coach, utilisé si notifications.tone est null. */
+  tone?: Tone;
+  /** Série calculée côté serveur uniquement dans la fenêtre du bilan dominical. */
+  streak?: number;
 }
 
 export interface Push {
@@ -40,20 +49,41 @@ export interface TickResult {
   updates: Session[];
   thread: ThreadItem[];
   pushes: Push[];
+  /** Vrai si la date de reprise de la pause est atteinte et que le serveur doit lever profiles.pause. */
+  clearPause?: boolean;
 }
 
 /** Une relance en retard de plus de 15 minutes (serveur arrêté, par exemple) n'a plus de sens : on la saute. */
 const FRESHNESS_MIN = 15;
 
+/** Fenêtre du bilan du dimanche soir (dimanche, 19 h 00 à 19 h 15). */
+export function isSundayRecapWindow(now: Instant): boolean {
+  const day = instantDate(now);
+  if (weekday(day) !== 6) return false;
+  const min = timeToMinutes(instantTime(now));
+  return min >= 1140 && min <= 1140 + FRESHNESS_MIN;
+}
+
+/** Série de semaines tenues, utilisée par tick uniquement le dimanche à 19 h. */
+export function sundayStreak(sessions: Session[], ctx: CalendarContext, now: Instant): number {
+  return currentStreak(sessions, ctx, now).weeks;
+}
+
 export function planTick(input: TickInput): TickResult {
   const { now } = input;
+  const day = instantDate(now);
   const timing = { durationMin: input.durationMin };
   const updates: Session[] = [];
   const thread: ThreadItem[] = [];
   const pushes: Push[] = [];
 
+  // Fin automatique de la pause le jour de reprise.
+  const clearPause = !!(input.paused && input.pauseUntil && day >= input.pauseUntil);
+  const paused = clearPause ? false : input.paused;
+  const effectiveTone: Tone = input.notifications.tone ?? input.tone ?? "direct";
+
   // Nouvelle semaine : les séances naissent du programme, même si l'app n'a pas été ouverte.
-  const base = input.program && !input.paused ? materializeWeek(input.program, input.sessions, now, input.pauses, input.signupDate) : input.sessions;
+  const base = input.program && !paused ? materializeWeek(input.program, input.sessions, now, input.pauses, input.signupDate) : input.sessions;
   const known = new Set(input.sessions);
 
   const sessions = base.map((s) => {
@@ -67,14 +97,30 @@ export function planTick(input: TickInput): TickResult {
     return next;
   });
 
-  const ctx = { settings: input.notifications, paused: input.paused };
-  const day = instantDate(now);
+  const ctx = { settings: input.notifications, paused };
+
+  // Veille de fin de pause, à 19 h : unique notification autorisée pendant une pause.
+  if (paused && input.pauseUntil && day === addDays(input.pauseUntil, -1)) {
+    const eveAt = `${day}T19:00`;
+    const pid = `pause-${input.pauseUntil}`;
+    if (
+      timeToMinutes(instantTime(now)) >= 1140 &&
+      minutesBetween(eveAt, now) <= FRESHNESS_MIN &&
+      !input.sent.has(`${pid}:veille`) &&
+      canSendPauseEve(eveAt, ctx)
+    ) {
+      const n = pauseResumeEveNotification(input.pauseUntil);
+      pushes.push({ sessionId: pid, key: "veille", ...n, url: "/" });
+      thread.push({ kind: "coach", id: reminderId(pid, "veille"), at: eveAt, tag: "Relance", text: `${n.title} ${n.body}` });
+    }
+  }
+
   const cur = currentSession(sessions, day);
   if (cur && ["prevue", "confirmee", "en_cours", "a_valider"].includes(cur.status)) {
     for (const r of sentReminders(cur, now, ctx)) {
       const key = `${cur.id}:${r.key}`;
       if (input.sent.has(key) || minutesBetween(r.at, now) > FRESHNESS_MIN) continue;
-      const n = notificationFor(r.key, cur, r.at);
+      const n = notificationFor(r.key, cur, r.at, effectiveTone);
       pushes.push({ sessionId: cur.id, key: r.key, title: n.title, body: n.body, url: "/interpellation" });
       thread.push({ kind: "coach", id: reminderId(cur.id, r.key), at: r.at, tag: "Relance", text: `${n.title} ${n.body}` });
     }
@@ -96,7 +142,50 @@ export function planTick(input: TickInput): TickResult {
     thread.push({ kind: "coach", id: reminderId(missed.id, "hier"), at: nine, tag: "Relance", text: `${MISSED_NEXT_DAY.title} ${MISSED_NEXT_DAY.body}` });
   }
 
-  return { updates, thread, pushes };
+  // Fréquence Soutenue : la veille d'une séance prévue, à 20 h (y compris le dimanche soir pour le lundi).
+  if (!paused && input.frequency === "soutenue") {
+    const tomorrow = addDays(day, 1);
+    const nextSession =
+      sessions.find((s) => s.date === tomorrow && s.status === "prevue") ??
+      (input.program?.length
+        ? plannedWeek(input.program, weekStart(tomorrow), input.pauses ?? [])
+            .map((s) => ({ ...s, id: `s-${s.date}` }))
+            .find((s) => s.date === tomorrow)
+        : undefined);
+    const eightPm = `${day}T20:00`;
+    if (
+      nextSession &&
+      timeToMinutes(instantTime(now)) >= 1200 &&
+      minutesBetween(eightPm, now) <= FRESHNESS_MIN &&
+      !input.sent.has(`${nextSession.id}:veille`) &&
+      canSendAt(eightPm, ctx)
+    ) {
+      const n = eveSessionNotification(nextSession, effectiveTone);
+      pushes.push({ sessionId: nextSession.id, key: "veille", ...n, url: "/seances" });
+      thread.push({ kind: "coach", id: reminderId(nextSession.id, "veille"), at: eightPm, tag: "Relance", text: `${n.title} ${n.body}` });
+    }
+  }
+
+  // Bilan du dimanche soir, à 19 h (fréquence Normale ou Soutenue, si activé).
+  if (!paused && input.frequency !== "min" && isSundayRecapWindow(now)) {
+    const monday = weekStart(day);
+    const wid = `w-${monday}`;
+    const sevenPm = `${day}T19:00`;
+    if (!input.sent.has(`${wid}:dimanche`) && canSendSunday(sevenPm, ctx)) {
+      const cal: CalendarContext = {
+        signupDate: input.signupDate ?? monday,
+        program: input.program ?? [],
+        goals: input.goals ?? [],
+        pauses: input.pauses ?? [],
+      };
+      const sum = weekSummary(monday, sessions, cal, now);
+      const n = sundayNotification(sum.held, sum.goal, input.streak ?? 0);
+      pushes.push({ sessionId: wid, key: "dimanche", ...n, url: "/bilan-hebdo" });
+      thread.push({ kind: "coach", id: reminderId(wid, "dimanche"), at: sevenPm, tag: "Relance", text: `${n.title} ${n.body}` });
+    }
+  }
+
+  return { updates, thread, pushes, ...(clearPause ? { clearPause: true } : {}) };
 }
 
 /**

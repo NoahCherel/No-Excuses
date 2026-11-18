@@ -1,38 +1,64 @@
 import { useNavigate } from "react-router-dom";
-import { MISSED_NEXT_DAY, notificationFor } from "@/coach/lines";
+import { eveSessionNotification, MISSED_NEXT_DAY, notificationFor, pauseResumeEveNotification, sundayNotification } from "@/coach/lines";
 import { Monogram } from "@/components/Monogram";
 import { Button } from "@/components/ui/button";
 import { brand } from "@/config/brand";
-import { instantDate, instantTime, minutesBetween, timeToMinutes } from "@/domain/dates";
+import { weekSummary } from "@/domain/attendance";
+import { addDays, instantDate, instantTime, minutesBetween, timeToMinutes, weekday, weekStart } from "@/domain/dates";
 import { formatDateLong, formatDuration } from "@/domain/format";
-import { sentReminders } from "@/domain/reminders";
+import { plannedWeek } from "@/domain/program";
+import { canSendAt, canSendPauseEve, canSendSunday, sentReminders } from "@/domain/reminders";
+import { currentStreak } from "@/domain/streak";
 import { currentSession, yesterdayMissed } from "@/domain/today";
-import { useApp } from "@/store/app";
+import { calendarOf, useApp } from "@/store/app";
 
 /** Maquette d'écran verrouillé iOS : les relances déjà parties, sans aucun bouton (limite iOS). */
 export function LockScreen() {
   const navigate = useNavigate();
-  const now = useApp((s) => s.now);
-  const sessions = useApp((s) => s.sessions);
-  const settings = useApp((s) => s.notifications);
-  const pause = useApp((s) => s.pause);
-  const firstDay = useApp((s) => s.firstDay);
+  const state = useApp();
+  const { now, sessions, notifications: settings, pause, firstDay, coach } = state;
   const day = instantDate(now);
   const c = currentSession(sessions, day);
+  const tone = settings.tone ?? coach.tone;
   const ago = (at: string) => {
     const d = minutesBetween(at, now);
     return d < 1 ? "maintenant" : `il y a ${formatDuration(d)}`;
   };
   const list: { title: string; body: string; ago: string; to: string; key: string }[] = [];
-  if (!pause && settings.permission === "granted" && !firstDay) {
-    if (c) {
-      for (const r of sentReminders(c, now, { settings, paused: false })) {
-        const n = notificationFor(r.key, c, r.at);
-        list.unshift({ ...n, ago: ago(r.at), to: "/interpellation", key: r.key });
+  if (settings.permission === "granted" && !firstDay) {
+    const nowMin = timeToMinutes(instantTime(now));
+    if (pause) {
+      if (day === addDays(pause.until, -1) && nowMin >= 1140 && canSendPauseEve(`${day}T19:00`, { settings, paused: true })) {
+        list.unshift({ ...pauseResumeEveNotification(pause.until), ago: ago(`${day}T19:00`), to: "/", key: "pause-veille" });
       }
-    }
-    if (yesterdayMissed(sessions, day) && timeToMinutes(instantTime(now)) >= 540) {
-      list.unshift({ ...MISSED_NEXT_DAY, ago: ago(`${day}T09:00`), to: "/coach", key: "hier" });
+    } else {
+      const ctx = { settings, paused: false };
+      if (c) {
+        for (const r of sentReminders(c, now, ctx)) {
+          const n = notificationFor(r.key, c, r.at, tone);
+          list.unshift({ ...n, ago: ago(r.at), to: "/interpellation", key: r.key });
+        }
+      }
+      if (yesterdayMissed(sessions, day) && nowMin >= 540) {
+        list.unshift({ ...MISSED_NEXT_DAY, ago: ago(`${day}T09:00`), to: "/coach", key: "hier" });
+      }
+      if (weekday(day) === 6 && coach.frequency !== "min" && nowMin >= 1140 && canSendSunday(`${day}T19:00`, ctx)) {
+        const cal = calendarOf(state);
+        const sum = weekSummary(weekStart(day), sessions, cal, now);
+        const st = currentStreak(sessions, cal, now).weeks;
+        list.unshift({ ...sundayNotification(sum.held, sum.goal, st), ago: ago(`${day}T19:00`), to: "/bilan-hebdo", key: "dimanche" });
+      }
+      if (coach.frequency === "soutenue" && nowMin >= 1200 && canSendAt(`${day}T20:00`, ctx)) {
+        const tomorrow = addDays(day, 1);
+        const nextSession =
+          sessions.find((s) => s.date === tomorrow && s.status === "prevue") ??
+          (state.program.length
+            ? plannedWeek(state.program, weekStart(tomorrow), state.pauses)
+                .map((s) => ({ ...s, id: `s-${s.date}` }))
+                .find((s) => s.date === tomorrow)
+            : undefined);
+        if (nextSession) list.unshift({ ...eveSessionNotification(nextSession, tone), ago: ago(`${day}T20:00`), to: "/seances", key: "veille" });
+      }
     }
   }
   return (

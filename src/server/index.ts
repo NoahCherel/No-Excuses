@@ -1,5 +1,5 @@
 /** Point d'entrée empaqueté pour les fonctions serveur (Deno) : la même logique que l'app. */
-export { planTick, tickWindow } from "./tick";
+export { isSundayRecapWindow, planTick, sundayStreak, tickWindow } from "./tick";
 export { isValidPushEndpoint, sendPush } from "./webpush";
-export { localInstant } from "@/domain/dates";
+export { addDays, instantDate, localInstant, weekStart } from "@/domain/dates";
 export { chatMessages, cleanLongReply, cleanReply, parseCoachReply, sanitizeCoachRequest } from "./coach";

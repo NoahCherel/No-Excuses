@@ -124,3 +124,14 @@ export async function deleteAccountRemote() {
   if (error) throw error;
   await db().auth.signOut();
 }
+
+export async function fetchAiUsage(): Promise<{ used: number; limit: number } | null> {
+  try {
+    const { data, error } = await db().rpc("get_my_ai_usage");
+    if (error || typeof data !== "number") return null;
+    const parsed = Number.parseInt((import.meta.env.VITE_COACH_DAILY_LIMIT as string | undefined) ?? "50", 10);
+    return { used: data, limit: Number.isNaN(parsed) ? 50 : parsed };
+  } catch {
+    return null;
+  }
+}

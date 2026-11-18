@@ -1,7 +1,7 @@
 // Passage toutes les 5 minutes (pg_cron) : transitions automatiques et relances push de chaque compte.
 // Protégé par l'en-tête x-cron-secret. Secrets : CRON_SECRET, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT.
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { localInstant, planTick, sendPush, tickWindow } from "../_shared/core.js";
+import { addDays, instantDate, isSundayRecapWindow, localInstant, planTick, sendPush, sundayStreak, tickWindow, weekStart } from "../_shared/core.js";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const enc = new TextEncoder();
@@ -30,11 +30,30 @@ Deno.serve(async (req) => {
   for (const p of profiles ?? []) {
     try {
       const now = localInstant(new Date(), p.timezone || "Europe/Paris");
+      const day = instantDate(now);
+      const monday = weekStart(day);
       const win = tickWindow(now);
       const { data: rows } = await db.from("sessions").select("data").eq("user_id", p.user_id).gte("date", win.from).lte("date", win.to);
       const sessions = (rows ?? []).map((r: { data: unknown }) => r.data);
-      const ids = sessions.map((s: { id: string }) => s.id);
+      const ids = [
+        ...sessions.map((s: { id: string }) => s.id),
+        `s-${addDays(day, 1)}`,
+        `w-${monday}`,
+        ...(p.pause?.until ? [`pause-${p.pause.until}`] : []),
+      ];
       const { data: already } = await db.from("sent_reminders").select("session_id, key").eq("user_id", p.user_id).in("session_id", ids.length ? ids : ["-"]);
+      // Uniquement le dimanche entre 19 h et 19 h 15 : charge l'historique récent pour calculer la vraie série.
+      const effectivePaused = !!(p.pause && (!p.pause.until || day < p.pause.until));
+      let streak = 0;
+      if (!effectivePaused && p.notifications?.sundayRecap && (p.coach?.frequency ?? "normale") !== "min" && isSundayRecapWindow(now)) {
+        const { data: histRows } = await db.from("sessions").select("data").eq("user_id", p.user_id).gte("date", addDays(monday, -364)).lte("date", win.to);
+        const hist = (histRows ?? []).map((r: { data: unknown }) => r.data);
+        streak = sundayStreak(
+          hist,
+          { signupDate: p.signup_date ?? monday, program: p.program ?? [], goals: p.goals ?? [], pauses: p.pauses ?? [] },
+          now,
+        );
+      }
       // Une carte déjà écrite par l'app ouverte n'est pas réécrite (ignoreDuplicates).
       const result = planTick(
         {
@@ -43,14 +62,21 @@ Deno.serve(async (req) => {
           notifications: p.notifications,
           frequency: p.coach?.frequency ?? "normale",
           paused: !!p.pause,
+          pauseUntil: p.pause?.until ?? null,
           durationMin: p.duration_min ?? 60,
           sent: new Set((already ?? []).map((r: { session_id: string; key: string }) => `${r.session_id}:${r.key}`)),
           program: p.program ?? [],
+          goals: p.goals ?? [],
           pauses: p.pauses ?? [],
           signupDate: p.signup_date ?? undefined,
+          tone: p.coach?.tone ?? "direct",
+          streak,
         },
       );
 
+      if (result.clearPause) {
+        await db.from("profiles").update({ pause: null }).eq("user_id", p.user_id);
+      }
       if (result.updates.length) {
         await db.from("sessions").upsert(result.updates.map((s: { id: string; date: string; status: string }) => ({ user_id: p.user_id, id: s.id, date: s.date, status: s.status, data: s })));
       }

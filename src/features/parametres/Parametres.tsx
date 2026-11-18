@@ -16,11 +16,13 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { aiUsage } from "@/api";
+import { clearGymCoords, clearLocalPhotos, readGymCoords, requestPosition, saveGymCoords } from "@/api/localVerification";
 import { demoMode } from "@/api/mode";
 import { enablePush, pushSupported } from "@/api/push";
+import { fetchAiUsage } from "@/api/remote";
 import { DEMANDS, FREQUENCIES, labelOf, PAUSE_MOTIVES, PERSONALITIES, PREVIEW, SPORT_GOALS, TONES } from "@/coach/settings";
 import { Badge } from "@/components/Badge";
 import { Chips, Note, Options, Rows } from "@/components/Choices";
@@ -172,15 +174,20 @@ function Root() {
           sub={n.permission === "denied" ? "Refusées sur l'iPhone" : !n.enabled ? "Coupées" : `Silence de ${formatTime(n.quietFrom)} à ${formatTime(n.quietTo)}`}
           tone={n.permission === "denied" || !n.enabled ? "text-tension" : undefined}
         />
-        {/* Photo et GPS : prévus en V2, visibles seulement dans la démo. */}
-        {demoMode && (
-          <Row
-            to="verification"
-            icon={MapPin}
-            title="Vérification · V2"
-            sub={s.verification.photo || s.verification.gps ? `${[s.verification.photo && "Photo", s.verification.gps && "GPS"].filter(Boolean).join(" et ")} activés` : "Photo et GPS désactivés"}
-          />
-        )}
+        <Row
+          to="verification"
+          icon={MapPin}
+          title="Vérification"
+          sub={
+            s.verification.photo && s.verification.gps
+              ? "Photo et GPS activés"
+              : s.verification.photo
+                ? "Photo activée · GPS désactivé"
+                : s.verification.gps
+                  ? "GPS activé · photo désactivée"
+                  : "Optionnel · photo et GPS désactivés"
+          }
+        />
       </section>
       <section className="flex flex-col gap-0.5">
         <h2 className="libelle m-0">Tes données</h2>
@@ -519,11 +526,18 @@ function Notifications() {
       <section className="flex flex-col gap-0.5">
         <h2 className="libelle m-0">Permission et appareils</h2>
         <Rows
-          rows={[
-            { k: "Permission iPhone", v: n.permission === "denied" ? "Refusée" : "Autorisée", tone: n.permission === "denied" ? "text-echec" : "text-accent" },
-            { k: `iPhone de ${firstName} · app sur l'écran d'accueil`, v: n.permission === "denied" ? "Ne reçoit rien" : "Reçoit les relances" },
-            { k: "Ordinateur · dernière visite ven. 6 nov.", v: "Bandeau dans l'app" },
-          ]}
+          rows={
+            demoMode
+              ? [
+                  { k: "Permission iPhone", v: n.permission === "denied" ? "Refusée" : "Autorisée", tone: n.permission === "denied" ? "text-echec" : "text-accent" },
+                  { k: `iPhone de ${firstName} · app sur l'écran d'accueil`, v: n.permission === "denied" ? "Ne reçoit rien" : "Reçoit les relances" },
+                  { k: "Ordinateur · dernière visite ven. 6 nov.", v: "Bandeau dans l'app" },
+                ]
+              : [
+                  { k: "Permission sur cet appareil", v: n.permission === "denied" ? "Refusée" : n.permission === "granted" ? "Autorisée" : "À activer", tone: n.permission === "denied" ? "text-echec" : n.permission === "granted" ? "text-accent" : "text-tension" },
+                  { k: "Relances push", v: pushSupported() ? (n.permission === "granted" ? "Actives sur cet appareil" : "Non activées") : "Bandeau dans l'app" },
+                ]
+          }
         />
         {n.permission === "denied" && (
           <Button variant="secondary" className="mt-2" onClick={() => openSheet({ kind: "notifHelp" })}>
@@ -656,7 +670,7 @@ function Notifications() {
         <section className="flex flex-col">
           <h2 className="libelle m-0">Bilans</h2>
           <Toggle label="Bilan de séance" sub="Après une séance confirmée ou en cours." on={n.sessionRecap} onToggle={() => set({ sessionRecap: !n.sessionRecap })} />
-          <Toggle label="Bilan du dimanche" sub="Le dimanche à 19 h. Prévu en V2." on={n.sundayRecap} onToggle={() => set({ sundayRecap: !n.sundayRecap })} />
+          <Toggle label="Bilan du dimanche" sub="Le dimanche à 19 h." on={n.sundayRecap} onToggle={() => set({ sundayRecap: !n.sundayRecap })} />
         </section>
       </fieldset>
       <section className="flex flex-col gap-2.5">
@@ -686,26 +700,72 @@ function Notifications() {
 function Verification() {
   const v = useApp((s) => s.verification);
   const gym = useApp((s) => s.profile.gym);
+  const [hasCoords, setHasCoords] = useState(() => !!readGymCoords());
+  const [busy, setBusy] = useState(false);
+
+  const calibrateGym = async () => {
+    setBusy(true);
+    const res = await requestPosition();
+    setBusy(false);
+    if (!res.ok) {
+      if (res.denied) {
+        saved((s) => ({ verification: { ...s.verification, gps: false } }), "Localisation refusée : la vérification GPS se coupe, la validation manuelle reste.");
+      } else {
+        toast("Position indisponible pour l'instant.");
+      }
+      return;
+    }
+    saveGymCoords(res.coords);
+    setHasCoords(true);
+    toast(`Position de ${gym} enregistrée sur cet appareil.`);
+  };
+
   return (
     <div className="flex flex-col gap-5">
-      <Badge icon={ChevronDown} label="V2 · prévu plus tard" tone="neutre" />
+      <Badge icon={ChevronDown} label="Optionnel · désactivé par défaut" tone="neutre" />
       <Toggle
         label="Preuve photo"
-        sub="Prise de vue ou import, associée à la séance. Une photo importée est signalée comme telle. Conservation réglable dans Confidentialité."
+        sub="Facultatif : prise de vue ou import, associée à la séance. Une photo importée est signalée comme telle. Reste uniquement sur cet appareil."
         on={v.photo}
         onToggle={() => saved((s) => ({ verification: { ...s.verification, photo: !v.photo } }), v.photo ? "Preuve photo désactivée." : "Preuve photo activée.")}
       />
       <Toggle
         label="Présence GPS"
-        sub={`Position demandée une seule fois, quand tu touches « J'arrive à la salle », dans un rayon de 150 m autour de ${gym}. Hors zone, la séance reste validable sans preuve GPS.`}
+        sub={`Facultatif : position demandée une seule fois, quand tu touches « J'arrive à la salle », dans un rayon de 150 m autour de ${gym}. Hors zone, la séance reste validable sans preuve GPS.`}
         on={v.gps}
         onToggle={() => saved((s) => ({ verification: { ...s.verification, gps: !v.gps } }), v.gps ? "Présence GPS désactivée." : "Présence GPS activée.")}
       />
+      {v.gps && (
+        <div className="flex flex-col gap-2.5 rounded-carte border border-bordure bg-surface-1 p-4">
+          <span className="libelle">Position de ta salle · appareil uniquement</span>
+          <span className="text-sm text-texte-2">
+            {hasCoords ? `Position de ${gym} enregistrée sur cet appareil.` : `Enregistre la position quand tu es à ${gym} pour activer le rayon de 150 m.`}
+          </span>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => void calibrateGym()}>
+              {busy ? "Localisation…" : hasCoords ? "Mettre à jour la position" : "Enregistrer ma position actuelle"}
+            </Button>
+            {hasCoords && (
+              <Button
+                variant="tertiary"
+                size="sm"
+                onClick={() => {
+                  clearGymCoords();
+                  setHasCoords(false);
+                  toast("Position de la salle effacée de cet appareil.");
+                }}
+              >
+                Effacer
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
       <div className="flex flex-col gap-2 rounded-carte bg-surface-1 p-4">
         <span className="libelle">Limites, sans détour</span>
         <span className="affiche text-2xl">Le GPS prouve que tu étais près de la salle, pas que tu t'es entraîné.</span>
         <span className="text-[13px] text-texte-2">
-          Ta position exacte ne part jamais au modèle d'IA. Seul le résultat « à la salle : oui ou non » est gardé. Localisation refusée : la vérification GPS se coupe, la validation manuelle reste.
+          Ta position exacte ne quitte jamais cet appareil et ne part jamais au modèle d'IA. Seul le résultat « à la salle : oui ou non » est gardé. Localisation refusée : la vérification GPS se coupe, la validation manuelle reste.
         </span>
       </div>
     </div>
@@ -769,19 +829,23 @@ function Confidentialite() {
             { k: "Séances et excuses", v: "Tant que le compte existe." },
             { k: "Conversations avec le coach", v: "12 mois, puis effacées." },
             { k: "Mémoire du coach", v: "Tant que le compte existe. Tu la corriges quand tu veux." },
-            { k: "Photos de séance · V2", v: v.photoRetention === "30" ? "Supprimées après 30 jours." : "Jamais conservées." },
-            { k: "Position", v: "Jamais stockée. Seul le résultat « à la salle : oui ou non » est gardé." },
+            { k: "Photos de séance (optionnel)", v: v.photoRetention === "30" ? "Sur cet appareil, supprimées après 30 jours." : "Jamais conservées." },
+            { k: "Position (optionnel)", v: "Jamais envoyée ni stockée en base. Seul le résultat « à la salle : oui ou non » est gardé." },
           ]}
         />
       </section>
       <Chips
-        label="Photos de séance · V2"
+        label="Photos de séance"
         items={[
           { key: "30", label: "30 jours" },
           { key: "jamais", label: "Jamais conservées" },
         ]}
         value={v.photoRetention}
-        onChange={(k) => k !== v.photoRetention && saved((s) => ({ verification: { ...s.verification, photoRetention: k as "30" | "jamais" } }))}
+        onChange={(k) => {
+          if (k === v.photoRetention) return;
+          if (k === "jamais") void clearLocalPhotos();
+          saved((s) => ({ verification: { ...s.verification, photoRetention: k as "30" | "jamais" } }));
+        }}
       />
       <section className="flex flex-col gap-2">
         <h2 className="libelle m-0">Export</h2>
@@ -824,8 +888,20 @@ function Confidentialite() {
 
 function Ia() {
   const cond = useApp((s) => s.conditions);
+  const [live, setLive] = useState<{ used: number; limit: number } | null>(null);
+  useEffect(() => {
+    if (demoMode) return;
+    let alive = true;
+    void fetchAiUsage().then((res) => {
+      if (alive && res) setLive(res);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const st = iaStatus(cond);
   const used = cond.limit ? aiUsage.limit : aiUsage.used;
+  const pct = live ? Math.min(100, Math.round((live.used / Math.max(1, live.limit)) * 100)) : 0;
   return (
     <div className="flex flex-col gap-5">
       <Badge icon={st.icon} label={st.label} tone={st.tone} />
@@ -844,13 +920,23 @@ function Ia() {
           </div>
         </>
       ) : (
-        <Rows
-          rows={[
-            { k: "Modèle utilisé", v: (import.meta.env.VITE_AI_MODEL_LABEL as string | undefined) ?? "GLM 5.3 · NanoGPT" },
-            { k: "Consommation", v: "Dans ton abonnement NanoGPT" },
-            { k: "Répliques de secours", v: "Prêtes" },
-          ]}
-        />
+        <>
+          <Rows
+            rows={[
+              { k: "Modèle utilisé", v: (import.meta.env.VITE_AI_MODEL_LABEL as string | undefined) ?? "GLM 5.3 · NanoGPT" },
+              {
+                k: live ? "Messages aujourd'hui" : "Consommation",
+                v: live ? `${live.used.toLocaleString("fr-FR")} sur ${live.limit.toLocaleString("fr-FR")}` : "Dans ton abonnement NanoGPT",
+              },
+              { k: "Répliques de secours", v: "Prêtes" },
+            ]}
+          />
+          {live && (
+            <div className="h-2 overflow-hidden rounded bg-surface-2" role="img" aria-label={`${pct} % du quota du jour utilisé`}>
+              <div className={cn("h-2", pct >= 90 ? "bg-tension" : "bg-accent")} style={{ width: `${pct}%` }} />
+            </div>
+          )}
+        </>
       )}
       <Note>Aucune clé d'accès ne s'affiche ici : elle reste sur le serveur. Séances, planning et relances marchent sans l'IA.</Note>
     </div>

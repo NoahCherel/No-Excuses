@@ -1,6 +1,7 @@
 import { ArrowUp, X } from "lucide-react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { BodyMap, ExerciseMedia } from "@/components/exercise/ExerciseMedia";
+import { PhotoProofBlock } from "@/components/PhotoProofBlock";
 import { Button } from "@/components/ui/button";
 import { capitalize, formatDate, formatDuration } from "@/domain/format";
 import { formatVolume, kg, recap } from "@/domain/content";
@@ -58,6 +59,7 @@ export function Recap() {
         ))}
       </dl>
       <FeelPicker label="Ressenti sur 5 · facultatif" value={s.feel} onChange={setFeel} />
+      <PhotoProofBlock session={s} />
       {r.records.length > 0 && (
         <div className="flex flex-col gap-0.5">
           <span className="libelle">Charges jamais atteintes avant</span>

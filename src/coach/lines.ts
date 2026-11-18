@@ -1,7 +1,7 @@
 import { addMinutes, instant, instantTime, minutesBetween, weekday } from "@/domain/dates";
-import { capitalize, DAY_LONG, formatDuration, formatTime } from "@/domain/format";
+import { capitalize, DAY_LONG, formatDate, formatDuration, formatTime } from "@/domain/format";
 import type { ReminderPhase } from "@/domain/today";
-import type { ConstraintMotive, Instant, ReminderKey, Session } from "@/domain/types";
+import type { ConstraintMotive, Instant, IsoDate, ReminderKey, Session, Tone } from "@/domain/types";
 
 /**
  * Répliques du coach, préécrites : utilisées sur l'accueil, l'interpellation et les notifications,
@@ -20,30 +20,76 @@ export interface Notification {
 }
 
 /** Contenu d'une relance. Titre court, corps de 120 caractères au plus. */
-export function notificationFor(key: ReminderKey, s: Session, at: Instant): Notification {
+export function notificationFor(key: ReminderKey, s: Session, at: Instant, tone: Tone = "direct"): Notification {
   const h = formatTime(s.time);
   const start = instant(s.date, s.time);
-  if (key === "bilan") return { title: "Alors, c'est fait ?", body: "Valide ta séance, ça prend 5 secondes." };
-  if (key === "insist") return { title: "Toujours rien.", body: "Ta séance a commencé il y a 30 minutes. Tu y vas ou tu m'expliques ?" };
+  if (key === "bilan") {
+    if (tone === "pose") return { title: "Séance terminée ?", body: "Valide-la quand tu as cinq secondes." };
+    if (tone === "sansfiltre") return { title: "Alors, c'est fait ?", body: "Ne laisse pas traîner. Valide maintenant." };
+    return { title: "Alors, c'est fait ?", body: "Valide ta séance, ça prend 5 secondes." };
+  }
+  if (key === "insist") {
+    if (tone === "pose") return { title: "Des nouvelles ?", body: "Ta séance a commencé il y a 30 minutes. Tu as pu y aller ?" };
+    if (tone === "sansfiltre") return { title: "30 minutes de silence.", body: "Soit tu es à la salle, soit tu assumes. Réponds." };
+    return { title: "Toujours rien.", body: "Ta séance a commencé il y a 30 minutes. Tu y vas ou tu m'expliques ?" };
+  }
   if (s.reportedFrom && key === "rappel") {
+    if (tone === "pose") return { title: "Séance reportée ce soir.", body: `On avait déplacé à ${dayName(s)}, ${h}. C'est toujours bon ?` };
+    if (tone === "sansfiltre") return { title: "Pas deux reports.", body: `Tu avais dit ${dayName(s)} ${h}. On y est.` };
     return { title: "Séance reportée : c'est ce soir.", body: `Hier, tu as dit ${dayName(s)}. On est ${dayName(s)}. ${h}.` };
   }
-  if (key === "rappel") return { title: `${h}, toujours d'actualité ?`, body: "Sac prêt ou excuse prête ? Réponds maintenant." };
-  if (key === "confirmation") {
-    return { title: "Tu pars quand ?", body: `Dans ${Math.max(1, minutesBetween(at, start))} minutes, c'est l'heure. Dis-moi si tu y vas.` };
+  if (key === "rappel") {
+    if (tone === "pose") return { title: `Séance prévue à ${h}.`, body: "Tu confirmes que tu maintiens ce soir ?" };
+    if (tone === "sansfiltre") return { title: `${h}. Pas de négociation.`, body: "Sac prêt ou excuse prête ? Réponds." };
+    return { title: `${h}, toujours d'actualité ?`, body: "Sac prêt ou excuse prête ? Réponds maintenant." };
   }
-  if (key === "relance") return { title: "Silence radio.", body: "Ta séance commence. Tu y vas ou tu m'expliques." };
-  return { title: "Dernière chance pour ce soir.", body: `Sans réponse à ${formatTime(instantTime(addMinutes(start, 90)))}, je note cette séance comme manquée.` };
+  if (key === "confirmation") {
+    const mins = Math.max(1, minutesBetween(at, start));
+    if (tone === "pose") return { title: "C'est bientôt l'heure.", body: `Ta séance est dans ${mins} minutes. Tu confirmes ?` };
+    if (tone === "sansfiltre") return { title: `${h}. Tu y vas, oui ou non ?`, body: `Dans ${mins} minutes, c'est l'heure. Ne fais pas semblant de ne pas voir.` };
+    return { title: "Tu pars quand ?", body: `Dans ${mins} minutes, c'est l'heure. Dis-moi si tu y vas.` };
+  }
+  if (key === "relance") {
+    if (tone === "pose") return { title: "Ta séance commence.", body: "Dis-moi si tu y vas ou si tu dois reporter." };
+    if (tone === "sansfiltre") return { title: "Silence radio.", body: "C'est l'heure et tu n'as rien dit. Réponds maintenant." };
+    return { title: "Silence radio.", body: "Ta séance commence. Tu y vas ou tu m'expliques." };
+  }
+  const deadline = formatTime(instantTime(addMinutes(start, 90)));
+  if (tone === "pose") return { title: "Dernière vérification.", body: `Sans nouvelle à ${deadline}, la séance passera en manquée.` };
+  if (tone === "sansfiltre") return { title: "Dernier avertissement.", body: `À ${deadline}, je la note manquée. Maintenant ou jamais.` };
+  return { title: "Dernière chance pour ce soir.", body: `Sans réponse à ${deadline}, je note cette séance comme manquée.` };
 }
 
 const PHASE_KEY: Record<1 | 2 | 3 | 4, ReminderKey> = { 1: "rappel", 2: "confirmation", 3: "relance", 4: "derniere" };
 
-export function notificationForPhase(phase: ReminderPhase, s: Session, now: Instant): Notification {
+export function notificationForPhase(phase: ReminderPhase, s: Session, now: Instant, tone: Tone = "direct"): Notification {
   const p = Math.max(1, Math.min(4, phase)) as 1 | 2 | 3 | 4;
-  return notificationFor(PHASE_KEY[p], s, now);
+  return notificationFor(PHASE_KEY[p], s, now, tone);
 }
 
 export const MISSED_NEXT_DAY: Notification = { title: "Hier n'a pas eu lieu.", body: "On en parle deux minutes ?" };
+
+/** Notification du dimanche soir (19 h) : récapitulatif et lien vers /bilan-hebdo. */
+export function sundayNotification(held: number, goal: number, streak = 0): Notification {
+  const achieved = goal > 0 && held >= goal;
+  return {
+    title: `Ta semaine : ${held} sur ${goal}.`,
+    body: achieved && streak >= 2 ? `${streak} semaines de suite. Ton bilan est prêt.` : achieved ? "Semaine tenue. Ton bilan est prêt." : "Ton bilan est prêt.",
+  };
+}
+
+/** Fréquence Soutenue : rappel la veille à 20 h. */
+export function eveSessionNotification(s: Session, tone: Tone = "direct"): Notification {
+  const h = formatTime(s.time);
+  if (tone === "pose") return { title: `Demain, ${h}.`, body: "Pense à préparer ton sac ce soir." };
+  if (tone === "sansfiltre") return { title: `Demain, ${h}.`, body: "Sac prêt ce soir. Zéro excuse demain." };
+  return { title: `Demain, ${h}.`, body: "Prépare ton sac ce soir, pas de négociation demain." };
+}
+
+/** Veille de fin de pause (19 h) : unique message envoyé pendant une pause. */
+export function pauseResumeEveNotification(until: IsoDate): Notification {
+  return { title: "Reprise demain.", body: `Ta pause s'arrête le ${formatDate(until)}. Séances et relances reprennent.` };
+}
 
 /* ---------- Accueil : réplique du haut, selon la situation ---------- */
 

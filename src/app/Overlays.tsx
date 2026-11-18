@@ -51,6 +51,8 @@ export function BannerHost() {
           close();
           if (b.to === "interpellation") navigate("/interpellation");
           if (b.to === "coach") navigate("/coach");
+          if (b.to === "bilan-hebdo") navigate("/bilan-hebdo");
+          if (b.to === "seances") navigate("/seances");
         }}
       >
         <Monogram size={36} />

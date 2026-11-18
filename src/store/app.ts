@@ -1,16 +1,20 @@
 import { create } from "zustand";
 import { mockSnapshot, type Profile, type Snapshot } from "@/api";
+import { deleteLocalPhoto, readGymCoords, requestPosition } from "@/api/localVerification";
 import { demoMode } from "@/api/mode";
 import type { Suggestion } from "@/coach/intents";
 import type { Milestone } from "@/domain/milestones";
-import { notificationForPhase, MISSED_NEXT_DAY } from "@/coach/lines";
-import { addMinutes, instant, instantDate, instantTime, localInstant, timeToMinutes, weekday, weekStart } from "@/domain/dates";
-import { materializeWeek } from "@/domain/program";
+import { eveSessionNotification, MISSED_NEXT_DAY, notificationFor, notificationForPhase, pauseResumeEveNotification, sundayNotification } from "@/coach/lines";
+import { weekSummary } from "@/domain/attendance";
+import { addDays, addMinutes, instant, instantDate, instantTime, localInstant, timeToMinutes, weekday, weekStart } from "@/domain/dates";
+import { materializeWeek, plannedWeek } from "@/domain/program";
 import { DAY_LONG, formatDate, formatTime } from "@/domain/format";
-import { canSend, missedCardId, reminderId } from "@/domain/reminders";
+import { canSend, canSendAt, canSendPauseEve, canSendSunday, missedCardId, reminderId } from "@/domain/reminders";
 import { applyReport, confrontation, type ReportRequest } from "@/domain/reports";
+import { currentStreak } from "@/domain/streak";
 import { currentSession, reminderPhase, yesterdayMissed, type ReminderPhase } from "@/domain/today";
 import { advance, transition, type SessionEvent } from "@/domain/transitions";
+import { checkGymProximity } from "@/domain/verification";
 import type {
   CoachSettings,
   Commitment,
@@ -60,7 +64,7 @@ export interface Undo {
 export interface Banner {
   title: string;
   body: string;
-  to: "interpellation" | "coach" | "none";
+  to: "interpellation" | "coach" | "bilan-hebdo" | "seances" | "none";
 }
 
 export interface PauseState {
@@ -341,9 +345,52 @@ export function confirmGo(id: string): void {
   apply(id, { type: "confirmer" }, `Confirmée pour ${formatTime(s.time)}.`);
 }
 
+/** Vérification GPS strictement optionnelle à l'arrivée : jamais bloquante, coordonnées conservées localement. */
+export function checkArrivalGps(id: string) {
+  if (!get().verification.gps) return;
+  const gymCoords = readGymCoords();
+  if (!gymCoords) return;
+  void requestPosition().then((res) => {
+    const active = (x: Session) => x.id === id && (x.status === "en_cours" || x.status === "terminee");
+    if (!res.ok) {
+      if (res.denied) {
+        set((st) => ({ verification: { ...st.verification, gps: false } }));
+        toast("Localisation refusée : la vérification GPS se coupe, la validation manuelle reste.");
+      } else {
+        set((st) => ({ sessions: st.sessions.map((x) => (active(x) ? { ...x, gpsStatus: "indisponible" } : x)) }));
+      }
+      return;
+    }
+    const gpsStatus = checkGymProximity(res.coords, gymCoords, 150);
+    set((st) => ({ sessions: st.sessions.map((x) => (active(x) ? { ...x, gpsStatus } : x)) }));
+    if (gpsStatus === "a_la_salle" && get().sessions.some(active)) toast("Présence GPS confirmée à la salle.");
+  });
+}
+
 export function arrive(id: string) {
-  apply(id, { type: "arriver" }, "Arrivée notée. Chrono lancé.");
+  const done = apply(id, { type: "arriver" }, "Arrivée notée. Chrono lancé.");
+  if (!done) return;
   set({ seconds: 0 });
+  checkArrivalGps(id);
+}
+
+/** Enregistre la trace d'une preuve photo optionnelle sur la séance (l'image reste uniquement sur l'appareil). */
+export function attachPhotoProof(id: string, imported: boolean) {
+  const takenAt = get().now;
+  set((st) => ({
+    sessions: st.sessions.map((x) => (x.id === id ? { ...x, photoProof: { takenAt, imported } } : x)),
+  }));
+}
+
+export function removePhotoProof(id: string) {
+  void deleteLocalPhoto(id);
+  set((st) => ({
+    sessions: st.sessions.map((x) => {
+      if (x.id !== id) return x;
+      const { photoProof: _drop, ...rest } = x;
+      return rest;
+    }),
+  }));
 }
 
 export function markNotDone(id: string) {
@@ -431,12 +478,17 @@ let lastPhase: { id: string; phase: ReminderPhase } | null = null;
 export function applyTime(now: Instant, silent = false) {
   const s = get();
   const prevNow = s.now;
-  // Une nouvelle semaine commence : ses séances naissent du programme.
-  const base = (silent || weekStart(instantDate(now)) !== weekStart(instantDate(prevNow))) && !s.pause ? materializeWeek(s.program, s.sessions, now, s.pauses, s.profile.signupDate) : s.sessions;
-  const sessions = base.map((x) => advance(x, now, timing(s)));
   const day = instantDate(now);
+  const prevDay = instantDate(prevNow);
+  // Fin automatique de pause lorsque la date de reprise est atteinte.
+  const pause = s.pause && day >= s.pause.until ? null : s.pause;
+  const pauseEnded = !!s.pause && !pause;
+  // Une nouvelle semaine commence (ou une pause s'achève) : ses séances naissent du programme.
+  const base = (silent || pauseEnded || weekStart(day) !== weekStart(prevDay)) && !pause ? materializeWeek(s.program, s.sessions, now, s.pauses, s.profile.signupDate) : s.sessions;
+  const sessions = base.map((x) => advance(x, now, timing(s)));
   const cur = currentSession(sessions, day);
-  const ctx = { settings: s.notifications, paused: !!s.pause };
+  const ctx = { settings: s.notifications, paused: !!pause };
+  const tone = s.notifications.tone ?? s.coach.tone;
   let banner: Banner | null = null;
   const thread = s.thread.slice();
   // Identifiants stables : le serveur écrit les mêmes cartes, une seule reste dans le fil.
@@ -460,16 +512,22 @@ export function applyTime(now: Instant, silent = false) {
   });
 
   if (!silent && !s.firstDay) {
-    const prevCur = currentSession(s.sessions, instantDate(prevNow));
-    if (cur && cur.status === "prevue") {
+    const prevCur = currentSession(s.sessions, prevDay);
+    const nowMin = timeToMinutes(instantTime(now));
+    const prevMin = prevDay === day ? timeToMinutes(instantTime(prevNow)) : -1;
+    if (pause && day === addDays(pause.until, -1) && nowMin >= 1140 && prevMin < 1140 && canSendPauseEve(`${day}T19:00`, ctx)) {
+      const n = pauseResumeEveNotification(pause.until);
+      banner = { title: n.title, body: n.body, to: "none" };
+      bannerId = reminderId(`pause-${pause.until}`, "veille");
+    } else if (cur && cur.status === "prevue") {
       const p = reminderPhase(cur, now);
-      const prevP = prevCur?.id === cur.id && instantDate(prevNow) === day ? reminderPhase(cur, prevNow) : 0;
+      const prevP = prevCur?.id === cur.id && prevDay === day ? reminderPhase(cur, prevNow) : 0;
       const keys: ReminderKey[] = ["rappel", "confirmation", "relance", "derniere"];
       if (p >= 1 && p <= 4 && p !== prevP && (lastPhase?.id !== cur.id || lastPhase.phase !== p)) {
         const key = keys[p - 1]!;
         const offset = s.notifications.scenario.find((r) => r.key === key)?.offsetMin ?? 0;
         if (canSend(key, addMinutes(instant(cur.date, cur.time), offset), ctx)) {
-          const n = notificationForPhase(p, cur, now);
+          const n = notificationForPhase(p, cur, now, tone);
           banner = { title: n.title, body: n.body, to: "interpellation" };
           bannerId = reminderId(cur.id, key);
         }
@@ -478,13 +536,16 @@ export function applyTime(now: Instant, silent = false) {
     } else if (cur && cur.status === "a_valider" && prevCur?.id === cur.id && prevCur.status === "confirmee") {
       const offset = s.notifications.scenario.find((r) => r.key === "bilan")?.offsetMin ?? 90;
       if (canSend("bilan", addMinutes(instant(cur.date, cur.time), offset), ctx)) {
-        banner = { title: "Alors, c'est fait ?", body: "Valide ta séance, ça prend 5 secondes.", to: "interpellation" };
+        const n = notificationFor("bilan", cur, now, tone);
+        banner = { title: n.title, body: n.body, to: "interpellation" };
         bannerId = reminderId(cur.id, "bilan");
       }
-    } else if (
+    }
+    if (
+      !banner &&
       !cur &&
-      day > instantDate(prevNow) &&
-      timeToMinutes(instantTime(now)) >= 540 &&
+      day > prevDay &&
+      nowMin >= 540 &&
       yesterdayMissed(sessions, day) &&
       s.coach.frequency !== "min" &&
       canSend("relance", now, ctx)
@@ -492,11 +553,36 @@ export function applyTime(now: Instant, silent = false) {
       banner = { ...MISSED_NEXT_DAY, to: "coach" };
       bannerId = reminderId(yesterdayMissed(sessions, day)!.id, "hier");
     }
+    if (!banner && !pause && weekday(day) === 6 && s.coach.frequency !== "min" && nowMin >= 1140 && prevMin < 1140 && canSendSunday(`${day}T19:00`, ctx)) {
+      const cal = calendarOf(s);
+      const monday = weekStart(day);
+      const sum = weekSummary(monday, sessions, cal, now);
+      const st = currentStreak(sessions, cal, now).weeks;
+      const n = sundayNotification(sum.held, sum.goal, st);
+      banner = { title: n.title, body: n.body, to: "bilan-hebdo" };
+      bannerId = reminderId(`w-${monday}`, "dimanche");
+    }
+    if (!banner && !pause && s.coach.frequency === "soutenue" && nowMin >= 1200 && prevMin < 1200 && canSendAt(`${day}T20:00`, ctx)) {
+      const tomorrow = addDays(day, 1);
+      const nextSession =
+        sessions.find((x) => x.date === tomorrow && x.status === "prevue") ??
+        (s.program.length
+          ? plannedWeek(s.program, weekStart(tomorrow), s.pauses)
+              .map((x) => ({ ...x, id: `s-${x.date}` }))
+              .find((x) => x.date === tomorrow)
+          : undefined);
+      if (nextSession) {
+        const n = eveSessionNotification(nextSession, tone);
+        banner = { title: n.title, body: n.body, to: "seances" };
+        bannerId = reminderId(nextSession.id, "veille");
+      }
+    }
   }
   if (banner) add({ kind: "coach", id: demoMode ? newId("c") : bannerId, at: now, tag: "Relance", text: `${banner.title} ${banner.body}` });
 
   set({
     now,
+    pause,
     sessions,
     thread,
     seconds: 0,

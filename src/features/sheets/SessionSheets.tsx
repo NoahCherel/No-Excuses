@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Chips, Note, Options, Rows } from "@/components/Choices";
+import { PhotoProofBlock } from "@/components/PhotoProofBlock";
 import { brand } from "@/config/brand";
 import { Field } from "@/components/Field";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -14,6 +15,7 @@ import { reportOptions } from "@/domain/reports";
 import { statusMeta } from "@/domain/status";
 import { addOptions, correctionDeadline, reportedTarget, sortSessions } from "@/domain/today";
 import { isLocked } from "@/domain/transitions";
+import { gpsProofLabel, photoProofLabel } from "@/domain/verification";
 import type { ConstraintMotive, ExcuseReason, Feel, Session } from "@/domain/types";
 import {
   abandon,
@@ -372,6 +374,10 @@ export function ficheRows(s: Session, all: Session[], gym: string): { k: string;
     else rows.push({ k: "Heure prévue", v: formatTime(s.time) });
     if (s.durationMin) rows.push({ k: "Durée", v: formatDuration(s.durationMin) });
     rows.push({ k: "Preuve", v: s.proof === "apres" ? "déclarée après coup" : "validée en direct" });
+    const gps = gpsProofLabel(s.gpsStatus);
+    if (gps) rows.push({ k: "Présence GPS", v: gps });
+    const photo = photoProofLabel(s.photoProof);
+    if (photo) rows.push({ k: "Preuve photo", v: photo });
     rows.push({ k: "Ressenti", v: s.feel ? `${s.feel} sur 5` : "non renseigné" });
     if (s.note) rows.push({ k: "Note", v: s.note });
   } else rows.push({ k: "Heure prévue", v: formatTime(s.time) });
@@ -446,6 +452,7 @@ function FicheSheet({ id }: { id: string }) {
     <Sheet open onClose={closeSheet} title={`${capitalize(formatDate(s.date))} · ${formatTime(s.time)}`} side>
       <StatusBadge status={s.status} />
       <Rows rows={rows} />
+      {s.status === "terminee" && <PhotoProofBlock session={s} />}
       {locked && <Note>Séance verrouillée : plus de 24 h. Elle ne se modifie plus.</Note>}
       {acts.length > 0 && (
         <div className="flex flex-col gap-2">

@@ -34,7 +34,9 @@ export function BilanHebdo() {
   const [step, setStep] = useState(0);
   const [pick, setPick] = useState<number | null>(null);
   const cal = calendarOf(state);
-  const monday = addDays(weekStart(instantDate(state.now)), -7);
+  const today = instantDate(state.now);
+  // Le dimanche, le bilan porte sur la semaine qui s'achève ; du lundi au samedi, sur la précédente.
+  const monday = weekday(today) === 6 ? weekStart(today) : addDays(weekStart(today), -7);
   const sunday = addDays(monday, 6);
   const num = isoWeek(monday);
   const week = state.sessions.filter((s) => s.date >= monday && s.date <= sunday).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));

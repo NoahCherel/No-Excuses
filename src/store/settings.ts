@@ -1,4 +1,5 @@
 import { commitmentText } from "@/coach/settings";
+import { clearAllLocalVerification } from "@/api/localVerification";
 import { addDays, instant, instantDate, isBefore, weekStart } from "@/domain/dates";
 import { formatDate } from "@/domain/format";
 import { applyProgram } from "@/domain/program";
@@ -119,11 +120,14 @@ export function exportData(): { name: string; url: string; size: string } {
 }
 
 export function logout() {
+  void clearAllLocalVerification();
   void logoutAccount();
 }
 
 export function deleteAccount() {
-  deleteAccountEverywhere().catch(() => toast("Suppression impossible pour l'instant. Réessaie dans un moment."));
+  deleteAccountEverywhere()
+    .then(() => clearAllLocalVerification())
+    .catch(() => toast("Suppression impossible pour l'instant. Réessaie dans un moment."));
 }
 
 /** Recale les charges des séances types sur un niveau (charges de référence de la bibliothèque : niveau intermédiaire). */

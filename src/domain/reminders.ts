@@ -20,15 +20,32 @@ export interface SendContext {
   paused: boolean;
 }
 
+/** Contrôles communs (permission, pause, jour coupé, plage silencieuse). */
+export function canSendAt(at: Instant, ctx: SendContext, allowPaused = false): boolean {
+  const s = ctx.settings;
+  if (!s.enabled || s.permission !== "granted" || (!allowPaused && ctx.paused)) return false;
+  if (s.mutedWeekdays.includes(weekday(instantDate(at)))) return false;
+  return !inQuietHours(instantTime(at), s.quietFrom, s.quietTo);
+}
+
 /** Une relance donnée part-elle à cet instant ? */
 export function canSend(key: ReminderKey, at: Instant, ctx: SendContext): boolean {
   const s = ctx.settings;
-  if (!s.enabled || s.permission !== "granted" || ctx.paused) return false;
+  if (!canSendAt(at, ctx)) return false;
   const step = s.scenario.find((r) => r.key === key);
   if (step && !step.enabled) return false;
   if (key === "bilan" && !s.sessionRecap) return false;
-  if (s.mutedWeekdays.includes(weekday(instantDate(at)))) return false;
-  return !inQuietHours(instantTime(at), s.quietFrom, s.quietTo);
+  return true;
+}
+
+/** Bilan du dimanche soir : uniquement si le réglage est actif et le créneau ouvert. */
+export function canSendSunday(at: Instant, ctx: SendContext): boolean {
+  return ctx.settings.sundayRecap && canSendAt(at, ctx);
+}
+
+/** Veille de reprise de pause : la seule notification autorisée pendant une pause. */
+export function canSendPauseEve(at: Instant, ctx: SendContext): boolean {
+  return canSendAt(at, ctx, true);
 }
 
 export interface SentReminder {

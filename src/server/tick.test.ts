@@ -79,4 +79,58 @@ describe("passage du serveur", () => {
     const d = new Date("2026-11-09T17:02:00Z");
     expect(localInstant(d, "Fuseau/Invalide")).toBe(localInstant(d, "Europe/Paris"));
   });
+
+  it("envoie le bilan du dimanche à 19 h une seule fois, sauf si désactivé ou en fréquence minimale", () => {
+    const program = [
+      { weekday: 0 as const, time: "19:30" },
+      { weekday: 2 as const, time: "19:30" },
+      { weekday: 4 as const, time: "19:30" },
+    ];
+    const done = [
+      mk({ id: "s1", date: "2026-11-09", status: "terminee" }),
+      mk({ id: "s2", date: "2026-11-11", status: "terminee" }),
+      mk({ id: "s3", date: "2026-11-13", status: "terminee" }),
+    ];
+    const r = planTick(input({ now: "2026-11-15T19:03", sessions: done, program, signupDate: "2026-03-02", streak: 5 }));
+    expect(r.pushes).toEqual([
+      { sessionId: "w-2026-11-09", key: "dimanche", title: "Ta semaine : 3 sur 3.", body: "5 semaines de suite. Ton bilan est prêt.", url: "/bilan-hebdo" },
+    ]);
+    // Semaine non atteinte (2/3) : n'annonce pas la série précédente.
+    const missedGoal = planTick(input({ now: "2026-11-15T19:03", sessions: done.slice(0, 2), program, signupDate: "2026-03-02", streak: 4 }));
+    expect(missedGoal.pushes[0]).toMatchObject({ title: "Ta semaine : 2 sur 3.", body: "Ton bilan est prêt." });
+    expect(r.thread[0]!.id).toBe("r-w-2026-11-09-dimanche");
+    expect(planTick(input({ now: "2026-11-15T19:05", sessions: done, program, sent: new Set(["w-2026-11-09:dimanche"]) })).pushes).toEqual([]);
+    expect(planTick(input({ now: "2026-11-15T19:03", sessions: done, program, frequency: "min" })).pushes).toEqual([]);
+    expect(planTick(input({ now: "2026-11-15T19:03", sessions: done, program, notifications: { ...notificationSettings, sundayRecap: false } })).pushes).toEqual([]);
+  });
+
+  it("envoie la veille de la reprise de pause à 19 h, puis lève la pause automatiquement le jour J", () => {
+    const eve = planTick(input({ now: "2026-11-15T19:02", sessions: [], paused: true, pauseUntil: "2026-11-16" }));
+    expect(eve.clearPause).toBeUndefined();
+    expect(eve.pushes).toHaveLength(1);
+    expect(eve.pushes[0]).toMatchObject({ sessionId: "pause-2026-11-16", key: "veille", title: "Reprise demain.", url: "/" });
+
+    const program = [{ weekday: 0 as const, time: "19:30" }];
+    const resume = planTick(input({ now: "2026-11-16T08:00", sessions: [], paused: true, pauseUntil: "2026-11-16", program }));
+    expect(resume.clearPause).toBe(true);
+    expect(resume.updates.map((s) => s.id)).toEqual(["s-2026-11-16"]);
+  });
+
+  it("en fréquence Soutenue, écrit la veille d'une séance prévue à 20 h (y compris dimanche soir pour lundi)", () => {
+    const tomorrow = mk({ id: "mar", date: "2026-11-10", time: "19:30", status: "prevue" });
+    const r = planTick(input({ now: "2026-11-09T20:04", sessions: [tomorrow], frequency: "soutenue" }));
+    expect(r.pushes).toHaveLength(1);
+    expect(r.pushes[0]).toMatchObject({ sessionId: "mar", key: "veille", title: "Demain, 19 h 30.", url: "/seances" });
+    expect(planTick(input({ now: "2026-11-09T20:04", sessions: [tomorrow], frequency: "normale" })).pushes).toEqual([]);
+    // Dimanche 20 h : détecte le lundi suivant depuis le programme même non matérialisé.
+    const sun = planTick(input({ now: "2026-11-15T20:03", sessions: [], program: [{ weekday: 0 as const, time: "19:30" }], frequency: "soutenue" }));
+    expect(sun.pushes[0]).toMatchObject({ sessionId: "s-2026-11-16", key: "veille", title: "Demain, 19 h 30." });
+  });
+
+  it("adapte le texte des relances au ton choisi (Posé / Sans filtre)", () => {
+    const pose = planTick(input({ tone: "pose" }));
+    const raw = planTick(input({ notifications: { ...notificationSettings, tone: "sansfiltre" } }));
+    expect(pose.pushes[0]!.title).toBe("Séance prévue à 19 h 30.");
+    expect(raw.pushes[0]!.title).toBe("19 h 30. Pas de négociation.");
+  });
 });
