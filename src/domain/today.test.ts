@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mk } from "./__fixtures__/session";
-import { addOptions, currentSession, homeMode, nextSession, reminderPhase, yesterdayMissed, type HomeInput } from "./today";
+import { addOptions, currentSession, doneDays, homeMode, nextSession, reminderPhase, yesterdayMissed, type HomeInput } from "./today";
 
 const base = (p: Partial<HomeInput> = {}): HomeInput => ({
   week: [],
@@ -100,5 +100,13 @@ describe("ajouter une séance cette semaine", () => {
   it("aujourd'hui en soirée : la demi-heure d'après la suivante, jamais après 22 h 30", () => {
     expect(addOptions([], "2026-11-12T19:10")[0]).toEqual({ date: "2026-11-12", time: "20:00" });
     expect(addOptions([], "2026-11-12T22:00")[0]?.date).toBe("2026-11-13");
+  });
+});
+
+describe("séance faite hors planning", () => {
+  it("les 7 derniers jours sans séance, jamais avant l'inscription", () => {
+    const s = [mk({ date: "2026-11-06" }), mk({ date: "2026-11-04" })];
+    expect(doneDays(s, "2026-11-09")).toEqual(["2026-11-08", "2026-11-07", "2026-11-05", "2026-11-03", "2026-11-02"]);
+    expect(doneDays(s, "2026-11-09", "2026-11-05")).toEqual(["2026-11-08", "2026-11-07", "2026-11-05"]);
   });
 });

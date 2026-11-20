@@ -11,7 +11,7 @@ import { capitalize, DAY_LONG, formatDate, formatDuration, formatTime } from "@/
 import { lastPerf } from "@/domain/progression";
 import { statusMeta } from "@/domain/status";
 import type { Exercise, HourMinute, Intensity, PlanItem, Weekday } from "@/domain/types";
-import { addExtra, askConfirm, closeSheet, openSheet, sessionById, toast, useApp, type SheetState } from "@/store/app";
+import { addExtra, askConfirm, closeSheet, logDoneExtra, openSheet, sessionById, toast, useApp, type SheetState } from "@/store/app";
 import {
   addExerciseTo,
   createExercise,
@@ -146,6 +146,22 @@ export function AddDaySheet({ sheet }: { sheet: SheetState }) {
   );
 }
 
+/** Séance faite hors planning, un jour passé : elle compte dans l'assiduité, déclarée après coup. */
+export function AddDoneSheet({ sheet }: { sheet: SheetState }) {
+  const date = sheet.date as string;
+  const usual = useApp((s) => s.profile.durationMin);
+  const [time, setTime] = useState<HourMinute>(weekday(date) >= 5 ? "10:00" : "19:30");
+  const [dur, setDur] = useState(usual);
+  return (
+    <Sheet open onClose={closeSheet} title="Séance faite">
+      <p className="m-0 text-[15px] text-texte-2">{capitalize(formatDate(date))}. Faite hors planning : elle compte, déclarée après coup.</p>
+      <Stepper label="Heure" value={formatTime(time)} onMinus={() => setTime(step30(time, -30))} onPlus={() => setTime(step30(time, 30))} minusLabel="30 minutes plus tôt" plusLabel="30 minutes plus tard" />
+      <Stepper label="Durée" value={formatDuration(dur)} onMinus={() => setDur(Math.max(15, dur - 15))} onPlus={() => setDur(Math.min(240, dur + 15))} minusLabel="15 minutes de moins" plusLabel="15 minutes de plus" />
+      <Button onClick={() => logDoneExtra(date, time, dur)}>Ajouter la séance faite</Button>
+    </Sheet>
+  );
+}
+
 /** Deux séances le même jour : choisir laquelle ouvrir. */
 export function DaySheet({ sheet }: { sheet: SheetState }) {
   const date = sheet.date as string;
@@ -164,6 +180,8 @@ export function ProgramSheet() {
   const duration = useApp((s) => s.profile.durationMin);
   const [days, setDays] = useState<Partial<Record<Weekday, HourMinute>>>(() => Object.fromEntries(program.map((p) => [p.weekday, p.time])));
   const [dur, setDur] = useState(duration);
+  const templates = useApp((s) => s.templates);
+  const [tpls, setTpls] = useState<Partial<Record<Weekday, string>>>(() => Object.fromEntries(program.filter((p) => p.templateId).map((p) => [p.weekday, p.templateId])));
   const n = Object.keys(days).length;
   const goal = currentGoal();
   return (
@@ -174,7 +192,8 @@ export function ProgramSheet() {
         {([0, 1, 2, 3, 4, 5, 6] as Weekday[]).map((d) => {
           const t = days[d];
           return (
-            <div key={d} className="flex min-h-12 items-center gap-2">
+            <div key={d} className="flex flex-col gap-1.5">
+            <div className="flex min-h-12 items-center gap-2">
               <button
                 type="button"
                 className="chip w-[116px]"
@@ -200,6 +219,22 @@ export function ProgramSheet() {
                 </div>
               )}
             </div>
+            {t && templates.length > 0 && (
+              <select
+                className="field min-h-11 py-0 text-sm"
+                aria-label={`${capitalize(DAY_LONG[d]!)} : séance type`}
+                value={tpls[d] ?? ""}
+                onChange={(e) => setTpls({ ...tpls, [d]: e.target.value || undefined })}
+              >
+                <option value="">Sans séance type</option>
+                {templates.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            </div>
           );
         })}
       </div>
@@ -211,7 +246,7 @@ export function ProgramSheet() {
           Programme : {n} jours. Objectif : {goal} séances. Je te demanderai lequel ajuster.
         </Note>
       ) : null}
-      <Button onClick={() => saveProgram(days, dur)}>Enregistrer le programme</Button>
+      <Button onClick={() => saveProgram(days, dur, tpls)}>Enregistrer le programme</Button>
       <Button variant="tertiary" onClick={closeSheet}>
         Annuler
       </Button>

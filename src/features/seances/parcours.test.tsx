@@ -165,3 +165,97 @@ describe("planning : renommer, changer l'heure, composer", () => {
     expect(extra().plan).toMatchObject({ name: "Séance libre", items: [{ exerciseId: "ht" }] });
   });
 });
+
+describe("séances en plus et hors planning", () => {
+  it("un jour passé sans séance : « Je l'ai faite » ajoute une séance tenue, déclarée après coup", () => {
+    renderApp("/seances");
+    click("Période précédente");
+    click("Ajouter une séance faite sam. 7 nov.");
+    click("Ajouter la séance faite");
+    expect(useApp.getState().sessions.find((s) => s.date === "2026-11-07")).toMatchObject({ extra: true, status: "terminee", proof: "apres", durationMin: 60 });
+  });
+
+  it("une séance en plus pas commencée se retire, et l'annulation la rend", () => {
+    renderApp("/seances");
+    click("Ajouter une séance sam. 14 nov.");
+    click("Ajouter la séance");
+    const id = useApp.getState().sessions.find((s) => s.date === "2026-11-14")!.id;
+    act(() => openSheet({ kind: "fiche", id }));
+    click("Retirer cette séance en plus");
+    expect(useApp.getState().sessions.some((s) => s.id === id)).toBe(false);
+    click("Annuler");
+    expect(useApp.getState().sessions.some((s) => s.id === id)).toBe(true);
+  });
+
+  it("une séance du programme ne se retire pas comme une séance en plus", () => {
+    renderApp("/seances");
+    act(() => openSheet({ kind: "fiche", id: "s-2026-11-11" }));
+    expect(screen.queryByRole("button", { name: "Retirer cette séance en plus" })).not.toBeInTheDocument();
+  });
+
+  it("« Séance libre, maintenant » : commencée tout de suite, composée, puis ouverte en mode séance", () => {
+    renderApp("/seances");
+    act(() => useApp.setState((s) => ({ sessions: s.sessions.filter((x) => x.date !== "2026-11-09") })));
+    click("Ajouter une séance cette semaine");
+    click("Séance libre, maintenant");
+    const free = () => useApp.getState().sessions.find((s) => s.date === "2026-11-09" && s.extra)!;
+    expect(free()).toMatchObject({ status: "en_cours", arrivedAt: "2026-11-09T18:12", time: "18:10" });
+    fireEvent.change(screen.getByLabelText("Chercher un exercice"), { target: { value: "squat goblet" } });
+    fireEvent.click(screen.getByText("Squat goblet").closest("button")!);
+    click("Ouvrir la séance");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Squat goblet");
+  });
+});
+
+describe("séances types : dupliquer, enregistrer, choisir par jour", () => {
+  const tpls = () => useApp.getState().templates;
+
+  it("dupliquer une séance type ouvre sa copie", () => {
+    renderApp("/seances");
+    fireEvent.click(screen.getByRole("tab", { name: "Séances types" }));
+    fireEvent.click(screen.getByText("Haut du corps"));
+    click("Dupliquer");
+    expect(tpls().at(-1)).toMatchObject({ name: "Haut du corps (copie)", items: tpls()[0]!.items });
+    expect(screen.getByLabelText("Nom")).toHaveValue("Haut du corps (copie)");
+  });
+
+  it("une séance type créée puis laissée vide ne reste pas dans la liste", () => {
+    renderApp("/seances");
+    fireEvent.click(screen.getByRole("tab", { name: "Séances types" }));
+    const n = tpls().length;
+    click("Nouvelle séance type");
+    expect(tpls()).toHaveLength(n + 1);
+    click("Séances types");
+    expect(tpls()).toHaveLength(n);
+  });
+
+  it("une séance type supprimée pendant qu'elle est ouverte : retour à la liste", () => {
+    renderApp("/seances");
+    fireEvent.click(screen.getByRole("tab", { name: "Séances types" }));
+    fireEvent.click(screen.getByText("Haut du corps"));
+    act(() => useApp.setState((s) => ({ templates: s.templates.slice(1) })));
+    expect(screen.getByRole("button", { name: "Nouvelle séance type" })).toBeInTheDocument();
+  });
+
+  it("le contenu d'une séance s'enregistre comme séance type", () => {
+    renderApp("/seances");
+    act(() => openSheet({ kind: "contenu", id: "s-2026-11-11" }));
+    const n = tpls().length;
+    click("Enregistrer comme séance type");
+    expect(tpls()).toHaveLength(n + 1);
+    expect(tpls().at(-1)!.items.map((i) => i.exerciseId)).toEqual(proposedPlan(wedSession())!.items.map((i) => i.exerciseId));
+  });
+
+  it("la feuille Programme choisit la séance type d'un jour ; ses séances à venir suivent", () => {
+    renderApp("/seances");
+    click("Programme");
+    const pick = screen.getByLabelText("Vendredi : séance type") as HTMLSelectElement;
+    const other = tpls()[0]!.id;
+    fireEvent.change(pick, { target: { value: other } });
+    click("Enregistrer le programme");
+    expect(useApp.getState().program.find((p) => p.weekday === 4)!.templateId).toBe(other);
+    expect(useApp.getState().sessions.find((s) => s.id === "s-2026-11-13")!.templateId).toBe(other);
+  });
+});
+
+const wedSession = () => useApp.getState().sessions.find((s) => s.id === "s-2026-11-11")!;

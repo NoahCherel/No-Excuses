@@ -13,7 +13,7 @@ import { CONSTRAINT_MOTIVES, EXCUSE_REASONS } from "@/domain/excuses";
 import { capitalize, DAY_LONG, DAY_SHORT, formatDate, formatDuration, formatTime } from "@/domain/format";
 import { reportOptions } from "@/domain/reports";
 import { statusMeta } from "@/domain/status";
-import { addOptions, correctionDeadline, reportedTarget, sortSessions } from "@/domain/today";
+import { addOptions, correctionDeadline, currentSession, reportedTarget, sortSessions } from "@/domain/today";
 import { isLocked } from "@/domain/transitions";
 import { gpsProofLabel, photoProofLabel } from "@/domain/verification";
 import type { ConstraintMotive, ExcuseReason, Feel, Session } from "@/domain/types";
@@ -21,14 +21,17 @@ import {
   abandon,
   addExtra,
   arrive,
+  canRemoveExtra,
   closeSheet,
   confirmGo,
   excuse,
   giveReason,
   markNotDone,
   openSheet,
+  removeExtra,
   saveBilan,
   sessionById,
+  startFreeSession,
   submitReport,
   timing,
   useApp,
@@ -276,8 +279,21 @@ function AddSheet() {
   const opts = addOptions(sessions, now);
   const today = instantDate(now);
   const [pick, setPick] = useState<number | null>(opts[0]?.date === today ? 0 : null);
+  const cur = currentSession(sessions, today);
+  const busyToday = !!cur && ["prevue", "confirmee", "en_cours"].includes(cur.status);
   return (
     <Sheet open onClose={closeSheet} title="Ajouter une séance">
+      {!busyToday && (
+        <Button
+          variant="secondary"
+          onClick={() => {
+            const s = startFreeSession();
+            if (s) openSheet({ kind: "exoPick", target: { kind: "session", id: s.id } });
+          }}
+        >
+          Séance libre, maintenant
+        </Button>
+      )}
       <p className="m-0 text-[15px] text-texte-2">
         {opts.length ? "Elle compte comme une séance prévue. Tu l'ajoutes, tu la tiens." : "Plus un seul jour libre cette semaine. On reprend lundi, 19 h 30."}
       </p>
@@ -447,6 +463,7 @@ function FicheSheet({ id }: { id: string }) {
   }
   const plan = proposedPlan(s);
   if (plan || canPlan(s.status, !!s.log)) acts.push({ label: "Voir le contenu", variant: "secondary", run: () => openSheet({ kind: "contenu", id }) });
+  if (canRemoveExtra(s)) acts.push({ label: "Retirer cette séance en plus", variant: "tertiary", run: () => removeExtra(s.id) });
   const rows = ficheRows(s, all, gym);
   if (plan) rows.splice(1, 0, { k: "Contenu", v: `${plan.name} · ${exercisesLabel(plan.items.length)}` }, { k: "Préparation", v: planState(plan) });
   return (

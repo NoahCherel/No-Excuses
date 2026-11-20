@@ -6,9 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { adjustmentNotes, dose, estimatedDuration, exerciseOf, exercisesLabel, planState, recap } from "@/domain/content";
 import { closeSheet, openSheet, sessionById, useApp, type SheetState } from "@/store/app";
-import { proposedPlan, renameSession } from "@/store/planning";
+import { proposedPlan, renameSession, templateFromSession } from "@/store/planning";
 import { lastPerf } from "@/domain/progression";
-import { acceptPlan, canPlan, useTemplate } from "@/store/workout";
+import { acceptPlan, canPlan, prepareWorkout, useTemplate } from "@/store/workout";
 import { templateSummary } from "../seances/Templates";
 
 /** Contenu de la séance : proposée par le coach (ou séance type), à accepter, ajuster ou remplacer. */
@@ -46,6 +46,9 @@ export function ContentSheet({ sheet }: { sheet: SheetState }) {
           {r.done} séries faites sur {r.total}
         </p>
         <Rows rows={r.items.map((x) => ({ k: x.exercise.name, v: x.summary }))} />
+        <Button variant="tertiary" onClick={() => templateFromSession(s.id)}>
+          Enregistrer comme séance type
+        </Button>
         {s.status === "terminee" ? (
           <Button
             onClick={() => {
@@ -113,13 +116,29 @@ export function ContentSheet({ sheet }: { sheet: SheetState }) {
       {notes.length > 0 && <Note>{notes.join(" ")}</Note>}
       {editable && (
         <div className="flex flex-col gap-2">
-          {!p.accepted && <Button onClick={() => acceptPlan(s.id)}>Accepter la séance</Button>}
+          {s.status === "en_cours" && p.items.length > 0 && (
+            <Button
+              onClick={() => {
+                if (!prepareWorkout(s.id)) return;
+                closeSheet();
+                navigate(`/seance/${s.id}`);
+              }}
+            >
+              Ouvrir la séance
+            </Button>
+          )}
+          {!p.accepted && s.status !== "en_cours" && <Button onClick={() => acceptPlan(s.id)}>Accepter la séance</Button>}
           <Button variant="secondary" onClick={() => openSheet({ kind: "exoPick", target: { kind: "session", id: s.id } })}>
             Ajouter un exercice
           </Button>
           <Button variant="tertiary" onClick={() => openSheet({ kind: "pickTpl", id: s.id })}>
             Choisir une autre séance
           </Button>
+          {p.items.length > 0 && (
+            <Button variant="tertiary" onClick={() => templateFromSession(s.id)}>
+              Enregistrer comme séance type
+            </Button>
+          )}
         </div>
       )}
       <Button variant="tertiary" onClick={closeSheet}>

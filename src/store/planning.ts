@@ -61,14 +61,19 @@ export function moveAll(from: Weekday, to: Weekday, time: HourMinute) {
 }
 
 /** Programme habituel : jours, heures et durée. Il vaut pour toutes les séances à venir. */
-export function saveProgram(days: Partial<Record<Weekday, HourMinute>>, durationMin: number) {
+export function saveProgram(days: Partial<Record<Weekday, HourMinute>>, durationMin: number, templates?: Partial<Record<Weekday, string>>) {
   const s = get();
   const before = snapshotUndo();
+  const tplOf = (d: Weekday) => (templates ? templates[d] : s.program.find((p) => p.weekday === d)?.templateId);
   const program: ProgramDay[] = (Object.keys(days) as unknown as string[])
     .map(Number)
     .sort((a, b) => a - b)
-    .map((d) => ({ weekday: d as Weekday, time: days[d as Weekday]!, templateId: s.program.find((p) => p.weekday === d)?.templateId }));
-  const sessions = applyProgram(program, s.sessions, s.now, () => newId("p"));
+    .map((d) => ({ weekday: d as Weekday, time: days[d as Weekday]!, templateId: tplOf(d as Weekday) }));
+  let sessions = applyProgram(program, s.sessions, s.now, () => newId("p"));
+  // Un jour dont la séance type change : ses séances à venir suivent.
+  for (const p of program) {
+    if (p.templateId !== s.program.find((x) => x.weekday === p.weekday)?.templateId) sessions = followTemplate(sessions, p.weekday, p.templateId, instantDate(s.now));
+  }
   commit(
     (st) => ({ program, sessions, profile: { ...st.profile, durationMin } }),
     "Programme enregistré. Il vaut pour toutes les séances à venir.",
@@ -92,10 +97,43 @@ export function setNextGoal(goal: number) {
 
 /* ---------- Séances types ---------- */
 
+const NEW_TEMPLATE = "Nouvelle séance";
+
+/** Les séances à venir d'un jour suivent sa séance type, sauf celles dont le contenu est déjà choisi. */
+function followTemplate(sessions: Session[], day: Weekday, templateId: string | undefined, today: IsoDate): Session[] {
+  return sessions.map((x) => (x.status === "prevue" && !x.plan && !x.extra && !x.reportedFrom && x.date >= today && weekday(x.date) === day ? { ...x, templateId } : x));
+}
+
 export function createTemplate(): string {
   const id = newId("t");
-  set((s) => ({ templates: [...s.templates, { id, name: "Nouvelle séance", items: [] }] }));
+  set((s) => ({ templates: [...s.templates, { id, name: NEW_TEMPLATE, items: [] }] }));
   return id;
+}
+
+/** Une séance type créée puis laissée telle quelle (sans nom ni exercice) disparaît en quittant sa fiche. */
+export function dropIfUntouched(id: string) {
+  const t = get().templates.find((x) => x.id === id);
+  if (t && !t.items.length && t.name === NEW_TEMPLATE) set((s) => ({ templates: s.templates.filter((x) => x.id !== id) }));
+}
+
+/** Copie d'une séance type, à adapter : ni jour du programme ni séance ne changent. */
+export function duplicateTemplate(id: string): string | null {
+  const t = get().templates.find((x) => x.id === id);
+  if (!t) return null;
+  const copy = { id: newId("t"), name: `${t.name} (copie)`.slice(0, 40), items: t.items.map((i) => ({ ...i })) };
+  set((s) => ({ templates: [...s.templates, copy] }));
+  toast(`Copie créée : ${copy.name}.`);
+  return copy.id;
+}
+
+/** Le contenu d'une séance devient une séance type (pour la refaire un autre jour). */
+export function templateFromSession(sessionId: string) {
+  const x = get().sessions.find((y) => y.id === sessionId);
+  const p = x && proposedPlan(x);
+  if (!p?.items.length) return;
+  const t = { id: newId("t"), name: p.name.slice(0, 40), items: p.items.map(({ previousWeightKg: _p, why: _w, note: _n, ...i }) => ({ ...i })) };
+  set((s) => ({ templates: [...s.templates, t] }));
+  toast(`Séance type créée : ${t.name}.`);
 }
 
 /** Une séance n'a un contenu à préparer qu'avant d'être jouée. */
@@ -133,8 +171,7 @@ export function toggleTemplateDay(day: Weekday, templateId: string) {
   const next = s.program.find((p) => p.weekday === day)?.templateId === templateId ? undefined : templateId;
   set({
     program: s.program.map((p) => (p.weekday === day ? { ...p, templateId: next } : p)),
-    // Les séances à venir de ce jour suivent, sauf celles dont le contenu a déjà été choisi.
-    sessions: s.sessions.map((x) => (x.status === "prevue" && !x.extra && !x.plan && weekday(x.date) === day ? { ...x, templateId: next } : x)),
+    sessions: followTemplate(s.sessions, day, next, instantDate(s.now)),
   });
   toast("Enregistré.");
 }

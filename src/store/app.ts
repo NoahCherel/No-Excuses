@@ -476,6 +476,48 @@ export function addExtra(date: IsoDate, time: HourMinute): Session {
   return created;
 }
 
+/** Fait les événements d'une séance neuve dans l'ordre, par les transitions officielles. */
+function through(base: Session, events: SessionEvent[]): Session | null {
+  const s = get();
+  let cur = base;
+  for (const ev of events) {
+    const r = transition(cur, ev, s.now, timing(s));
+    if (!r.ok) return null;
+    cur = r.session;
+  }
+  return cur;
+}
+
+/**
+ * Séance faite hors planning, déclarée après coup : une séance en plus, tenue, preuve « déclarée après coup ».
+ * Elle compte dans l'assiduité, comme toute séance en plus tenue.
+ */
+export function logDoneExtra(date: IsoDate, time: HourMinute, durationMin: number) {
+  const done = through({ id: newId("x"), date, time, status: "a_valider", extra: true }, [{ type: "declarer_faite", durationMin }]);
+  if (!done) return toast("Impossible de l'ajouter.");
+  commit((st) => ({ sessions: [...st.sessions, done], sheet: null }), `Séance faite ajoutée : ${formatDate(date)}. Elle compte.`, snapshotUndo());
+}
+
+/** Séance libre, tout de suite : une séance en plus, confirmée puis commencée (comme « J'y vais » puis « J'arrive »). */
+export function startFreeSession(): Session | null {
+  const s = get();
+  const t = instantTime(s.now);
+  const time = `${t.slice(0, 3)}${String(Math.floor(Number(t.slice(3)) / 5) * 5).padStart(2, "0")}` as HourMinute;
+  const started = through({ id: newId("x"), date: instantDate(s.now), time, status: "prevue", extra: true }, [{ type: "confirmer" }, { type: "arriver" }]);
+  if (!started) return null;
+  commit((st) => ({ sessions: [...st.sessions, started], seconds: 0 }), "Séance libre lancée. Ajoute tes exercices.", snapshotUndo());
+  return started;
+}
+
+/** Une séance en plus pas encore commencée se retire sans pénalité (annulable). Celles du programme, non. */
+export const canRemoveExtra = (x: Session) => !!x.extra && !x.log && (x.status === "prevue" || x.status === "confirmee");
+
+export function removeExtra(id: string) {
+  const x = sessionById(id);
+  if (!x || !canRemoveExtra(x)) return;
+  commit((st) => ({ sessions: st.sessions.filter((y) => y.id !== id), sheet: null }), `Séance en plus retirée : ${formatDate(x.date)}.`, snapshotUndo());
+}
+
 /* ---------- Temps simulé ---------- */
 
 let lastPhase: { id: string; phase: ReminderPhase } | null = null;

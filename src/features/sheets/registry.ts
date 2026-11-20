@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { DatesSheet, MemoryFixSheet } from "@/features/coach/CoachSheets";
 import {
   AddDaySheet,
+  AddDoneSheet,
   DaySheet,
   ExercisePickSheet,
   ExerciseSheet,
@@ -27,6 +28,7 @@ export const extraSheets: Record<string, ComponentType<{ sheet: SheetState }>> =
   moveDate: MoveDateSheet,
   moveAll: MoveAllSheet,
   addDay: AddDaySheet,
+  addDone: AddDoneSheet,
   jour: DaySheet,
   programme: ProgramSheet,
   mismatch: MismatchSheet,

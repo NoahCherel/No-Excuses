@@ -8,6 +8,7 @@ import { estimatedDuration, exerciseOf, exercisesLabel } from "@/domain/content"
 import { addDays, daysBetween, instantDate, isoWeek, weekday, weekStart } from "@/domain/dates";
 import { DAY_SHORT, MONTH_LONG, MONTH_SHORT, capitalize, formatDate, formatTime } from "@/domain/format";
 import { statusMeta } from "@/domain/status";
+import { doneDays } from "@/domain/today";
 import type { Session } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { openSheet, setConditions, useApp } from "@/store/app";
@@ -145,6 +146,7 @@ function WeekView() {
   useApp((s) => s.program);
   const signup = useApp((s) => s.profile.signupDate);
   const today = instantDate(now);
+  const loggable = doneDays(useApp.getState().sessions, today, signup);
   const current = weekStart(today);
   const monday = addDays(current, 7 * ui.week);
   const sunday = addDays(monday, 6);
@@ -207,6 +209,11 @@ function WeekView() {
                     {future && (
                       <button type="button" aria-label={`Ajouter une séance ${formatDate(date)}`} onClick={() => openSheet({ kind: "addDay", date })} className="flex size-11 items-center justify-center rounded-full text-texte-2">
                         <Plus size={18} aria-hidden="true" />
+                      </button>
+                    )}
+                    {!future && loggable.includes(date) && (
+                      <button type="button" className="chip min-h-11 px-3 text-xs" aria-label={`Ajouter une séance faite ${formatDate(date)}`} onClick={() => openSheet({ kind: "addDone", date })}>
+                        Je l'ai faite
                       </button>
                     )}
                   </div>

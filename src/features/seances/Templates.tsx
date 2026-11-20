@@ -1,5 +1,5 @@
 import { ArrowUp, Check, ChevronLeft, ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Chips } from "@/components/Choices";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { Badge } from "@/components/Badge";
@@ -10,7 +10,7 @@ import { dose, estimatedDuration, exerciseOf, exercisesLabel, musclesOf } from "
 import { capitalize, DAY_LONG } from "@/domain/format";
 import type { Template } from "@/domain/types";
 import { askConfirm, openSheet, useApp } from "@/store/app";
-import { createTemplate, deleteTemplate, installReadyProgram, putItems, recommendedProgram, toggleTemplateDay, updateTemplate } from "@/store/planning";
+import { createTemplate, deleteTemplate, dropIfUntouched, duplicateTemplate, installReadyProgram, putItems, recommendedProgram, toggleTemplateDay, updateTemplate } from "@/store/planning";
 import { useSeancesUi } from "./Seances";
 
 export const templateSummary = (t: Template, library: import("@/domain/types").Exercise[]) =>
@@ -130,6 +130,13 @@ export function TemplateDetail({ id }: { id: string }) {
   const t = useApp((s) => s.templates.find((x) => x.id === id));
   const program = useApp((s) => s.program);
   const library = useApp((s) => s.exercises);
+  const gone = !t;
+  // Supprimée ailleurs (autre appareil, coach) : retour à la liste plutôt qu'un écran vide.
+  useEffect(() => {
+    if (gone) useSeancesUi.setState({ template: null, tab: "types" });
+  }, [gone]);
+  // Créée puis laissée telle quelle : elle ne reste pas dans la liste.
+  useEffect(() => () => dropIfUntouched(id), [id]);
   if (!t) return null;
   const back = () => useSeancesUi.setState({ template: null, tab: "types" });
   const linked = program.filter((p) => p.templateId === t.id).length;
@@ -217,6 +224,15 @@ export function TemplateDetail({ id }: { id: string }) {
       </div>
       <Button variant="secondary" onClick={() => openSheet({ kind: "exoPick", target: { kind: "tpl", id: t.id } })}>
         Ajouter un exercice
+      </Button>
+      <Button
+        variant="tertiary"
+        onClick={() => {
+          const copy = duplicateTemplate(t.id);
+          if (copy) useSeancesUi.setState({ template: copy });
+        }}
+      >
+        Dupliquer
       </Button>
       <Button
         variant="tertiary"

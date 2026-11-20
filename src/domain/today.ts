@@ -129,3 +129,17 @@ export function addOptions(sessions: Session[], now: Instant): AddOption[] {
 export function correctionDeadline(s: Session, durationMin: number): Instant {
   return addMinutes(instant(s.date, s.time), durationMin + 30 + 1440);
 }
+
+/**
+ * Jours où déclarer une séance faite hors planning : les 7 derniers jours, sans séance ce jour-là,
+ * jamais avant l'inscription. Un jour qui a une séance garde ses propres parcours (« En fait, je l'ai faite »).
+ */
+export function doneDays(sessions: Session[], today: IsoDate, signupDate?: IsoDate): IsoDate[] {
+  const out: IsoDate[] = [];
+  for (let k = 1; k <= 7; k++) {
+    const d = addDays(today, -k);
+    if (signupDate && d < signupDate) break;
+    if (!sessions.some((s) => s.date === d)) out.push(d);
+  }
+  return out;
+}
