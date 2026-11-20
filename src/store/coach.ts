@@ -1,6 +1,6 @@
 import { aiCoach } from "@/coach/ai";
 import { PROGRAMS } from "@/data/programs";
-import { MISSED_REPLIES, parseIntent, type Intent, type Suggestion } from "@/coach/intents";
+import { MISSED_REPLIES, mentionsHealth, parseIntent, type Intent, type Suggestion } from "@/coach/intents";
 import { FEEL_WORD, R, type ReplyContext } from "@/coach/replies";
 import { parseActions, planActions, type CoachAction } from "@/domain/coachActions";
 import { threadOf, withoutConversation } from "@/domain/conversations";
@@ -206,6 +206,19 @@ export function retry(itemId: string) {
   answerFreeText(it.text);
 }
 
+/**
+ * Les 10 derniers échanges envoyés à l'IA (le message en cours exclu). Un message de santé n'y figure jamais,
+ * ni la réponse du coach qui le suit : elle en parlerait.
+ */
+function aiHistory(thread: ThreadItem[]) {
+  const said = thread.filter((x): x is Extract<ThreadItem, { kind: "coach" | "me" }> => x.kind === "coach" || x.kind === "me");
+  const health = (i: number) => said[i]?.kind === "me" && mentionsHealth(said[i]!.text);
+  return said
+    .filter((x, i) => !health(i) && !(x.kind === "coach" && health(i - 1)))
+    .slice(-11, -1)
+    .map((x) => ({ role: x.kind === "me" ? ("user" as const) : ("assistant" as const), content: x.text }));
+}
+
 function answerFreeText(text: string) {
   const intent = parseIntent(text);
   // Santé d'abord (CLAUDE.md) : douleur, blessure et maladie ne vont jamais à l'IA.
@@ -221,12 +234,12 @@ function answerFreeText(text: string) {
         tone: s.coach.tone,
         firstName: s.profile.firstName,
         commitment: s.commitment.text,
-        memories: s.memories.slice(0, 15).map((m) => `${m.id} | ${m.text}`),
+        memories: s.memories
+          .filter((m) => !mentionsHealth(m.text))
+          .slice(0, 15)
+          .map((m) => `${m.id} | ${m.text}`),
         aside: !!s.conv && !s.conv.startsWith("w-"),
-        history: threadOf(s.thread, s.conv)
-          .filter((x) => x.kind === "coach" || x.kind === "me")
-          .slice(-11, -1)
-          .map((x) => ({ role: x.kind === "me" ? ("user" as const) : ("assistant" as const), content: (x as { text: string }).text })),
+        history: aiHistory(threadOf(s.thread, s.conv)),
         ...actionContext(text),
       })
       .then(applyReply)
@@ -240,7 +253,7 @@ function answerFreeText(text: string) {
 
 const itemsText = (items: PlanItem[]) => {
   const lib = get().exercises;
-  return items.map((i) => `${i.exerciseId} ${dose(i, exerciseOf(i.exerciseId, lib))}${i.note ? ` [note: ${i.note}]` : ""}`).join(" ; ");
+  return items.map((i) => `${i.exerciseId} ${dose(i, exerciseOf(i.exerciseId, lib))}${i.note && !mentionsHealth(i.note) ? ` [note: ${i.note}]` : ""}`).join(" ; ");
 };
 
 /** Ce que le coach doit connaître pour proposer un changement : séances, programme, historique récent et exercices. */
@@ -280,7 +293,7 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "s
     .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))
     .slice(0, 8)
     .map((x) => {
-      const notes = (x.plan?.items ?? []).filter((i) => i.note).map((i) => `${exerciseOf(i.exerciseId, s.exercises).name}: ${i.note}`);
+      const notes = (x.plan?.items ?? []).filter((i) => i.note && !mentionsHealth(i.note)).map((i) => `${exerciseOf(i.exerciseId, s.exercises).name}: ${i.note}`);
       const extra = [
         // Jamais le motif (maladie, blessure…) : la santé ne part pas à l'IA.
         x.reason ? `raison: ${x.reason}` : "",

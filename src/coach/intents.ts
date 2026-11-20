@@ -69,6 +69,12 @@ export function parseIntent(text: string): Intent {
   return "other";
 }
 
+/** Maladie, blessure ou douleur : ce texte ne part jamais à l'IA, ni comme message, ni dans l'historique, les mémoires ou les notes. */
+export function mentionsHealth(text: string): boolean {
+  const i = parseIntent(text);
+  return i === "sick" || i === "hurt";
+}
+
 export const MISSED_REPLIES: Suggestion[] = [
   s("En fait, je l'ai faite", "did"),
   s("J'étais crevé", "r_fatigue"),

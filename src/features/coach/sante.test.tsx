@@ -31,6 +31,16 @@ describe("santé : rien ne part à l'IA", () => {
     expect(reply).toHaveBeenCalledTimes(1);
   });
 
+  it("un message de santé ne repart pas plus tard dans l'historique, ni la réponse du coach qui le suit", () => {
+    renderApp("/coach");
+    say("Je me suis blessé au dos");
+    const replyToHurt = [...useApp.getState().thread].reverse().find((x) => x.kind === "coach") as { text: string };
+    say("Crée une séance jambes pour jeudi");
+    const sent = JSON.stringify((reply.mock.calls[0] as unknown[])[0]);
+    expect(sent).not.toMatch(/bless/i);
+    expect(sent).not.toContain(replyToHurt.text);
+  });
+
   it("le contexte envoyé à l'IA ne contient aucun motif de santé", () => {
     renderApp("/coach", "2026-11-05T12:00");
     const sent = JSON.stringify(actionContext("bilan"));

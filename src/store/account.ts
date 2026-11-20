@@ -108,17 +108,15 @@ async function parkAccount() {
   useApp.setState({ account: "anonyme" });
 }
 
-const TZ_KEY = "ne-fuseau";
-
-/** Le serveur envoie les relances à l'heure du fuseau du profil : on le met à jour après un voyage. */
+/**
+ * Le serveur envoie les relances à l'heure du fuseau du profil : chaque ouverture le réécrit (voyage).
+ * Un seul fuseau par compte : l'appareil ouvert en dernier fait foi, et c'est le plus souvent l'iPhone.
+ */
 async function syncTimezone(uid: string) {
-  const tz = timezone();
   try {
-    if (localStorage.getItem(TZ_KEY) === `${uid}:${tz}`) return;
-    await saveTimezone(uid, tz);
-    localStorage.setItem(TZ_KEY, `${uid}:${tz}`);
+    await saveTimezone(uid, timezone());
   } catch {
-    // Hors ligne ou stockage indisponible : réessayé à la prochaine ouverture.
+    // Hors ligne : réessayé à la prochaine ouverture.
   }
 }
 

@@ -87,7 +87,18 @@ function schedule(delay = 500) {
   timer = setTimeout(flush, delay);
 }
 
-export async function flush() {
+let inflight: Promise<void> | null = null;
+
+/** Envoie ce qui attend. Un envoi déjà en cours est attendu d'abord : l'appelant voit l'état réel de la file. */
+export async function flush(): Promise<void> {
+  while (inflight) await inflight;
+  inflight = send().finally(() => {
+    inflight = null;
+  });
+  return inflight;
+}
+
+async function send() {
   const s = useApp.getState();
   if (!userId || !pending()) return;
   if (s.conditions.offline) return;
