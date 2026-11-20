@@ -1,12 +1,13 @@
 import { mockSnapshot } from "@/api";
-import { readCache } from "@/api/localCache";
+import { clearCache, readCache } from "@/api/localCache";
 import { demoMode } from "@/api/mode";
-import { currentUserId, deleteAccountRemote, loadAccount, onSignedOut, signOut } from "@/api/remote";
+import { currentUserId, deleteAccountRemote, loadAccount, onSignedOut, saveTimezone, signOut, timezone } from "@/api/remote";
 import { localInstant } from "@/domain/dates";
-import { applyTime, hydrate, initialConditions, setConditions, useApp } from "./app";
-import { dropCache, startCache, type Cached } from "./cache";
-import { changeCount, flush, mergeRemote, pendingIds, quietly, restorePending, startSync, stopSync } from "./sync";
-import { pushSupported, subscribePush } from "@/api/push";
+import { staleMissedCards } from "@/domain/reminders";
+import { applyTime, hydrate, initialConditions, setConditions, toast, useApp } from "./app";
+import { dropCache, parkCache, startCache, type Cached } from "./cache";
+import { changeCount, flush, hasPending, mergeRemote, pendingIds, quietly, restorePending, startSync, stopSync } from "./sync";
+import { pushSupported, subscribePush, unsubscribePush } from "@/api/push";
 
 /**
  * Compte : démo (données fictives), anonyme (à connecter), onboarding (compte créé, à remplir) ou ok.
@@ -15,35 +16,70 @@ import { pushSupported, subscribePush } from "@/api/push";
  */
 export type AccountState = "demo" | "anonyme" | "onboarding" | "ok";
 
+/** Déconnexion ou suppression voulue : la fin de session qui suit n'est pas une expiration. */
+let leaving = false;
+/** Écran où était l'utilisateur quand sa session a expiré : il y revient après la reconnexion. */
+let returnTo: string | null = null;
+
+/** L'écran à retrouver après la reconnexion (une seule fois). */
+export function takeReturnTo(): string | null {
+  const to = returnTo;
+  returnTo = null;
+  return to;
+}
+
 export async function bootAccount(): Promise<{ state: AccountState; email?: string }> {
   if (demoMode) {
     hydrate(mockSnapshot());
     return { state: "demo" };
   }
   onSignedOut(() => {
-    stopSync();
-    void dropCache();
-    useApp.setState({ account: "anonyme" });
+    if (!leaving) void parkAccount();
   });
   // Copie locale : l'app s'ouvre tout de suite, même sans réseau, puis se met à jour.
   const cached = await readCache<Cached>();
   if (cached?.uid && cached.snapshot) {
-    hydrate({ ...cached.snapshot, now: localInstant() }, false);
-    open(cached.uid);
-    restorePending(cached.pending, useApp.getState());
-    void refreshAccount(true);
-    return set("ok");
+    let uid: string | null;
+    try {
+      uid = await currentUserId();
+    } catch {
+      uid = cached.uid; // Réseau absent : la copie locale ouvre l'app.
+    }
+    if (uid === cached.uid) {
+      resume(cached);
+      return set("ok");
+    }
+    // Session perdue : la copie reste pour la reconnexion du même compte. Un autre compte : elle part.
+    if (!uid) return set("anonyme");
+    await clearCache();
   }
+  return loadAndOpen();
+}
+
+/** Ouvre le compte depuis la copie locale, puis fusionne avec le serveur. */
+function resume(cached: Cached) {
+  hydrate({ ...cached.snapshot, now: localInstant() }, false);
+  open(cached.uid);
+  restorePending(cached.pending, useApp.getState());
+  void refreshAccount(true);
+}
+
+/** Sans copie locale : charge depuis le serveur. S'il ne répond pas, on réessaie plutôt que de croire la session perdue. */
+async function loadAndOpen(attempt = 0): Promise<{ state: AccountState; email?: string }> {
   try {
     const r = await loadAccount();
     if (r.kind === "anonyme") return set("anonyme");
     if (r.kind === "onboarding") return { ...set("onboarding"), email: r.email };
     hydrate(r.snapshot, false);
     await connectSync();
+    if (attempt) setConditions({ offline: false });
     return set("ok");
   } catch {
-    // Réseau absent et aucune copie locale : la connexion sera proposée au retour du réseau.
     useApp.setState({ conditions: { ...initialConditions, offline: true } });
+    setTimeout(() => {
+      // Entre-temps, une connexion a pu réussir : on ne revient pas dessus.
+      if (useApp.getState().account === "anonyme") void loadAndOpen(attempt + 1);
+    }, Math.min(60000, 5000 * 2 ** attempt));
     return set("anonyme");
   }
 }
@@ -60,6 +96,30 @@ function open(uid: string) {
   startCache(uid);
   applyTime(localInstant(), true);
   syncPermission();
+  void syncTimezone(uid);
+}
+
+/** Session perdue (expirée, déconnectée ailleurs) : rien n'est effacé, on se reconnecte puis on reprend. */
+async function parkAccount() {
+  const path = window.location.pathname;
+  if (!path.startsWith("/entree")) returnTo = path;
+  await parkCache();
+  stopSync();
+  useApp.setState({ account: "anonyme" });
+}
+
+const TZ_KEY = "ne-fuseau";
+
+/** Le serveur envoie les relances à l'heure du fuseau du profil : on le met à jour après un voyage. */
+async function syncTimezone(uid: string) {
+  const tz = timezone();
+  try {
+    if (localStorage.getItem(TZ_KEY) === `${uid}:${tz}`) return;
+    await saveTimezone(uid, tz);
+    localStorage.setItem(TZ_KEY, `${uid}:${tz}`);
+  } catch {
+    // Hors ligne ou stockage indisponible : réessayé à la prochaine ouverture.
+  }
 }
 
 /** La permission réelle de l'appareil fait foi ; un abonnement accordé est renouvelé à chaque ouverture. */
@@ -91,10 +151,8 @@ export async function refreshAccount(force = false) {
     const before = changeCount();
     const r = await loadAccount();
     if (r.kind === "anonyme") {
-      // La session a vraiment expiré : il faut se reconnecter.
-      stopSync();
-      await dropCache();
-      useApp.setState({ account: "anonyme" });
+      // La session a vraiment expiré : il faut se reconnecter, sans rien perdre.
+      await parkAccount();
       return;
     }
     if (r.kind !== "ok") return;
@@ -108,6 +166,9 @@ export async function refreshAccount(force = false) {
     const merged = mergeRemote(local, remote, pendingIds());
     const news = merged.thread.some((t) => t.kind === "coach" && !local.thread.some((x) => x.id === t.id));
     quietly(() => useApp.setState({ ...merged, ...(news ? { unread: true } : {}) }));
+    // Hors de quietly : ces cartes sont aussi supprimées sur le serveur.
+    const stale = new Set(staleMissedCards(merged.sessions, merged.thread));
+    if (stale.size) useApp.setState((s) => ({ thread: s.thread.filter((t) => !stale.has(t.id)) }));
     applyTime(localInstant(), true);
     lastRefresh = Date.now();
     if (local.conditions.offline) setConditions({ offline: false });
@@ -122,6 +183,16 @@ export async function refreshAccount(force = false) {
 /** Après la vérification du code : le compte existe-t-il déjà, ou faut-il l'onboarding ? */
 export async function afterSignIn(): Promise<AccountState> {
   if (demoMode) return "onboarding";
+  const uid = await currentUserId();
+  const cached = await readCache<Cached>();
+  // Même compte qu'avant l'expiration : la copie et ce qui attendait reprennent, puis fusionnent avec le serveur.
+  if (uid && cached?.uid === uid && cached.snapshot) {
+    resume(cached);
+    return "ok";
+  }
+  // Rien d'un autre compte ne reste sur l'appareil.
+  if (cached) await clearCache();
+  returnTo = null;
   const r = await loadAccount();
   if (r.kind === "ok") {
     hydrate(r.snapshot, false);
@@ -131,22 +202,45 @@ export async function afterSignIn(): Promise<AccountState> {
   return set(r.kind === "onboarding" ? "onboarding" : "anonyme").state;
 }
 
-export async function logoutAccount() {
+/**
+ * Déconnexion voulue : ce qui attend part d'abord. Si ça ne peut pas partir (hors ligne), on ne déconnecte pas :
+ * ce serait perdre des séances. Renvoie vrai si la déconnexion a eu lieu.
+ */
+export async function logoutAccount(): Promise<boolean> {
   if (demoMode) {
     useApp.setState((s) => ({ conditions: { ...s.conditions, expired: true, loggedOut: true } }));
-    return;
+    return true;
   }
-  stopSync();
-  await dropCache();
-  await signOut();
-  useApp.setState({ account: "anonyme" });
-}
-
-export async function deleteAccountEverywhere() {
-  if (!demoMode) {
+  await flush();
+  if (hasPending()) {
+    toast("Des changements ne sont pas encore partis. Retrouve du réseau, puis déconnecte-toi.");
+    return false;
+  }
+  leaving = true;
+  try {
+    await unsubscribePush();
     stopSync();
     await dropCache();
-    await deleteAccountRemote();
+    await signOut();
+    useApp.setState({ account: "anonyme" });
+    return true;
+  } finally {
+    leaving = false;
+  }
+}
+
+/** Le serveur d'abord : si la suppression échoue, rien n'est effacé sur l'appareil et l'app continue. */
+export async function deleteAccountEverywhere() {
+  if (!demoMode) {
+    leaving = true;
+    try {
+      await deleteAccountRemote();
+      stopSync();
+      await dropCache();
+      await unsubscribePush();
+    } finally {
+      leaving = false;
+    }
   }
   useApp.setState({ deleted: true, sheet: null, toast: null, banner: null, account: demoMode ? "demo" : "anonyme" });
 }

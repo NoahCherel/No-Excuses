@@ -1,5 +1,6 @@
 import { addDays, addMinutes, instant, instantDate, instantTime, isBefore, timeToMinutes, weekday } from "./dates";
 import { materializeWeek } from "./program";
+import { isHeld } from "./status";
 import type { HourMinute, Instant, IsoDate, NotificationSettings, PausePeriod, ProgramDay, ReminderKey, ReminderStep, Session } from "./types";
 
 /**
@@ -118,3 +119,12 @@ export function overDailyMax(settings: NotificationSettings): boolean {
 /** Identifiants stables des traces écrites à la fois par l'app et par le serveur : une seule reste dans le fil. */
 export const reminderId = (sessionId: string, key: string) => `r-${sessionId}-${key}`;
 export const missedCardId = (sessionId: string) => `a-${sessionId}-manquee`;
+
+/**
+ * Cartes « Séance manquée » devenues fausses : la séance a été validée sur l'appareil (hors ligne, à la salle)
+ * pendant que le serveur la notait manquée. Elles sont retirées du fil.
+ */
+export function staleMissedCards(sessions: Session[], thread: { id: string }[]): string[] {
+  const held = new Set(sessions.filter((s) => isHeld(s.status)).map((s) => missedCardId(s.id)));
+  return thread.filter((t) => held.has(t.id)).map((t) => t.id);
+}

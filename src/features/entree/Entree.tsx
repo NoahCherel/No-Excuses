@@ -17,7 +17,7 @@ import { LEVELS } from "@/domain/progression";
 import type { Weekday } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { toast } from "@/store/app";
-import { afterSignIn } from "@/store/account";
+import { afterSignIn, takeReturnTo } from "@/store/account";
 import { demoMode } from "@/api/mode";
 import { enablePush, pushSupported } from "@/api/push";
 import { engagementOf, finishEntry, isDesktop, signupDate, timeOf, useEntree } from "./state";
@@ -166,7 +166,7 @@ export function Connexion() {
     if (r === "expire") return setCerr("Ce code a expiré. Demande-en un autre.");
     if (r === "faux") return setCerr("Ce code ne marche pas. Vérifie le dernier e-mail reçu.");
     const next = await afterSignIn();
-    if (next === "ok") return navigate("/", { replace: true });
+    if (next === "ok") return navigate(takeReturnTo() ?? "/", { replace: true });
     useEntree.setState({ step: 1, email: email.trim() });
     navigate("/entree/inscription");
   };

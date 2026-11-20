@@ -124,7 +124,14 @@ export function finishEntry(denied: boolean) {
   useEntree.setState({ ...freshOnboarding(), step: 1 });
   if (!demoMode) {
     // Vrai compte : tout part vers Supabase, puis chaque changement suit.
-    connectSync().then(() => enqueueAll(useApp.getState()));
+    // Sans réseau, la session ne se lit pas toujours : on réessaie jusqu'à ce que tout soit parti.
+    // shortcut: l'état ne vit qu'en mémoire jusque-là ; fermer l'app avant le retour du réseau refait l'onboarding.
+    const send = (attempt = 0): void => {
+      connectSync()
+        .then(() => enqueueAll(useApp.getState()))
+        .catch(() => setTimeout(() => send(attempt + 1), Math.min(60000, 5000 * 2 ** attempt)));
+    };
+    send();
   }
   if (!denied && !isDesktop()) toast("Relances activées. Je t'écris avant chaque séance.");
 }

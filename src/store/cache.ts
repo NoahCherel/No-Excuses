@@ -35,9 +35,11 @@ export function toSnapshot(s: AppState): Snapshot {
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let unsubscribe: (() => void) | null = null;
+let current: string | null = null;
 
 export function startCache(uid: string) {
   stopCache();
+  current = uid;
   const save = () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
@@ -54,7 +56,18 @@ export function stopCache() {
   clearTimeout(timer);
   unsubscribe?.();
   unsubscribe = null;
+  current = null;
   onSynced(null);
+}
+
+/**
+ * Session perdue : la copie est écrite tout de suite, avec ce qui attend encore d'être envoyé,
+ * puis gardée sur l'appareil. Elle ne revient que pour le même compte.
+ */
+export async function parkCache() {
+  const uid = current;
+  stopCache();
+  if (uid) await writeCache({ uid, snapshot: toSnapshot(useApp.getState()), pending: pendingIds() } satisfies Cached);
 }
 
 /** Déconnexion, suppression du compte : plus rien ne reste sur l'appareil. */

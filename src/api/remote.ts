@@ -123,6 +123,18 @@ export async function saveSubscription(sub: PushSubscription) {
   if (error) throw error;
 }
 
+/** Cet appareil ne doit plus recevoir les relances du compte (déconnexion). */
+export async function deleteSubscription(endpoint: string) {
+  const { error } = await db().from("push_subscriptions").delete().eq("endpoint", endpoint);
+  if (error) throw error;
+}
+
+/** Le serveur garde le fuseau des relances : envoyé à l'ouverture s'il a changé (voyage). */
+export async function saveTimezone(uid: string, tz: string) {
+  const { error } = await db().from("profiles").update({ timezone: tz }).eq("user_id", uid);
+  if (error) throw error;
+}
+
 export async function deleteAccountRemote() {
   const { error } = await db().rpc("delete_my_account");
   if (error) throw error;

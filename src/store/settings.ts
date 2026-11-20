@@ -120,8 +120,9 @@ export function exportData(): { name: string; url: string; size: string } {
 }
 
 export function logout() {
-  void clearAllLocalVerification();
-  void logoutAccount();
+  void logoutAccount().then((done) => {
+    if (done) void clearAllLocalVerification();
+  });
 }
 
 export function deleteAccount() {

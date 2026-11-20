@@ -74,6 +74,9 @@ export function enqueue(next: AppState, prev: AppState) {
   }
 }
 
+/** Des changements attendent encore d'être envoyés (ou sont en cours d'envoi). */
+export const hasPending = () => pending() || sending !== null;
+
 /** Sert à savoir si un rechargement lancé plus tôt est déjà périmé. */
 export const changeCount = () => changes;
 

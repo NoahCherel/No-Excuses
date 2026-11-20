@@ -1,5 +1,5 @@
 import { demoMode } from "./mode";
-import { saveSubscription } from "./remote";
+import { deleteSubscription, saveSubscription } from "./remote";
 
 /** Abonnement Web Push de l'appareil, enregistré sur le compte. Sans effet en démo. */
 
@@ -18,6 +18,20 @@ export async function subscribePush(): Promise<boolean> {
   const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) as BufferSource }));
   await saveSubscription(sub);
   return true;
+}
+
+/** Déconnexion : l'appareil cesse de recevoir les relances de ce compte. Jamais bloquant. */
+export async function unsubscribePush(): Promise<void> {
+  if (demoMode || !pushSupported()) return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = await reg?.pushManager.getSubscription();
+    if (!sub) return;
+    await deleteSubscription(sub.endpoint).catch(() => {});
+    await sub.unsubscribe();
+  } catch {
+    // Rien à faire : au pire, le serveur supprimera l'abonnement à son prochain échec.
+  }
 }
 
 /** Demande la permission (après un toucher) puis abonne l'appareil. */
