@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@/styles/index.css";
 import { App } from "@/app/App";
+import { registerServiceWorker } from "@/app/swUpdate";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -9,9 +10,5 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>,
 );
 
-// Service worker (production) : coquille hors ligne et relances push.
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
-  });
-}
+// Service worker (production) : coquille hors ligne, relances push et mises à jour.
+if (import.meta.env.PROD) registerServiceWorker();

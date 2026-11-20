@@ -1,6 +1,9 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import { brand } from "./src/config/brand.ts";
 
@@ -42,6 +45,24 @@ export default defineConfig({
       },
       generateBundle() {
         this.emitFile({ type: "asset", fileName: "manifest.webmanifest", source: manifest() });
+      },
+    },
+    {
+      // Service worker : une version par build (le navigateur voit la mise à jour) et la liste des fichiers à garder hors ligne.
+      name: "sw",
+      apply: "build",
+      writeBundle(options, bundle) {
+        const dir = options.dir ?? "dist";
+        const assets = Object.keys(bundle)
+          .filter((f) => f.startsWith("assets/"))
+          .sort()
+          .map((f) => `/${f}`);
+        const version = createHash("sha256").update(assets.join("\n")).digest("hex").slice(0, 12);
+        const file = path.join(dir, "sw.js");
+        const src = readFileSync(file, "utf8");
+        const out = src.replace('const VERSION = "dev";', `const VERSION = "${version}";`).replace("const ASSETS = [];", `const ASSETS = ${JSON.stringify(assets)};`);
+        if (out === src) throw new Error("sw.js : marqueurs VERSION / ASSETS introuvables");
+        writeFileSync(file, out);
       },
     },
   ],

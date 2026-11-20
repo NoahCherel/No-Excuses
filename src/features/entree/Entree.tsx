@@ -474,6 +474,7 @@ export function Relances() {
   const o = useEntree();
   const [prompt, setPrompt] = useState(false);
   const [denied, setDenied] = useState(false);
+  const [unsupported, setUnsupported] = useState(false);
   const T = o.sameTime ? o.time : timeOf(o, o.days[0] ?? 0);
   const done = (refused: boolean) => {
     finishEntry(refused);
@@ -485,7 +486,8 @@ export function Relances() {
       const r = await enablePush();
       if (r === "granted") done(false);
       else setDenied(true);
-    } else setPrompt(true);
+    } else if (!demoMode) setUnsupported(true);
+    else setPrompt(true);
   };
   const rows: [number, string, string][] = [
     [-90, "Rappel", "Toujours d'actualité ?"],
@@ -516,8 +518,20 @@ export function Relances() {
           <span className="text-sm text-texte-2">Pour changer d'avis : Réglages, Notifications, {brand.name}, puis « Autoriser les notifications ».</span>
         </div>
       )}
+      {unsupported && (
+        <div role="status" className="flex flex-col gap-1.5 rounded-bouton border border-tension bg-surface-1 p-3.5">
+          <span className="font-semibold">Ce navigateur ne reçoit pas les notifications.</span>
+          <span className="text-sm text-texte-2">Sur iPhone : ajoute l'app à l'écran d'accueil (iOS 16.4 ou plus), puis active les relances dans Paramètres. En attendant, je te relance dans l'app.</span>
+        </div>
+      )}
       <div className="flex-1" />
-      {denied ? <Button onClick={() => done(true)}>Continuer sans relances</Button> : <Button onClick={ask}>Activer les relances</Button>}
+      {denied ? (
+        <Button onClick={() => done(true)}>Continuer sans relances</Button>
+      ) : unsupported ? (
+        <Button onClick={() => done(false)}>Continuer</Button>
+      ) : (
+        <Button onClick={ask}>Activer les relances</Button>
+      )}
       {prompt && (
         <div className="fixed inset-0 z-[5] flex items-center justify-center bg-black/45">
           <div role="alertdialog" aria-modal="true" aria-label="Autorisation des notifications" className="w-[270px] overflow-hidden rounded-bouton bg-surface-2 text-center font-[system-ui]">

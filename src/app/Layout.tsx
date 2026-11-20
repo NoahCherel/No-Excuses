@@ -4,7 +4,8 @@ import { Monogram } from "@/components/Monogram";
 import { Button } from "@/components/ui/button";
 import { brand } from "@/config/brand";
 import { cn } from "@/lib/utils";
-import { setConditions, useApp } from "@/store/app";
+import { applyUpdate } from "./swUpdate";
+import { useApp } from "@/store/app";
 import { useStats } from "@/store/derived";
 
 const TABS: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
@@ -40,7 +41,7 @@ export function Layout() {
         {update && (
           <div role="status" className="mx-5 mb-4 flex items-center gap-2.5 rounded-bouton border border-accent bg-surface-1 py-1.5 pr-1.5 pl-3.5 lg:mx-0">
             <span className="flex-1 text-sm">Nouvelle version disponible. Rien ne se perd.</span>
-            <Button className="w-auto px-3.5 text-sm" style={{ minHeight: 44 }} onClick={() => setConditions({ update: false })}>
+            <Button className="w-auto px-3.5 text-sm" style={{ minHeight: 44 }} onClick={applyUpdate}>
               Recharger
             </Button>
           </div>

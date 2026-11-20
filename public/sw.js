@@ -1,9 +1,20 @@
-/* Service worker : coquille hors ligne, et relances push. */
-const CACHE = "ne-v2";
+/* Service worker : coquille hors ligne, et relances push.
+   VERSION et ASSETS sont remplis au build (plugin « sw » de vite.config.ts). */
+const VERSION = "dev";
+const ASSETS = [];
+const CACHE = `ne-${VERSION}`;
 const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icons/icon-192.png"];
+/** Au-delà, la navigation retombe sur la copie en cache (réseau faible à la salle). */
+const NAV_TIMEOUT_MS = 3000;
 
+/* Installation : la coquille et tous les fichiers du build, pour s'ouvrir hors ligne dès la première visite.
+   La nouvelle version attend qu'on la demande (« Recharger ») : l'ancienne page garde ses fichiers. */
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll([...SHELL, ...ASSETS].map((u) => new Request(u, { cache: "reload" })))));
+});
+
+self.addEventListener("message", (e) => {
+  if (e.data === "skip") self.skipWaiting();
 });
 
 self.addEventListener("activate", (e) => {
@@ -15,40 +26,38 @@ self.addEventListener("activate", (e) => {
   );
 });
 
-/* Navigation : réseau d'abord (l'app recharge son état à chaque ouverture), coquille en cache hors ligne.
-   Fichiers statiques : cache d'abord. */
+const put = (req, res) => {
+  if (res.ok) {
+    const copy = res.clone();
+    caches.open(CACHE).then((c) => c.put(req, copy));
+  }
+  return res;
+};
+
 self.addEventListener("fetch", (e) => {
   const req = e.request;
-  if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== "GET" || url.origin !== self.location.origin) return;
+
+  // Navigation : réseau d'abord, mais pas plus de 3 s ; sinon la coquille en cache.
   if (req.mode === "navigate") {
-    e.respondWith(
-      fetch(req)
-        .then((res) => {
-          // La coquille hors ligne suit la dernière version vue en ligne.
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put("/index.html", copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match("/index.html")),
-    );
+    const net = fetch(req).then((res) => put("/index.html", res));
+    const fallback = () => caches.match("/index.html").then((hit) => hit || net);
+    const timeout = new Promise((resolve) => setTimeout(resolve, NAV_TIMEOUT_MS)).then(fallback);
+    e.respondWith(Promise.race([net.catch(fallback), timeout]));
     return;
   }
-  e.respondWith(
-    caches.match(req).then(
-      (hit) =>
-        hit ||
-        fetch(req).then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
-          }
-          return res;
-        }),
-    ),
-  );
+
+  // Fichiers du build : leur nom change à chaque version, le cache suffit.
+  if (url.pathname.startsWith("/assets/")) {
+    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => put(req, res))));
+    return;
+  }
+
+  // Le reste (icônes, manifeste) : réseau d'abord, cache hors ligne.
+  e.respondWith(fetch(req).then((res) => put(req, res)).catch(() => caches.match(req).then((hit) => hit || Response.error())));
 });
+
 
 /* Une notification iOS ne porte ni bouton ni image : titre, corps, et un toucher qui ouvre
    l'écran d'interpellation (ou le coach pour le lendemain d'une manquée). */
