@@ -33,22 +33,27 @@ export function PhotoProofBlock({ session }: { session: Session }) {
     if (!file) return;
     setBusy(true);
     const imported = isPhotoImported(file.lastModified);
+    let stored = false;
     if (v.photoRetention === "30") {
       const dataUrl = await compressPhotoFile(file);
       if (dataUrl) {
         await saveLocalPhoto(session.id, dataUrl);
         setPreview(dataUrl);
+        stored = true;
       }
     }
     attachPhotoProof(session.id, imported);
+    // On ne dit « enregistrée » que si l'image l'est vraiment.
     toast(
       v.photoRetention === "jamais"
         ? imported
           ? "Photo importée associée (non conservée)."
           : "Photo associée à la séance (non conservée)."
-        : imported
-          ? "Photo importée associée à la séance."
-          : "Photo enregistrée sur cet appareil.",
+        : !stored
+          ? "Photo associée, mais l'image n'a pas pu être gardée sur cet appareil."
+          : imported
+            ? "Photo importée associée à la séance."
+            : "Photo enregistrée sur cet appareil.",
     );
     setBusy(false);
   };

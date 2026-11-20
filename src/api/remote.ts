@@ -1,6 +1,7 @@
 import { localInstant } from "@/domain/dates";
 import { mockSnapshot, type Snapshot } from "./index";
 import { plainRow, profilePatch, rowsToSnapshot, sessionToRow, threadToRow, type ProfileKey, type ProfileState, type RemoteRows } from "./convert";
+import { COACH_DAILY_LIMIT } from "@/server/coach";
 import { supabase } from "./supabase";
 
 /** Adaptateur Supabase : connexion par code, chargement et écritures du compte. */
@@ -145,8 +146,7 @@ export async function fetchAiUsage(): Promise<{ used: number; limit: number } | 
   try {
     const { data, error } = await db().rpc("get_my_ai_usage");
     if (error || typeof data !== "number") return null;
-    const parsed = Number.parseInt((import.meta.env.VITE_COACH_DAILY_LIMIT as string | undefined) ?? "50", 10);
-    return { used: data, limit: Number.isNaN(parsed) ? 50 : parsed };
+    return { used: data, limit: COACH_DAILY_LIMIT };
   } catch {
     return null;
   }

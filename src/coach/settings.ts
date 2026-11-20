@@ -56,3 +56,9 @@ export function commitmentText(n: number, extra = true, own = ""): string {
   const own2 = o ? ` ${o.charAt(0).toUpperCase()}${o.slice(1)}${/[.!?]$/.test(o) ? "" : "."}` : "";
   return `Je m'engage à ${n} séance${n > 1 ? "s" : ""} par semaine.${extra ? " Pas de négociation le soir même." : ""}${own2}`;
 }
+
+/** Nouvel objectif signé : seul le nombre change, le reste de l'engagement (ses propres mots) est gardé. */
+export function resignedText(prev: string, n: number): string {
+  const head = /^Je m'engage à \d+ séances? par semaine\./;
+  return head.test(prev) ? prev.replace(head, commitmentText(n, false)) : commitmentText(n);
+}

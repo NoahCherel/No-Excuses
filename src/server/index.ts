@@ -2,4 +2,4 @@
 export { isSundayRecapWindow, planTick, sundayStreak, tickWindow } from "./tick";
 export { isValidPushEndpoint, sendPush } from "./webpush";
 export { addDays, instantDate, localInstant, weekStart } from "@/domain/dates";
-export { chatMessages, cleanLongReply, cleanReply, parseCoachReply, sanitizeCoachRequest } from "./coach";
+export { chatMessages, cleanLongReply, cleanReply, COACH_DAILY_LIMIT, parseCoachReply, sanitizeCoachRequest } from "./coach";

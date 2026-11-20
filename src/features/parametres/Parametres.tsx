@@ -127,7 +127,7 @@ function Row({ to, icon: Icon, title, sub, tone }: { to: string; icon: LucideIco
 function iaStatus(c: { ia: boolean; offline: boolean; limit: boolean }) {
   if (c.offline || !c.ia)
     return { label: "Indisponible", tone: "echec" as const, icon: X, sub: "Le coach ne répond pas. Répliques de secours, réponses rapides et boutons de séance prennent le relais." };
-  if (c.limit) return { label: "Dégradé", tone: "tension" as const, icon: CircleAlert, sub: "Limite du mois atteinte. Retour demain à 8 h. D'ici là, répliques de secours." };
+  if (c.limit) return { label: "Dégradé", tone: "tension" as const, icon: CircleAlert, sub: "Limite du jour atteinte. Retour à minuit. D'ici là, répliques de secours." };
   return { label: "Connecté", tone: "accent" as const, icon: Check, sub: "Le coach répond normalement." };
 }
 
@@ -820,6 +820,13 @@ function PauseSection() {
 function Confidentialite() {
   const v = useApp((s) => s.verification);
   const [exp, setExp] = useState<"idle" | "busy" | ReturnType<typeof exportData>>("idle");
+  // Le fichier préparé vit en mémoire : libéré quand un autre le remplace ou qu'on quitte l'écran.
+  useEffect(
+    () => () => {
+      if (typeof exp === "object") URL.revokeObjectURL(exp.url);
+    },
+    [exp],
+  );
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-0.5">

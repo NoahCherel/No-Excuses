@@ -398,7 +398,15 @@ export function Workout() {
               <span className="affiche text-[40px]">
                 {clock(left)}
               </span>
-              <div className="h-1.5 overflow-hidden rounded-[3px] bg-surface-2">
+              <div
+                role="progressbar"
+                aria-label="Repos restant"
+                aria-valuemin={0}
+                aria-valuemax={rest.total}
+                aria-valuenow={left}
+                aria-valuetext={clock(left)}
+                className="h-1.5 overflow-hidden rounded-[3px] bg-surface-2"
+              >
                 <div className="h-1.5 bg-tension" style={{ width: `${Math.round((left / rest.total) * 100)}%` }} />
               </div>
             </div>
@@ -423,7 +431,7 @@ export function Workout() {
               <button
                 type="button"
                 className="chip gap-1"
-                aria-label="Retirer une série"
+                aria-label={!q0 ? "Retirer une série : toutes les séries sont faites" : L.length <= 1 ? "Retirer une série : il en reste une seule" : "Retirer une série"}
                 disabled={!q0 || L.length <= 1}
                 onClick={() => {
                   setPickedSet(null);
@@ -468,7 +476,13 @@ export function Workout() {
               <span>Superset</span>
             </button>
           )}
-          <button type="button" className="chip gap-1" disabled={started} onClick={() => setPanel("swap")}>
+          <button
+            type="button"
+            className="chip gap-1"
+            disabled={started}
+            aria-label={started ? "Remplacer : impossible, l'exercice est commencé" : "Remplacer"}
+            onClick={() => setPanel("swap")}
+          >
             <Repeat size={16} aria-hidden="true" />
             <span>Remplacer</span>
           </button>

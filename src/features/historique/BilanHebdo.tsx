@@ -84,7 +84,7 @@ export function BilanHebdo() {
             <span className={cn("affiche text-[120px]", sum.achieved ? "text-accent" : "text-texte")}>
               {sum.held} sur {sum.goal}
             </span>
-            <WeekCases sessions={week} today="" onOpen={() => {}} />
+            <WeekCases sessions={week} today="" />
             <p className="m-0 text-texte-2">
               Du {formatDate(monday)} au {formatDate(sunday)}. {capitalize(weeksWord(sum.held).toLowerCase())} séance{sum.held > 1 ? "s" : ""} tenue{sum.held > 1 ? "s" : ""}
               {slipped && target ? `, dont une déplacée du ${DAY_LONG[weekday(slipped.date)]} au ${DAY_LONG[weekday(target.date)]}` : ""}.

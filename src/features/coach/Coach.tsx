@@ -197,7 +197,7 @@ export function Coach() {
               className="field flex-1 rounded-full px-[18px]"
               type="text"
               aria-label="Message au coach"
-              placeholder={cond.limit ? "Limite atteinte. Retour demain à 8 h." : "Écris au coach"}
+              placeholder={cond.limit ? "Limite du jour atteinte. Retour à minuit." : "Écris au coach"}
               value={draft}
               disabled={cond.limit}
               onChange={(e) => useApp.setState({ coachDraft: e.target.value })}

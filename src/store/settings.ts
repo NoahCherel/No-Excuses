@@ -1,4 +1,6 @@
-import { commitmentText } from "@/coach/settings";
+import { resignedText } from "@/coach/settings";
+import { timezone } from "@/api/remote";
+import { useWorkoutUi } from "./workout";
 import { clearAllLocalVerification } from "@/api/localVerification";
 import { addDays, instant, instantDate, isBefore, weekStart } from "@/domain/dates";
 import { formatDate } from "@/domain/format";
@@ -24,7 +26,7 @@ export function signGoal(n: number) {
   const from = addDays(weekStart(instantDate(s.now)), 7);
   set({
     goals: [...s.goals.filter((g) => g.from < from), { from, goal: n }],
-    commitment: { text: commitmentText(n), signedAt: instantDate(s.now) },
+    commitment: { text: resignedText(s.commitment.text, n), signedAt: instantDate(s.now) },
     sheet: null,
   });
   toast(`Signé. ${n} séance${n > 1 ? "s" : ""} par semaine dès lundi prochain.`, false, 5000);
@@ -101,9 +103,13 @@ export function exportData(): { name: string; url: string; size: string } {
     programme: s.program,
     objectifs: s.goals,
     pauses: s.pauses,
+    pauseEnCours: s.pause,
     seances: s.sessions,
     coach: s.coach,
     relances: s.notifications,
+    verification: s.verification,
+    fuseau: timezone(),
+    reposParExercice: useWorkoutUi.getState().rest,
     memoire: s.memories,
     conversation: s.thread,
     seancesTypes: s.templates,

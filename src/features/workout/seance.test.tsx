@@ -48,7 +48,7 @@ describe("mode séance : régler en cours de route", () => {
     expect(monday().plan!.items[0]).toMatchObject({ exerciseId: "dih", sets: 4, reps: 8 });
     expect(monday().log![0]).toHaveLength(4);
     click("Série 1 faite");
-    expect(screen.getByRole("button", { name: "Remplacer" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remplacer : impossible, l'exercice est commencé" })).toBeDisabled();
   });
 
   it("garde une note sur l'exercice", () => {

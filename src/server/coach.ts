@@ -6,6 +6,9 @@ import type { Personality, Tone } from "@/domain/types";
  * (domain/coachActions.ts) avant d'être appliquées.
  */
 
+/** Messages au coach IA par jour et par compte. Lue par la fonction serveur (quota) et par l'app (compteur affiché). */
+export const COACH_DAILY_LIMIT = 50;
+
 export interface CoachRequest {
   message: string;
   /** Les chiffres réels du moment (semaine, assiduité, série, prochaine séance). */

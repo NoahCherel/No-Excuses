@@ -206,3 +206,15 @@ describe("conversations à part", () => {
     expect(useApp.getState().conv).toBeNull();
   });
 });
+
+describe("le coach oublie une observation", () => {
+  it("une carte annulable : « Annuler » rend l'observation", () => {
+    renderApp("/coach");
+    const before = useApp.getState().memories.map((m) => m.id);
+    act(() => applyReply({ text: "C'est oublié. On avance ?", actions: [{ type: "forget_memory", id: before[0]! }] }));
+    expect(useApp.getState().memories.map((m) => m.id)).not.toContain(before[0]);
+    expect([...useApp.getState().thread].reverse().find((x) => x.kind === "action")).toMatchObject({ title: "Mémoire mise à jour", detail: "1 observation retirée" });
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(useApp.getState().memories.map((m) => m.id)).toEqual(before);
+  });
+});

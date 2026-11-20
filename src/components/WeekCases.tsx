@@ -33,7 +33,8 @@ function caseStyle(s: Session) {
  * La semaine en cases : chaque séance est une case physique. Une case tenue se remplit de vert,
  * avec une animation brève la première fois qu'elle passe en Terminée.
  */
-export function WeekCases({ sessions, today, onOpen }: { sessions: Session[]; today: string; onOpen: (s: Session) => void }) {
+/** Sans `onOpen`, les cases ne se touchent pas : ce ne sont pas des boutons (bilan de la semaine). */
+export function WeekCases({ sessions, today, onOpen }: { sessions: Session[]; today: string; onOpen?: (s: Session) => void }) {
   const showLabel = sessions.length <= 4;
   const seen = useRef<Map<string, string>>(new Map());
   const [filling, setFilling] = useState<Set<string>>(new Set());
@@ -54,11 +55,11 @@ export function WeekCases({ sessions, today, onOpen }: { sessions: Session[]; to
         const st = caseStyle(s);
         const isToday = s.date === today;
         const label = s.status === "reportee" && s.reportedTo ? `→ ${DAY_SHORT[weekday(s.reportedTo.date)]}` : statusMeta(s.status).label;
+        const Case = onOpen ? "button" : "div";
         return (
           <div key={s.id} className="flex min-w-0 flex-1 flex-col gap-[5px]">
-            <button
-              type="button"
-              onClick={() => onOpen(s)}
+            <Case
+              {...(onOpen ? { type: "button" as const, onClick: () => onOpen(s) } : { role: "img" })}
               aria-label={`${capitalize(formatDate(s.date))}, ${formatTime(s.time)}, ${statusMeta(s.status).label}${isToday ? ", aujourd'hui" : ""}`}
               className={cn(
                 "flex h-[84px] flex-col justify-between rounded-bouton border-2 px-[9px] py-2 text-left",
@@ -72,7 +73,7 @@ export function WeekCases({ sessions, today, onOpen }: { sessions: Session[]; to
               </span>
               <span className="affiche text-[30px]">{Number(s.date.slice(8))}</span>
               <span className="truncate text-xs font-semibold">{showLabel ? label : ""}</span>
-            </button>
+            </Case>
             <div className={cn("h-[3px] rounded-sm", isToday ? "bg-texte" : "bg-transparent")} />
           </div>
         );

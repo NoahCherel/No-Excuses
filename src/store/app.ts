@@ -59,6 +59,8 @@ export interface Undo {
   pause: PauseState | null;
   pauses: PausePeriod[];
   durationMin: number;
+  /** Mémoire du coach, quand l'action l'a touchée (observation oubliée). */
+  memories?: Memory[];
 }
 
 export interface Banner {
@@ -331,7 +333,14 @@ export function applyQuiet(id: string, event: SessionEvent): Session | null {
 
 /** Revient à un état capturé (carte d'action annulée dans le fil). */
 export function restore(u: Undo) {
-  set((s) => ({ sessions: u.sessions, program: u.program, pause: u.pause, pauses: u.pauses, profile: { ...s.profile, durationMin: u.durationMin } }));
+  set((s) => ({
+    sessions: u.sessions,
+    program: u.program,
+    pause: u.pause,
+    pauses: u.pauses,
+    profile: { ...s.profile, durationMin: u.durationMin },
+    ...(u.memories ? { memories: u.memories } : {}),
+  }));
 }
 
 export function confirmGo(id: string): void {

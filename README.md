@@ -57,7 +57,7 @@ src/
   features/     accueil, interpellation, coach, séances, mode séance, historique, paramètres, entrée
   components/   StatusBadge, WeekCases, CoachText, ExerciseMedia (illustrations animées), BodyMap, HoldToSign…
   demo/         panneau de démo
-public/         sw.js (coquille hors ligne, push), icônes
+public/         sw.js (coquille hors ligne, push ; version et fichiers injectés au build par le plugin « sw » de vite.config.ts), icônes
 supabase/
   migrations/   tables, sécurité par utilisateur, tâche planifiée
   functions/    tick (relances et transitions, toutes les 5 minutes) et coach (IA)

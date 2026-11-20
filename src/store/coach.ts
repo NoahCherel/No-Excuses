@@ -393,10 +393,14 @@ export function applyReply(reply: CoachReply): void {
 
   // Exercices créés à la demande, mémoires oubliées, puis réglages : sans carte, une ligne dans le fil suffit.
   if (plan.exercises.length) set((x) => ({ exercises: [...x.exercises, ...plan.exercises] }));
+  // Oublier une observation efface ce que l'utilisateur a confié : une carte annulable, comme pour les séances.
   if (plan.removedMemories.length) {
+    const before = { ...snapshotUndo(), memories: get().memories };
     const gone = new Set(plan.removedMemories);
+    const removed = before.memories.filter((m) => gone.has(m.id));
     set((x) => ({ memories: x.memories.filter((m) => !gone.has(m.id)) }));
-    after.push({ kind: "sys", text: `Mémoire mise à jour : ${plan.removedMemories.length} observation${plan.removedMemories.length > 1 ? "s" : ""} retirée${plan.removedMemories.length > 1 ? "s" : ""}.` } as Omit<ThreadItem, "id" | "at">);
+    const n = removed.length;
+    card("confirmee", "Mémoire mise à jour", `${n} observation${n > 1 ? "s" : ""} retirée${n > 1 ? "s" : ""}`, before, removed.map((m) => m.text));
   }
   if (plan.settingLines.length) {
     const { quietFrom, quietTo, durationMin, gym, sportGoal, notifTone, notifIntensity, sundayRecap, mutedWeekdays, ...coach } = plan.settings;
