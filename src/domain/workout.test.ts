@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { exercises, templates } from "@/data/mock";
 import { mk } from "./__fixtures__/session";
 import { initialLog } from "./content";
-import { addExerciseInWorkout, addSet, focusText, nextAfterSet, removeExerciseInWorkout, removeSet, setNote, setOne, setRemaining, swapChoices, swapInWorkout, toggleSuperset, toggleWarmup } from "./workout";
+import { addExerciseInWorkout, addSet, focusText, moveExerciseInWorkout, nextAfterSet, removeExerciseInWorkout, removeSet, setNote, setOne, setRemaining, swapChoices, swapInWorkout, toggleSuperset, toggleWarmup } from "./workout";
 import type { Session } from "./types";
 
 const plan = { name: "Haut du corps", items: templates[0]!.items.map((i) => ({ ...i })) };
@@ -85,6 +85,17 @@ describe("séance en cours", () => {
     expect(nextAfterSet(linked, 0, 0)).toEqual({ nextIndex: 1, startRest: false, finished: false });
     const afterA1 = setOne(linked, 0, 0, { done: true })!;
     expect(nextAfterSet(afterA1, 1, 0)).toEqual({ nextIndex: 0, startRest: true, finished: false });
+  });
+
+  it("monte un exercice avec ses séries, délie le superset touché, et reste dans la séance", () => {
+    const linked = toggleSuperset(start(), 0, exercises)!;
+    const done = { ...linked, log: linked.log!.map((l, k) => (k === 1 ? l.map((q, j) => (j === 0 ? { ...q, done: true } : q)) : l)) };
+    const moved = moveExerciseInWorkout(done, 1, -1)!;
+    expect(moved.plan!.items.slice(0, 2).map((x) => x.exerciseId)).toEqual([done.plan!.items[1]!.exerciseId, done.plan!.items[0]!.exerciseId]);
+    expect(moved.log![0]![0]!.done).toBe(true);
+    expect(moved.plan!.items.some((x) => x.superset)).toBe(false);
+    expect(aligned(moved)).toBe(true);
+    expect(moveExerciseInWorkout(start(), 0, -1)).toBeNull();
   });
 
   it("ajoute et retire un exercice non commencé en cours de séance", () => {

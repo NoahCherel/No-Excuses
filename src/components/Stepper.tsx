@@ -16,6 +16,7 @@ export function Stepper({
   size = 40,
   raw,
   onType,
+  compact = false,
 }: {
   label?: string;
   value: string | number;
@@ -29,6 +30,8 @@ export function Stepper({
   /** Valeur brute proposée à la saisie (le nombre derrière « 62,5 kg »). */
   raw?: number;
   onType?: (n: number) => void;
+  /** Deux sélecteurs côte à côte (mode séance) : boutons plus étroits. */
+  compact?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
@@ -39,8 +42,8 @@ export function Stepper({
   return (
     <div className="flex flex-col gap-2">
       {label && <span className="libelle">{label}</span>}
-      <div className="flex items-center gap-3">
-        <button type="button" className="chip w-14 px-0" aria-label={minusLabel ?? (label ? `${label} : moins` : "Moins")} onClick={onMinus}>
+      <div className={compact ? "flex items-center gap-1" : "flex items-center gap-3"}>
+        <button type="button" className={compact ? "chip w-11 flex-none p-0" : "chip w-14 px-0"} aria-label={minusLabel ?? (label ? `${label} : moins` : "Moins")} onClick={onMinus}>
           {minusText}
         </button>
         {onType ? (
@@ -64,11 +67,11 @@ export function Stepper({
             }}
           />
         ) : (
-          <span className="affiche flex-1 text-center" style={{ fontSize: size }} aria-live="polite">
+          <span className={compact ? "affiche min-w-0 flex-1 text-center whitespace-nowrap" : "affiche flex-1 text-center"} style={{ fontSize: size }} aria-live="polite">
             {value}
           </span>
         )}
-        <button type="button" className="chip w-14 px-0" aria-label={plusLabel ?? (label ? `${label} : plus` : "Plus")} onClick={onPlus}>
+        <button type="button" className={compact ? "chip w-11 flex-none p-0" : "chip w-14 px-0"} aria-label={plusLabel ?? (label ? `${label} : plus` : "Plus")} onClick={onPlus}>
           {plusText}
         </button>
       </div>

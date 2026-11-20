@@ -31,10 +31,17 @@ function savedRest(): Record<string, number> {
  * État d'écran du mode séance : l'exercice affiché (pour que le coach sache où tu en es), le saut demandé
  * par le coach, et le repos choisi par exercice (gardé sur l'appareil).
  */
-export const useWorkoutUi = create<{ focus: { sessionId: string; index: number } | null; skip: number; rest: Record<string, number> }>(() => ({
+export const useWorkoutUi = create<{
+  focus: { sessionId: string; index: number } | null;
+  skip: number;
+  rest: Record<string, number>;
+  /** Repos en cours : il continue quand on change d'exercice ou qu'on quitte l'écran de la séance. */
+  timer: { sessionId: string; end: number; total: number } | null;
+}>(() => ({
   focus: null,
   skip: 0,
   rest: savedRest(),
+  timer: null,
 }));
 
 export const restOf = (exerciseId: string, rest = useWorkoutUi.getState().rest) => rest[exerciseId] ?? REST_SECONDS;
@@ -126,6 +133,7 @@ export function finishWorkout(id: string) {
   const durationMin = s.arrivedAt ? Math.max(1, minutesBetween(s.arrivedAt, end)) : st.profile.durationMin;
   const done = { ...s, status: "terminee" as const, proof: "direct" as const, endedAt: end, durationMin };
   set({ sessions: st.sessions.map((x) => (x.id === id ? done : x)) });
+  useWorkoutUi.setState({ timer: null });
   if (!s.plan || !s.log) return;
   const r = recap(s.plan, s.log, st.exercises, recordLoads(st, id));
   const card: ThreadItem = {

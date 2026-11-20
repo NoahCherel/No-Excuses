@@ -1,6 +1,6 @@
 import { addDays, weekStart } from "./dates";
 import { defaultItem, exerciseOf, kg } from "./content";
-import type { Exercise, IsoDate, PlanItem, Session, Template } from "./types";
+import type { Exercise, IsoDate, PlanItem, Session, SetLog, Template } from "./types";
 
 /** Charges réelles : ce que les séances saisies disent des charges, des records et de la suite. */
 
@@ -34,6 +34,18 @@ function perfsOf(sessions: Session[], library: Exercise[]): Record<string, Perf[
     });
   }
   return out;
+}
+
+/** La dernière séance jouée sur cet exercice : ses séries telles que saisies, et la note laissée. */
+export function lastSets(sessions: Session[], exerciseId: string, exceptId?: string): { date: IsoDate; sets: SetLog[]; note?: string } | null {
+  const list = played(sessions).filter((s) => s.id !== exceptId);
+  for (let a = list.length - 1; a >= 0; a--) {
+    const s = list[a]!;
+    const k = s.plan!.items.findIndex((it) => it.exerciseId === exerciseId);
+    const sets = k >= 0 ? (s.log![k] ?? []).filter((q) => q.done) : [];
+    if (sets.length) return { date: s.date, sets, ...(s.plan!.items[k]!.note ? { note: s.plan!.items[k]!.note } : {}) };
+  }
+  return null;
 }
 
 /** Charges de 2,5 en 2,5 kg ; au kilo près sous 10 kg (petits haltères). */

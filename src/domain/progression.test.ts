@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { exercises, templates } from "@/data/mock";
 import { mk } from "./__fixtures__/session";
-import { adjustmentsFrom, bestEstimated1RM, bestLoads, estimated1RM, lastPerf, loadsFromSessions, platesLabel, platesPerSide, roundLoad, scaleTemplates } from "./progression";
+import { adjustmentsFrom, bestEstimated1RM, bestLoads, estimated1RM, lastPerf, lastSets, loadsFromSessions, platesLabel, platesPerSide, roundLoad, scaleTemplates } from "./progression";
 import type { Session, SetLog } from "./types";
 
 /** Séance terminée avec un seul exercice de force saisi. */
@@ -122,5 +122,16 @@ describe("disques, 1RM estimé et échauffement", () => {
     expect(bestLoads([warmupOnly], exercises)).toEqual({});
     expect(platesPerSide(61)).toEqual([]);
     expect(platesLabel(61)).toBeNull();
+  });
+});
+
+describe("séries de la dernière fois", () => {
+  it("rend les séries faites de la séance la plus récente, avec sa note", () => {
+    const old = played("2026-11-02", "dc", 55, [8, 8, 8]);
+    const recent = played("2026-11-06", "dc", 60, [8, 8, 7, 0]);
+    recent.plan!.items[0]!.note = "Épaule qui tire";
+    expect(lastSets([recent, old], "dc")).toEqual({ date: "2026-11-06", sets: recent.log![0]!.slice(0, 3), note: "Épaule qui tire" });
+    expect(lastSets([recent, old], "dc", recent.id)!.date).toBe("2026-11-02");
+    expect(lastSets([old], "sq")).toBeNull();
   });
 });

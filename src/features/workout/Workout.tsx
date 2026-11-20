@@ -1,21 +1,26 @@
-import { ChevronDown, Flame, Link2, MessageSquare, Minus, NotebookPen, Plus, Repeat, Timer } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Flame, Link2, ListPlus, MessageSquare, Minus, NotebookPen, Plus, Repeat, Timer, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
+import { Stepper } from "@/components/Stepper";
 import { Button } from "@/components/ui/button";
-import { exerciseOf, kg } from "@/domain/content";
+import { exerciseOf, kg, loadStep } from "@/domain/content";
 import { minutesBetween } from "@/domain/dates";
 import type { SetLog } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { sessionById, useApp } from "@/store/app";
 import { formatDate } from "@/domain/format";
-import { lastPerf, platesLabel } from "@/domain/progression";
-import { addSet, nextAfterSet, removeSet, REST_CHOICES, setOne, setRemaining, toggleSuperset, toggleWarmup } from "@/domain/workout";
+import { lastPerf, lastSets, platesLabel } from "@/domain/progression";
+import { addSet, moveExerciseInWorkout, nextAfterSet, removeExerciseInWorkout, removeSet, REST_CHOICES, setOne, setRemaining, toggleSuperset, toggleWarmup } from "@/domain/workout";
 import { completeSet, editWorkout, finishWorkout, restOf, setRestOf, useWorkoutUi } from "@/store/workout";
-import { CoachSheet, NoteSheet, SwapSheet } from "./WorkoutSheets";
+import { AddExerciseSheet, CoachSheet, NoteSheet, SwapSheet } from "./WorkoutSheets";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${pad(sec % 60)}`;
+/** Saisie au clavier : un nombre entier dans ses bornes. */
+const clampInt = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
+/** Une série telle qu'elle s'affiche : « 8 × 60 kg », « 45 s », « 15 min ». */
+const setText = (q: SetLog, kind: string) => (kind === "cardio" ? `${q.minutes} min` : kind === "temps" ? `${q.seconds} s` : `${q.reps} × ${q.weightKg ? kg(q.weightKg) : "corps"}`);
 
 /** Son de fin de repos. Le contexte audio se crée au premier toucher : iOS l'exige. */
 let audio: AudioContext | null = null;
@@ -75,9 +80,12 @@ export function Workout() {
   const now = useApp((st) => st.now);
   const seconds = useApp((st) => st.seconds);
   const [index, setIndex] = useState(() => Math.max(0, s?.log?.findIndex((l) => l.some((q) => !q.done)) ?? 0));
-  const [rest, setRest] = useState<{ end: number; total: number } | null>(null);
+  // Le repos vit dans le store : il continue quand on change d'exercice ou qu'on quitte l'écran.
+  const timer = useWorkoutUi((u) => u.timer);
+  const rest = timer && timer.sessionId === id ? timer : null;
+  const setRest = (r: { end: number; total: number } | null) => useWorkoutUi.setState({ timer: r ? { sessionId: id, ...r } : null });
   const [, tick] = useState(0);
-  const [panel, setPanel] = useState<"swap" | "note" | "coach" | null>(null);
+  const [panel, setPanel] = useState<"swap" | "note" | "coach" | "add" | null>(null);
   const [flash, setFlash] = useState(false);
   const [pickedSet, setPickedSet] = useState<number | null>(null);
   const sessions = useApp((st) => st.sessions);
@@ -131,7 +139,6 @@ export function Workout() {
   const goTo = (a: number) => {
     setIndex(a);
     setPickedSet(null);
-    setRest(null);
   };
   const finish = () => {
     finishWorkout(s.id);
@@ -147,6 +154,11 @@ export function Workout() {
   };
   const restSec = restOf(e.id, rests);
   const previous = lastPerf(sessions, library, e.id, s.id);
+  const before = lastSets(sessions, e.id, s.id);
+  const step = loadStep(e);
+  const move = (dir: -1 | 1) => {
+    if (editWorkout(s.id, (x) => moveExerciseInWorkout(x, i, dir))) goTo(i + dir);
+  };
   const started = L.some((z) => z.done);
   const partnerNext = it.superset && items[i + 1] ? exerciseOf(items[i + 1]!.exerciseId, library) : null;
   const partnerPrev = i > 0 && items[i - 1]?.superset ? exerciseOf(items[i - 1]!.exerciseId, library) : null;
@@ -236,6 +248,8 @@ export function Workout() {
           </span>
           {partnerNext && <span className="text-[13px] font-semibold text-accent">Superset avec {partnerNext.name} · sans repos entre les deux</span>}
           {partnerPrev && <span className="text-[13px] font-semibold text-accent">Superset après {partnerPrev.name}</span>}
+          {before && e.kind !== "cardio" && <span className="text-[13px] text-texte-2">Préc. : {before.sets.map((q) => setText(q, e.kind)).join(" · ")}</span>}
+          {before?.note && <span className="text-[13px] text-texte-2">Note de la dernière fois : {before.note}</span>}
           {it.note && <span className="text-[13px] text-tension">Note : {it.note}</span>}
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -260,7 +274,7 @@ export function Workout() {
                 )}
               >
                 <span className="affiche text-[17px]">{q.warmup ? "Éch." : b + 1}</span>
-                <span>{e.kind === "cardio" ? `${q.minutes} min` : e.kind === "temps" ? `${q.seconds} s` : `${q.reps} × ${q.weightKg ? kg(q.weightKg) : "corps"}`}</span>
+                <span>{setText(q, e.kind)}</span>
               </button>
             );
           })}
@@ -292,30 +306,60 @@ export function Workout() {
         {activeSet && (
           <div className="flex flex-col gap-1.5">
             <div className="flex gap-3">
-              {(e.kind === "cardio"
-                ? [["Durée", `${activeSet.minutes} min`, () => update({ minutes: Math.max(5, (activeSet.minutes ?? 15) - 5) }), () => update({ minutes: Math.min(120, (activeSet.minutes ?? 15) + 5) })]]
-                : e.kind === "temps"
-                  ? [["Durée", `${activeSet.seconds} s`, () => update({ seconds: Math.max(10, (activeSet.seconds ?? 45) - 5) }), () => update({ seconds: Math.min(300, (activeSet.seconds ?? 45) + 5) })]]
-                  : [
-                      ["Répétitions", String(activeSet.reps), () => update({ reps: Math.max(1, (activeSet.reps ?? 10) - 1) }), () => update({ reps: Math.min(30, (activeSet.reps ?? 10) + 1) })],
-                      ["Charge", activeSet.weightKg ? kg(activeSet.weightKg) : "Corps", () => update({ weightKg: Math.max(0, (activeSet.weightKg ?? 0) - 2.5) }), () => update({ weightKg: Math.min(300, (activeSet.weightKg ?? 0) + 2.5) })],
-                    ]
-              ).map(([l, v, minus, plus]) => (
-                <div key={l as string} className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="libelle">{l as string}</span>
-                  <div className="flex items-center gap-1">
-                    <button type="button" className="chip w-11 flex-none p-0" aria-label={`${l} : moins`} onClick={minus as () => void}>
-                      −
-                    </button>
-                    <span className="affiche min-w-0 flex-1 text-center text-[22px] whitespace-nowrap" aria-live="polite">
-                      {v as string}
-                    </span>
-                    <button type="button" className="chip w-11 flex-none p-0" aria-label={`${l} : plus`} onClick={plus as () => void}>
-                      +
-                    </button>
-                  </div>
+              {e.kind === "cardio" ? (
+                <div className="min-w-0 flex-1">
+                  <Stepper
+                    compact
+                    size={22}
+                    label="Durée"
+                    value={`${activeSet.minutes} min`}
+                    raw={activeSet.minutes ?? 15}
+                    onType={(n) => update({ minutes: clampInt(n, 5, 120) })}
+                    onMinus={() => update({ minutes: Math.max(5, (activeSet.minutes ?? 15) - 5) })}
+                    onPlus={() => update({ minutes: Math.min(120, (activeSet.minutes ?? 15) + 5) })}
+                  />
                 </div>
-              ))}
+              ) : e.kind === "temps" ? (
+                <div className="min-w-0 flex-1">
+                  <Stepper
+                    compact
+                    size={22}
+                    label="Durée"
+                    value={`${activeSet.seconds} s`}
+                    raw={activeSet.seconds ?? 45}
+                    onType={(n) => update({ seconds: clampInt(n, 10, 300) })}
+                    onMinus={() => update({ seconds: Math.max(10, (activeSet.seconds ?? 45) - 5) })}
+                    onPlus={() => update({ seconds: Math.min(300, (activeSet.seconds ?? 45) + 5) })}
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="min-w-0 flex-1">
+                    <Stepper
+                    compact
+                    size={22}
+                    label="Répétitions"
+                    value={String(activeSet.reps)}
+                    raw={activeSet.reps ?? 10}
+                    onType={(n) => update({ reps: clampInt(n, 1, 30) })}
+                    onMinus={() => update({ reps: Math.max(1, (activeSet.reps ?? 10) - 1) })}
+                    onPlus={() => update({ reps: Math.min(30, (activeSet.reps ?? 10) + 1) })}
+                  />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <Stepper
+                    compact
+                    size={22}
+                    label="Charge"
+                    value={activeSet.weightKg ? kg(activeSet.weightKg) : "Corps"}
+                    raw={activeSet.weightKg ?? 0}
+                    onType={(n) => update({ weightKg: Math.min(300, Math.max(0, Math.round(n * 4) / 4)) })}
+                    onMinus={() => update({ weightKg: Math.max(0, (activeSet.weightKg ?? 0) - step) })}
+                    onPlus={() => update({ weightKg: Math.min(300, (activeSet.weightKg ?? 0) + step) })}
+                  />
+                  </div>
+                </>
+              )}
             </div>
             {plates && <span className="text-[13px] text-texte-2">{plates}</span>}
           </div>
@@ -336,7 +380,10 @@ export function Workout() {
                 <div className="h-1.5 bg-tension" style={{ width: `${Math.round((left / rest.total) * 100)}%` }} />
               </div>
             </div>
-            <button type="button" className="chip" onClick={() => setRest({ end: rest.end + 30000, total: rest.total + 30 })}>
+            <button type="button" className="chip" aria-label="30 secondes de repos en moins" onClick={() => setRest({ end: Math.max(Date.now(), rest.end - 30000), total: rest.total })}>
+              − 30 s
+            </button>
+            <button type="button" className="chip" aria-label="30 secondes de repos en plus" onClick={() => setRest({ end: rest.end + 30000, total: rest.total + 30 })}>
               + 30 s
             </button>
             <button type="button" className="chip" onClick={() => setRest(null)}>
@@ -407,6 +454,28 @@ export function Workout() {
             <NotebookPen size={16} aria-hidden="true" />
             <span>Note</span>
           </button>
+          <button type="button" className="chip gap-1" aria-label="Ajouter un exercice à la séance" disabled={items.length >= 12} onClick={() => setPanel("add")}>
+            <ListPlus size={16} aria-hidden="true" />
+            <span>Exercice</span>
+          </button>
+          <button
+            type="button"
+            className="chip gap-1"
+            aria-label={`Retirer ${e.name} de la séance`}
+            disabled={started || items.length <= 1}
+            onClick={() => {
+              if (editWorkout(s.id, (x) => removeExerciseInWorkout(x, i))) goTo(Math.min(i, items.length - 2));
+            }}
+          >
+            <Trash2 size={16} aria-hidden="true" />
+            <span>Retirer</span>
+          </button>
+          <button type="button" className="chip w-11 p-0" aria-label={`Monter ${e.name}`} disabled={i === 0} onClick={() => move(-1)}>
+            <ArrowUp size={16} aria-hidden="true" />
+          </button>
+          <button type="button" className="chip w-11 p-0" aria-label={`Descendre ${e.name}`} disabled={i === items.length - 1} onClick={() => move(1)}>
+            <ArrowDown size={16} aria-hidden="true" />
+          </button>
         </div>
       </div>
 
@@ -425,6 +494,7 @@ export function Workout() {
       </div>
       <SwapSheet open={panel === "swap"} onClose={() => setPanel(null)} session={s} index={i} />
       <NoteSheet open={panel === "note"} onClose={() => setPanel(null)} session={s} index={i} />
+      <AddExerciseSheet open={panel === "add"} onClose={() => setPanel(null)} session={s} onAdded={() => goTo(items.length)} />
       <CoachSheet open={panel === "coach"} onClose={() => setPanel(null)} exerciseName={e.name} sessionId={s.id} />
     </main>
   );

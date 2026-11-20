@@ -248,3 +248,6 @@ export function moveItem<T>(items: T[], index: number, dir: -1 | 1): T[] {
   [out[index], out[to]] = [out[to]!, out[index]!];
   return out;
 }
+
+/** Pas des boutons − / + pour la charge : 1 kg aux haltères (paires courantes), 2,5 kg ailleurs. */
+export const loadStep = (e: Exercise) => (e.equipment === "Haltères" ? 1 : 2.5);

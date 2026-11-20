@@ -3,6 +3,7 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { beforeAll, describe, expect, it } from "vitest";
 import { applyTime, setConditions } from "@/store/app";
 import { coachTiming } from "@/store/coach";
+import { useWorkoutUi } from "@/store/workout";
 import { monday, renderApp } from "@/test/render";
 
 beforeAll(() => {
@@ -105,5 +106,39 @@ describe("mode séance : le coach", () => {
     expect(screen.getAllByText("Développé couché").some((el) => el.tagName === "STRONG")).toBe(true);
     expect(screen.getByText("Omoplates serrées, pieds au sol.")).toBeInTheDocument();
     expect(screen.getByText(": pectoraux, triceps, épaules.", { exact: false })).toBeInTheDocument();
+  });
+});
+
+describe("mode séance : l'exercice et la saisie à la main", () => {
+  it("ajoute un exercice par sa recherche, le monte, puis le retire tant qu'il n'est pas commencé", () => {
+    enter();
+    const n = monday().plan!.items.length;
+    click("Ajouter un exercice à la séance");
+    fireEvent.change(screen.getAllByLabelText("Chercher un exercice").at(-1)!, { target: { value: "hip thrust" } });
+    fireEvent.click(screen.getByText("Hip thrust").closest("button")!);
+    expect(monday().plan!.items.at(-1)!.exerciseId).toBe("ht");
+    expect(monday().log).toHaveLength(n + 1);
+    expect(title()).toHaveTextContent("Hip thrust");
+    click("Monter Hip thrust");
+    expect(monday().plan!.items[n - 1]!.exerciseId).toBe("ht");
+    expect(title()).toHaveTextContent("Hip thrust");
+    click("Retirer Hip thrust de la séance");
+    expect(monday().plan!.items.some((x) => x.exerciseId === "ht")).toBe(false);
+  });
+
+  it("la charge se tape au clavier, et le repos continue quand on change d'exercice", () => {
+    enter();
+    act(() => useWorkoutUi.setState({ rest: {}, timer: null })); // repos par défaut : 1:30
+    const charge = screen.getByLabelText("Charge : saisir");
+    fireEvent.focus(charge);
+    fireEvent.change(charge, { target: { value: "57,5" } });
+    fireEvent.blur(charge);
+    expect(monday().log![0]!.every((q) => q.weightKg === 57.5)).toBe(true);
+    click("Série 1 faite");
+    expect(screen.getByRole("timer", { name: "Repos" })).toBeInTheDocument();
+    click("Passer cet exercice");
+    expect(screen.getByRole("timer", { name: "Repos" })).toBeInTheDocument();
+    click("30 secondes de repos en moins");
+    expect(screen.getByRole("timer", { name: "Repos" })).toHaveTextContent("1:00");
   });
 });

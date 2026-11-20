@@ -115,6 +115,21 @@ export function removeExerciseInWorkout(s: Session, i: number): Session | null {
   };
 }
 
+/**
+ * Monte (-1) ou descend (+1) un exercice de la séance en cours, avec ses séries.
+ * Un superset touché par le déplacement est délié : les deux exercices ne se suivent plus.
+ */
+export function moveExerciseInWorkout(s: Session, i: number, dir: -1 | 1): Session | null {
+  const to = i + dir;
+  if (!playing(s, i) || !playing(s, to)) return null;
+  const lo = Math.min(i, to);
+  const items = s.plan.items.map((it, k) => (k >= lo - 1 && k <= lo + 1 ? { ...it, superset: undefined } : it));
+  const log = s.log.slice();
+  [items[i], items[to]] = [items[to]!, items[i]!];
+  [log[i], log[to]] = [log[to]!, log[i]!];
+  return { ...s, plan: { ...s.plan, items }, log };
+}
+
 /** Une série de plus, copiée sur la dernière. */
 export function addSet(s: Session, i: number, library: Exercise[]): Session | null {
   if (!playing(s, i)) return null;

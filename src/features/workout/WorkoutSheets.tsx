@@ -8,7 +8,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { exerciseOf } from "@/domain/content";
 import type { Exercise, Session } from "@/domain/types";
 import { loadFactor } from "@/domain/progression";
-import { setNote, swapChoices, swapInWorkout } from "@/domain/workout";
+import { addExerciseInWorkout, setNote, swapChoices, swapInWorkout } from "@/domain/workout";
 import { cn } from "@/lib/utils";
 import { toast, useApp } from "@/store/app";
 import type { Intent } from "@/coach/intents";
@@ -16,7 +16,34 @@ import { threadOf, workoutConv } from "@/domain/conversations";
 import { canUndo, chat, openConversation, sendDraft, undoCard } from "@/store/coach";
 import { editWorkout } from "@/store/workout";
 
-/** Remplacer l'exercice en cours : le même muscle d'abord. */
+/** Liste d'exercices à toucher, avec une recherche par nom (sans recherche : les suggestions). */
+function ExerciseList({ suggestions, exclude, onPick }: { suggestions: Exercise[]; exclude: string[]; onPick: (e: Exercise) => void }) {
+  const library = useApp((s) => s.exercises);
+  const [q, setQ] = useState("");
+  const query = q.trim().toLowerCase();
+  const list = (query ? library.filter((e) => e.name.toLowerCase().includes(query)) : suggestions).filter((e) => !exclude.includes(e.id));
+  return (
+    <>
+      <input className="field" type="search" aria-label="Chercher un exercice" placeholder="Chercher un exercice" value={q} onChange={(e) => setQ(e.target.value)} />
+      {!list.length && <span className="text-sm">{query ? "Rien à ce nom. Crée-le dans Séances, ou demande-le au coach." : "Aucune suggestion : cherche par nom."}</span>}
+      <div className="flex flex-col gap-2">
+        {list.slice(0, 40).map((e) => (
+          <button key={e.id} type="button" onClick={() => onPick(e)} className="flex min-h-[64px] items-center gap-3 rounded-bouton border border-contour bg-surface-1 px-3 py-2 text-left">
+            <ExerciseMedia exercise={e} width={56} />
+            <span className="flex min-w-0 flex-col">
+              <span className="font-semibold">{e.name}</span>
+              <span className="text-[13px] text-texte-2">
+                {e.muscle} · {e.equipment}
+              </span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** Remplacer l'exercice en cours : le même muscle d'abord, ou n'importe lequel par son nom. */
 export function SwapSheet({ open, onClose, session, index }: { open: boolean; onClose: () => void; session: Session; index: number }) {
   const library = useApp((s) => s.exercises);
   const current = exerciseOf(session.plan!.items[index]!.exerciseId, library);
@@ -28,20 +55,27 @@ export function SwapSheet({ open, onClose, session, index }: { open: boolean; on
   return (
     <Sheet open={open} onClose={onClose} title={`Remplacer ${current.name}`}>
       <span className="text-sm text-texte-2">Même muscle d'abord : {current.muscle.toLowerCase()}. Séries et répétitions gardées, la charge part de ton niveau.</span>
-      {!choices.length && <span className="text-sm">Aucun autre exercice pour ce muscle. Crée-le dans Séances, ou demande-le au coach.</span>}
-      <div className="flex flex-col gap-2">
-        {choices.map((e) => (
-          <button key={e.id} type="button" onClick={() => pick(e)} className="flex min-h-[64px] items-center gap-3 rounded-bouton border border-contour bg-surface-1 px-3 py-2 text-left">
-            <ExerciseMedia exercise={e} width={56} />
-            <span className="flex min-w-0 flex-col">
-              <span className="font-semibold">{e.name}</span>
-              <span className="text-[13px] text-texte-2">
-                {e.muscle} · {e.equipment}
-              </span>
-            </span>
-          </button>
-        ))}
-      </div>
+      {open && <ExerciseList suggestions={choices} exclude={session.plan!.items.map((x) => x.exerciseId)} onPick={pick} />}
+    </Sheet>
+  );
+}
+
+/** Ajouter un exercice à la séance en cours : il arrive en dernier, avec une charge partie de ton niveau. */
+export function AddExerciseSheet({ open, onClose, session, onAdded }: { open: boolean; onClose: () => void; session: Session; onAdded: () => void }) {
+  const library = useApp((s) => s.exercises);
+  const inSession = session.plan!.items.map((x) => x.exerciseId);
+  const muscles = new Set(inSession.map((id) => exerciseOf(id, library).muscle));
+  const pick = (e: Exercise) => {
+    if (editWorkout(session.id, (s) => addExerciseInWorkout(s, e.id, library, loadFactor(useApp.getState().templates, library)))) {
+      toast(`${e.name} : ajouté en fin de séance.`);
+      onAdded();
+    }
+    onClose();
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title="Ajouter un exercice">
+      <span className="text-sm text-texte-2">Les muscles de ta séance d'abord. Il arrive en dernier.</span>
+      {open && <ExerciseList suggestions={library.filter((e) => muscles.has(e.muscle))} exclude={inSession} onPick={pick} />}
     </Sheet>
   );
 }
