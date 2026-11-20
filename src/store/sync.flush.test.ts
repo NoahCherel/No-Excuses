@@ -4,7 +4,9 @@ import { useApp } from "./app";
 import { flush, hasPending, pendingIds, startSync, stopSync } from "./sync";
 
 // Pas de session : le serveur refuse, comme saveProfile sans utilisateur.
-const { saveProfile } = vi.hoisted(() => ({ saveProfile: vi.fn(async () => Promise.reject(new Error("non connecté"))) }));
+const { saveProfile } = vi.hoisted(() => ({ saveProfile: vi.fn(async (): Promise<void> => {
+    throw new Error("non connecté");
+  }) }));
 vi.mock("@/api/remote", async (orig) => ({ ...(await orig<typeof import("@/api/remote")>()), saveProfile, upsertRows: vi.fn(), deleteRows: vi.fn() }));
 
 afterEach(() => stopSync());
