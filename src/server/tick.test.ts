@@ -127,6 +127,13 @@ describe("passage du serveur", () => {
     expect(sun.pushes[0]).toMatchObject({ sessionId: "s-2026-11-16", key: "veille", title: "Demain, 19 h 30." });
   });
 
+  it("pas de relance de veille pour une séance excusée ou déplacée, même si le programme la prévoit", () => {
+    const program = [{ weekday: 1 as const, time: "19:30" }];
+    const at = (sessions: ReturnType<typeof mk>[]) => planTick(input({ now: "2026-11-09T20:04", sessions, program, frequency: "soutenue" })).pushes;
+    expect(at([mk({ id: "s-2026-11-10", date: "2026-11-10", status: "excusee", motive: "Maladie" })])).toEqual([]);
+    expect(at([mk({ id: "s-2026-11-10", date: "2026-11-12", status: "prevue" })])).toEqual([]);
+  });
+
   it("adapte le texte des relances au ton choisi (Posé / Sans filtre)", () => {
     const pose = planTick(input({ tone: "pose" }));
     const raw = planTick(input({ notifications: { ...notificationSettings, tone: "sansfiltre" } }));

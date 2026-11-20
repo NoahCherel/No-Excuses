@@ -282,8 +282,8 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "s
     .map((x) => {
       const notes = (x.plan?.items ?? []).filter((i) => i.note).map((i) => `${exerciseOf(i.exerciseId, s.exercises).name}: ${i.note}`);
       const extra = [
+        // Jamais le motif (maladie, blessure…) : la santé ne part pas à l'IA.
         x.reason ? `raison: ${x.reason}` : "",
-        x.motive ? `motif: ${x.motive}` : "",
         x.feel ? `ressenti ${x.feel}/5` : "",
         notes.length ? `notes: ${notes.join(", ")}` : "",
       ]

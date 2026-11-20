@@ -7,9 +7,9 @@ import type { Milestone } from "@/domain/milestones";
 import { eveSessionNotification, MISSED_NEXT_DAY, notificationFor, notificationForPhase, pauseResumeEveNotification, sundayNotification } from "@/coach/lines";
 import { weekSummary } from "@/domain/attendance";
 import { addDays, addMinutes, instant, instantDate, instantTime, localInstant, timeToMinutes, weekday, weekStart } from "@/domain/dates";
-import { materializeWeek, plannedWeek } from "@/domain/program";
+import { materializeWeek } from "@/domain/program";
 import { DAY_LONG, formatDate, formatTime } from "@/domain/format";
-import { canSend, canSendAt, canSendPauseEve, canSendSunday, missedCardId, reminderId } from "@/domain/reminders";
+import { canSend, canSendAt, canSendPauseEve, canSendSunday, eveSession, missedCardId, reminderId } from "@/domain/reminders";
 import { applyReport, confrontation, type ReportRequest } from "@/domain/reports";
 import { currentStreak } from "@/domain/streak";
 import { currentSession, reminderPhase, yesterdayMissed, type ReminderPhase } from "@/domain/today";
@@ -563,14 +563,7 @@ export function applyTime(now: Instant, silent = false) {
       bannerId = reminderId(`w-${monday}`, "dimanche");
     }
     if (!banner && !pause && s.coach.frequency === "soutenue" && nowMin >= 1200 && prevMin < 1200 && canSendAt(`${day}T20:00`, ctx)) {
-      const tomorrow = addDays(day, 1);
-      const nextSession =
-        sessions.find((x) => x.date === tomorrow && x.status === "prevue") ??
-        (s.program.length
-          ? plannedWeek(s.program, weekStart(tomorrow), s.pauses)
-              .map((x) => ({ ...x, id: `s-${x.date}` }))
-              .find((x) => x.date === tomorrow)
-          : undefined);
+      const nextSession = eveSession(sessions, s.program, s.pauses, day, s.profile.signupDate);
       if (nextSession) {
         const n = eveSessionNotification(nextSession, tone);
         banner = { title: n.title, body: n.body, to: "seances" };

@@ -6,8 +6,7 @@ import { brand } from "@/config/brand";
 import { weekSummary } from "@/domain/attendance";
 import { addDays, instantDate, instantTime, minutesBetween, timeToMinutes, weekday, weekStart } from "@/domain/dates";
 import { formatDateLong, formatDuration } from "@/domain/format";
-import { plannedWeek } from "@/domain/program";
-import { canSendAt, canSendPauseEve, canSendSunday, sentReminders } from "@/domain/reminders";
+import { canSendAt, canSendPauseEve, canSendSunday, eveSession, sentReminders } from "@/domain/reminders";
 import { currentStreak } from "@/domain/streak";
 import { currentSession, yesterdayMissed } from "@/domain/today";
 import { calendarOf, useApp } from "@/store/app";
@@ -49,14 +48,7 @@ export function LockScreen() {
         list.unshift({ ...sundayNotification(sum.held, sum.goal, st), ago: ago(`${day}T19:00`), to: "/bilan-hebdo", key: "dimanche" });
       }
       if (coach.frequency === "soutenue" && nowMin >= 1200 && canSendAt(`${day}T20:00`, ctx)) {
-        const tomorrow = addDays(day, 1);
-        const nextSession =
-          sessions.find((s) => s.date === tomorrow && s.status === "prevue") ??
-          (state.program.length
-            ? plannedWeek(state.program, weekStart(tomorrow), state.pauses)
-                .map((s) => ({ ...s, id: `s-${s.date}` }))
-                .find((s) => s.date === tomorrow)
-            : undefined);
+        const nextSession = eveSession(sessions, state.program, state.pauses, day, state.profile.signupDate);
         if (nextSession) list.unshift({ ...eveSessionNotification(nextSession, tone), ago: ago(`${day}T20:00`), to: "/seances", key: "veille" });
       }
     }

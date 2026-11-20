@@ -2,8 +2,8 @@ import { eveSessionNotification, MISSED_NEXT_DAY, notificationFor, pauseResumeEv
 import { weekSummary } from "@/domain/attendance";
 import { addDays, instantDate, instantTime, minutesBetween, timeToMinutes, weekday, weekStart } from "@/domain/dates";
 import { formatDate } from "@/domain/format";
-import { materializeWeek, plannedWeek } from "@/domain/program";
-import { canSend, canSendAt, canSendPauseEve, canSendSunday, missedCardId, reminderId, sentReminders } from "@/domain/reminders";
+import { materializeWeek } from "@/domain/program";
+import { canSend, canSendAt, canSendPauseEve, canSendSunday, eveSession, missedCardId, reminderId, sentReminders } from "@/domain/reminders";
 import { currentStreak } from "@/domain/streak";
 import { currentSession, yesterdayMissed } from "@/domain/today";
 import { advance } from "@/domain/transitions";
@@ -144,14 +144,7 @@ export function planTick(input: TickInput): TickResult {
 
   // Fréquence Soutenue : la veille d'une séance prévue, à 20 h (y compris le dimanche soir pour le lundi).
   if (!paused && input.frequency === "soutenue") {
-    const tomorrow = addDays(day, 1);
-    const nextSession =
-      sessions.find((s) => s.date === tomorrow && s.status === "prevue") ??
-      (input.program?.length
-        ? plannedWeek(input.program, weekStart(tomorrow), input.pauses ?? [])
-            .map((s) => ({ ...s, id: `s-${s.date}` }))
-            .find((s) => s.date === tomorrow)
-        : undefined);
+    const nextSession = eveSession(sessions, input.program ?? [], input.pauses ?? [], day, input.signupDate);
     const eightPm = `${day}T20:00`;
     if (
       nextSession &&

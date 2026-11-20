@@ -85,7 +85,8 @@ export function plannedWeek(program: ProgramDay[], monday: IsoDate, pauses: Paus
 export function materializeWeek(program: ProgramDay[], sessions: Session[], now: Instant, pauses: PausePeriod[] = [], signupDate?: IsoDate): Session[] {
   const monday = weekStart(now.slice(0, 10));
   const sunday = addDays(monday, 6);
-  if (sessions.some((s) => s.date >= monday && s.date <= sunday)) return sessions;
+  // Une séance en plus (ajoutée à l'avance) ne compte pas : la semaine du programme reste à créer.
+  if (sessions.some((s) => s.date >= monday && s.date <= sunday && !s.extra)) return sessions;
   const ids = new Set(sessions.map((s) => s.id));
   const created = plannedWeek(program, monday, pauses)
     .filter((s) => !signupDate || s.date > signupDate)

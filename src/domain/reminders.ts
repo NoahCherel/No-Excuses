@@ -1,5 +1,6 @@
-import { addMinutes, instant, instantDate, instantTime, isBefore, timeToMinutes, weekday } from "./dates";
-import type { HourMinute, Instant, NotificationSettings, ReminderKey, ReminderStep, Session } from "./types";
+import { addDays, addMinutes, instant, instantDate, instantTime, isBefore, timeToMinutes, weekday } from "./dates";
+import { materializeWeek } from "./program";
+import type { HourMinute, Instant, IsoDate, NotificationSettings, PausePeriod, ProgramDay, ReminderKey, ReminderStep, Session } from "./types";
 
 /**
  * Relances (docs/BRIEF.md, « Réglage des notifications » et « Notifications à maquetter »).
@@ -46,6 +47,16 @@ export function canSendSunday(at: Instant, ctx: SendContext): boolean {
 /** Veille de reprise de pause : la seule notification autorisée pendant une pause. */
 export function canSendPauseEve(at: Instant, ctx: SendContext): boolean {
   return canSendAt(at, ctx, true);
+}
+
+/**
+ * Séance de demain pour la relance de la veille (fréquence Soutenue), seulement si elle est encore prévue.
+ * Le programme ne sert que si la semaine de demain n'existe pas encore : une séance excusée,
+ * reportée ou déplacée ne revient jamais par lui.
+ */
+export function eveSession(sessions: Session[], program: ProgramDay[], pauses: PausePeriod[], day: IsoDate, signupDate?: IsoDate): Session | undefined {
+  const tomorrow = addDays(day, 1);
+  return materializeWeek(program, sessions, `${tomorrow}T00:00`, pauses, signupDate).find((s) => s.date === tomorrow && s.status === "prevue");
 }
 
 export interface SentReminder {

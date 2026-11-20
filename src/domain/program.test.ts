@@ -68,4 +68,9 @@ describe("semaines à venir", () => {
     expect(materializeWeek(PROGRAM, [], "2026-11-18T22:00", [], "2026-11-18").map((s) => s.date)).toEqual(["2026-11-20"]);
     expect(materializeWeek(PROGRAM, [], "2026-11-21T10:00", [], "2026-11-20")).toEqual([]);
   });
+
+  it("une séance en plus ajoutée à l'avance n'empêche pas la semaine du programme de naître", () => {
+    const extra = { id: "e-2026-11-19-1", date: "2026-11-19", time: "12:00", status: "prevue" as const, extra: true };
+    expect(materializeWeek(PROGRAM, [extra], "2026-11-16T08:00").map((s) => s.id)).toEqual(["e-2026-11-19-1", "s-2026-11-16", "s-2026-11-18", "s-2026-11-20"]);
+  });
 });
