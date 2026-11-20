@@ -58,7 +58,10 @@ export function applyProgram(program: ProgramDay[], sessions: Session[], now: In
   const created: Session[] = [];
   for (const p of sortProgram(program)) {
     const date = addDays(monday, p.weekday);
-    const s: Session = { id: newId(), date, time: p.time, status: "prevue", templateId: p.templateId };
+    // Identifiant stable, comme materializeWeek : deux appareils créent la même ligne, pas un doublon.
+    // Pris par une séance gardée (déplacée dans la semaine) : un identifiant neuf.
+    const id = kept.some((x) => x.id === `s-${date}`) ? newId() : `s-${date}`;
+    const s: Session = { id, date, time: p.time, status: "prevue", templateId: p.templateId };
     if (!farEnough(s, now)) continue;
     if (kept.some((x) => x.date === date)) continue;
     created.push(s);

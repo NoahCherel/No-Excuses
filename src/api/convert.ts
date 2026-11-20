@@ -66,6 +66,30 @@ export function profileToRow(userId: string, s: ProfileState, timezone: string):
   };
 }
 
+export type ProfileKey = keyof ProfileState;
+
+/** Colonnes de la ligne profil que chaque partie de l'état écrit. */
+const PROFILE_COLUMNS: Record<ProfileKey, (keyof ProfileRow)[]> = {
+  profile: ["email", "first_name", "sport_goal", "gym", "duration_min", "signup_date"],
+  commitment: ["commitment"],
+  program: ["program"],
+  goals: ["goals"],
+  pauses: ["pauses"],
+  pause: ["pause"],
+  firstDay: ["first_day"],
+  coach: ["coach"],
+  notifications: ["notifications"],
+  verification: ["verification"],
+};
+
+export const PROFILE_KEYS = Object.keys(PROFILE_COLUMNS) as ProfileKey[];
+
+/** Seulement les colonnes des parties changées : un autre appareil garde les siennes. */
+export function profilePatch(userId: string, s: ProfileState, timezone: string, keys: readonly ProfileKey[]): Partial<ProfileRow> {
+  const cols = new Set<string>(["user_id", "timezone", "onboarded", ...keys.flatMap((k) => PROFILE_COLUMNS[k])]);
+  return Object.fromEntries(Object.entries(profileToRow(userId, s, timezone)).filter(([c]) => cols.has(c))) as Partial<ProfileRow>;
+}
+
 export const sessionToRow = (userId: string, s: Session) => {
   // L'état « à synchroniser » n'existe que sur l'appareil.
   const { pendingSync: _sync, ...data } = s;

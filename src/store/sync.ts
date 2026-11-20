@@ -1,3 +1,4 @@
+import { PROFILE_KEYS, type ProfileKey } from "@/api/convert";
 import { deleteRows, saveProfile, toRows, upsertRows } from "@/api/remote";
 import type { Exercise, Memory, Session, Template, ThreadItem } from "@/domain/types";
 import { setConditions, toast, useApp, type AppState } from "./app";
@@ -9,8 +10,6 @@ import { setConditions, toast, useApp, type AppState } from "./app";
 
 type Table = "sessions" | "thread_items" | "memories" | "templates" | "custom_exercises";
 type Item = { id: string };
-
-const PROFILE_KEYS = ["profile", "commitment", "program", "goals", "pauses", "pause", "firstDay", "coach", "notifications", "verification"] as const;
 
 const pick: Record<Table, (s: AppState) => Item[]> = {
   sessions: (s) => s.sessions,
@@ -29,13 +28,14 @@ export function diffById<T extends Item>(next: T[], prev: T[]): { changed: T[]; 
 }
 
 interface Queue {
-  profile: boolean;
+  /** Parties du profil changées : seules leurs colonnes partent. */
+  profile: Set<ProfileKey>;
   upserts: Record<Table, Map<string, Item>>;
   deletes: Record<Table, Set<string>>;
 }
 
 const empty = (): Queue => ({
-  profile: false,
+  profile: new Set(),
   upserts: { sessions: new Map(), thread_items: new Map(), memories: new Map(), templates: new Map(), custom_exercises: new Map() },
   deletes: { sessions: new Set(), thread_items: new Set(), memories: new Set(), templates: new Set(), custom_exercises: new Set() },
 });
@@ -67,8 +67,9 @@ export function enqueue(next: AppState, prev: AppState) {
       queue.deletes[t].add(id);
     }
   }
-  if (PROFILE_KEYS.some((k) => next[k] !== prev[k])) {
-    queue.profile = true;
+  for (const k of PROFILE_KEYS) {
+    if (next[k] === prev[k]) continue;
+    queue.profile.add(k);
     changes++;
   }
 }
@@ -76,7 +77,7 @@ export function enqueue(next: AppState, prev: AppState) {
 /** Sert à savoir si un rechargement lancé plus tôt est déjà périmé. */
 export const changeCount = () => changes;
 
-const pending = () => queue.profile || (Object.keys(queue.upserts) as Table[]).some((t) => queue.upserts[t].size || queue.deletes[t].size);
+const pending = () => queue.profile.size > 0 || (Object.keys(queue.upserts) as Table[]).some((t) => queue.upserts[t].size || queue.deletes[t].size);
 
 function schedule(delay = 500) {
   clearTimeout(timer);
@@ -91,7 +92,7 @@ export async function flush() {
   queue = empty();
   sending = q;
   try {
-    if (q.profile) await saveProfile(s);
+    if (q.profile.size) await saveProfile(s, [...q.profile]);
     for (const t of Object.keys(q.upserts) as Table[]) {
       const items = [...q.upserts[t].values()];
       const rows =
@@ -117,7 +118,7 @@ export async function flush() {
       for (const [id, x] of q.upserts[t]) if (!queue.upserts[t].has(id)) queue.upserts[t].set(id, x);
       for (const id of q.deletes[t]) queue.deletes[t].add(id);
     }
-    queue.profile ||= q.profile;
+    for (const k of q.profile) queue.profile.add(k);
     failures++;
     if (failures === 3) toast("Enregistrement en attente. Je réessaie tout seul.");
     schedule(Math.min(60000, 5000 * failures));
@@ -157,7 +158,7 @@ export function stopSync() {
 
 /** Écrit tout l'état d'un coup (fin de l'onboarding). */
 export function enqueueAll(s: AppState) {
-  queue.profile = true;
+  queue.profile = new Set(PROFILE_KEYS);
   for (const t of Object.keys(pick) as Table[]) for (const x of pick[t](s)) queue.upserts[t].set(x.id, x);
   schedule(0);
 }
@@ -165,7 +166,7 @@ export function enqueueAll(s: AppState) {
 /* ---------- Ce qui attend encore d'être envoyé ---------- */
 
 export interface Pending {
-  profile: boolean;
+  profile: ProfileKey[];
   upserts: Record<Table, string[]>;
   deletes: Record<Table, string[]>;
 }
@@ -173,7 +174,7 @@ export interface Pending {
 const TABLES = Object.keys(pick) as Table[];
 
 export const noPending = (): Pending => ({
-  profile: false,
+  profile: [],
   upserts: { sessions: [], thread_items: [], memories: [], templates: [], custom_exercises: [] },
   deletes: { sessions: [], thread_items: [], memories: [], templates: [], custom_exercises: [] },
 });
@@ -183,7 +184,7 @@ export function pendingIds(): Pending {
   const out = noPending();
   for (const q of [sending, queue]) {
     if (!q) continue;
-    out.profile ||= q.profile;
+    for (const k of q.profile) if (!out.profile.includes(k)) out.profile.push(k);
     for (const t of TABLES) {
       out.upserts[t].push(...q.upserts[t].keys());
       out.deletes[t].push(...q.deletes[t]);
@@ -194,7 +195,9 @@ export function pendingIds(): Pending {
 
 /** Remet en file ce qui attendait à la fermeture de l'app (copie locale). */
 export function restorePending(p: Pending, s: AppState) {
-  queue.profile ||= p.profile;
+  // Une copie locale d'avant cette version note `profile: true` : tout le profil attendait.
+  const keys = (p.profile as unknown) === true ? PROFILE_KEYS : Array.isArray(p.profile) ? p.profile : [];
+  for (const k of keys) queue.profile.add(k);
   for (const t of TABLES) {
     const byId = new Map(pick[t](s).map((x) => [x.id, x]));
     for (const id of p.upserts[t] ?? []) {
@@ -222,7 +225,7 @@ export function quietly(fn: () => void) {
 }
 
 type Lists = Pick<AppState, "sessions" | "thread" | "memories" | "templates" | "exercises">;
-export type Mergeable = Lists & Pick<AppState, (typeof PROFILE_KEYS)[number]>;
+export type Mergeable = Lists & Pick<AppState, ProfileKey>;
 
 function mergeList<T extends Item>(local: T[], remote: T[], upserts: string[], deletes: string[]): T[] {
   const mine = new Map(local.filter((x) => upserts.includes(x.id)).map((x) => [x.id, x]));
@@ -238,7 +241,8 @@ function mergeList<T extends Item>(local: T[], remote: T[], upserts: string[], d
  * Une ligne en attente garde sa version locale ; une suppression en attente reste supprimée.
  */
 export function mergeRemote<T extends Mergeable>(local: T, remote: Mergeable, p: Pending): Mergeable {
-  const profile = Object.fromEntries(PROFILE_KEYS.map((k) => [k, (p.profile ? local : remote)[k]])) as Pick<Mergeable, (typeof PROFILE_KEYS)[number]>;
+  // Partie par partie : seule une partie encore en attente garde sa version locale.
+  const profile = Object.fromEntries(PROFILE_KEYS.map((k) => [k, (p.profile.includes(k) ? local : remote)[k]])) as Pick<Mergeable, ProfileKey>;
   const own = (xs: Exercise[]) => xs.filter((e) => e.own);
   return {
     ...profile,

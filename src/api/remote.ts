@@ -1,6 +1,6 @@
 import { localInstant } from "@/domain/dates";
 import { mockSnapshot, type Snapshot } from "./index";
-import { plainRow, profileToRow, rowsToSnapshot, sessionToRow, threadToRow, type ProfileState, type RemoteRows } from "./convert";
+import { plainRow, profilePatch, rowsToSnapshot, sessionToRow, threadToRow, type ProfileKey, type ProfileState, type RemoteRows } from "./convert";
 import { supabase } from "./supabase";
 
 /** Adaptateur Supabase : connexion par code, chargement et écritures du compte. */
@@ -78,10 +78,14 @@ export async function loadAccount(): Promise<LoadResult> {
 
 /* ---------- Écritures ---------- */
 
-export async function saveProfile(s: ProfileState) {
+/** Sans session, on lève une erreur : la file d'envoi garde le changement au lieu de le perdre. */
+const NOT_SIGNED_IN = "non connecté";
+
+/** N'écrit que les colonnes des parties changées (l'upsert ne touche pas aux autres). */
+export async function saveProfile(s: ProfileState, keys: readonly ProfileKey[]) {
   const uid = await currentUserId();
-  if (!uid) return;
-  const { error } = await db().from("profiles").upsert(profileToRow(uid, s, timezone()));
+  if (!uid) throw new Error(NOT_SIGNED_IN);
+  const { error } = await db().from("profiles").upsert(profilePatch(uid, s, timezone(), keys));
   if (error) throw error;
 }
 
@@ -96,7 +100,7 @@ export async function upsertRows(table: Table, rows: object[]) {
 export async function deleteRows(table: Table, ids: string[]) {
   if (!ids.length) return;
   const uid = await currentUserId();
-  if (!uid) return;
+  if (!uid) throw new Error(NOT_SIGNED_IN);
   const { error } = await db().from(table).delete().eq("user_id", uid).in("id", ids);
   if (error) throw error;
 }

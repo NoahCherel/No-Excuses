@@ -50,6 +50,16 @@ describe("programme enregistré", () => {
     const out = applyProgram(next, sessions, "2026-11-09T18:12", id);
     expect(out.map((s) => `${s.date} ${s.time}`).sort()).toEqual(["2026-11-09 19:30", "2026-11-12 18:00"]);
   });
+
+  it("crée des identifiants stables (deux appareils, une seule séance), sauf si l'identifiant est déjà pris", () => {
+    const next: ProgramDay[] = [{ weekday: 3, time: "18:00" }, { weekday: 4, time: "18:00" }];
+    // La séance du vendredi a été déplacée au mardi et garde son identifiant : il n'est pas réutilisé.
+    const moved = mk({ id: "s-2026-11-13", date: "2026-11-10", time: "12:00", status: "confirmee" });
+    const out = applyProgram(next, [moved], "2026-11-09T18:12", id);
+    expect(out.find((s) => s.date === "2026-11-12")!.id).toBe("s-2026-11-12");
+    expect(out.find((s) => s.date === "2026-11-13")!.id).toMatch(/^n\d+$/);
+    expect(new Set(out.map((s) => s.id)).size).toBe(out.length);
+  });
 });
 
 describe("semaines à venir", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "@/api";
-import { rowsToSnapshot, profileToRow, sessionToRow, threadToRow } from "@/api/convert";
+import { PROFILE_KEYS, profilePatch, rowsToSnapshot, profileToRow, sessionToRow, threadToRow } from "@/api/convert";
 import { mk } from "@/domain/__fixtures__/session";
 import { commit, snapshotUndo, toast, useApp } from "./app";
 import { diffById, mergeRemote, noPending, type Mergeable } from "./sync";
@@ -19,6 +19,14 @@ describe("synchronisation", () => {
   it("« à synchroniser » et l'affichage progressif ne partent pas au serveur", () => {
     expect(sessionToRow("u", mk({ id: "a", pendingSync: true })).data).not.toHaveProperty("pendingSync");
     expect(threadToRow("u", { kind: "coach", id: "t", at: "2026-11-09T18:12", text: "x", shown: 1 }).data).toMatchObject({ shown: undefined });
+  });
+
+  it("le profil n'envoie que les colonnes des parties changées", () => {
+    const state = { ...mockSnapshot(), pause: null, firstDay: false };
+    const patch = profilePatch("u", state, "Europe/Paris", ["coach"]);
+    expect(Object.keys(patch).sort()).toEqual(["coach", "onboarded", "timezone", "user_id"]);
+    expect(Object.keys(profilePatch("u", state, "Europe/Paris", ["profile"]))).toEqual(expect.arrayContaining(["first_name", "gym", "duration_min"]));
+    expect(Object.keys(profilePatch("u", state, "Europe/Paris", PROFILE_KEYS)).sort()).toEqual(Object.keys(profileToRow("u", state, "Europe/Paris")).sort());
   });
 
   it("aller-retour profil et lignes ↔ état complet", () => {
@@ -79,7 +87,16 @@ describe("synchronisation", () => {
     it("le profil local ne prime que s'il attend d'être envoyé", () => {
       const local: Mergeable = { ...base, coach: { ...base.coach, tone: "pose" } };
       expect(mergeRemote(local, base, noPending()).coach.tone).toBe(base.coach.tone);
-      expect(mergeRemote(local, base, { ...noPending(), profile: true }).coach.tone).toBe("pose");
+      expect(mergeRemote(local, base, { ...noPending(), profile: ["coach"] }).coach.tone).toBe("pose");
+    });
+
+    it("partie par partie : un réglage changé ailleurs n'est pas écrasé par la partie en attente ici", () => {
+      // Ici : le ton du coach attend d'être envoyé. Ailleurs : les relances ont changé.
+      const local: Mergeable = { ...base, coach: { ...base.coach, tone: "pose" } };
+      const remote: Mergeable = { ...base, notifications: { ...base.notifications, quietFrom: "21:00" } };
+      const out = mergeRemote(local, remote, { ...noPending(), profile: ["coach"] });
+      expect(out.coach.tone).toBe("pose");
+      expect(out.notifications.quietFrom).toBe("21:00");
     });
 
     it("le fil reste dans l'ordre du temps", () => {
