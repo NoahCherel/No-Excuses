@@ -154,7 +154,7 @@ export function loadSeries(id: string, loads: Record<string, number[]>, sessions
     if (s.status !== "terminee" || !s.plan || !s.log || s.date < from) continue;
     s.plan.items.forEach((it, k) => {
       if (it.exerciseId !== id) return;
-      for (const q of s.log![k] ?? []) if (q.done && (q.weightKg ?? 0) > best) best = q.weightKg ?? 0;
+      for (const q of s.log![k] ?? []) if (q.done && !q.warmup && (q.weightKg ?? 0) > best) best = q.weightKg ?? 0;
     });
   }
   if (best && series.length) series.push(best);

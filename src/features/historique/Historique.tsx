@@ -512,15 +512,20 @@ function Muscles() {
   );
 }
 
+const OTHERS = "autres";
+
 function Progression() {
   const state = useApp();
   const [tpl, setTpl] = useState(state.templates[0]?.id ?? "");
   const [ex, setEx] = useState<string | null>(null);
   const [sel, setSel] = useState<number | null>(null);
-  const t = state.templates.find((x) => x.id === tpl) ?? state.templates[0];
   const monday = weekStart(instantDate(state.now));
   const loads = weeklyLoads(state);
-  const ids = (t?.items ?? []).map((i) => i.exerciseId).filter((id, k, a) => loads[id] && a.indexOf(id) === k);
+  // Les exercices joués hors de toute séance type (ajoutés, remplacés) ont leur propre choix : « Autres ».
+  const inTemplates = new Set(state.templates.flatMap((x) => x.items.map((i) => i.exerciseId)));
+  const others = Object.keys(loads).filter((x) => !inTemplates.has(x));
+  const t = tpl === OTHERS ? null : (state.templates.find((x) => x.id === tpl) ?? state.templates[0]);
+  const ids = (t ? t.items.map((i) => i.exerciseId) : others).filter((id, k, a) => loads[id] && a.indexOf(id) === k);
   const id = ex && ids.includes(ex) ? ex : ids[0];
   const series = id ? loadSeries(id, loads, state.sessions, monday) : [];
   const e = id ? exerciseOf(id, state.exercises) : null;
@@ -532,7 +537,16 @@ function Progression() {
   return (
     <section className="flex flex-col gap-3">
       <h2 className="libelle m-0">Progression · 8 semaines</h2>
-      <Chips small items={state.templates.slice(0, 3).map((x) => ({ key: x.id, label: x.name }))} value={t?.id} onChange={(v) => { setTpl(v); setEx(null); setSel(null); }} />
+      <Chips
+        small
+        items={[...state.templates.map((x) => ({ key: x.id, label: x.name })), ...(others.length ? [{ key: OTHERS, label: "Autres" }] : [])]}
+        value={t?.id ?? OTHERS}
+        onChange={(v) => {
+          setTpl(v);
+          setEx(null);
+          setSel(null);
+        }}
+      />
       {!ids.length || !e ? (
         <span className="text-sm text-texte-2">Aucune charge suivie dans cette séance type. Tiens-la une fois, et la courbe démarre.</span>
       ) : (

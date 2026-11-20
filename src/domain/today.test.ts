@@ -53,6 +53,13 @@ describe("lecture de la journée", () => {
     expect(currentSession([trace], "2026-11-09")).toBe(trace);
   });
 
+  it("après minuit, la séance commencée la veille reste la séance du moment", () => {
+    const late = mk({ id: "hier", date: "2026-11-09", time: "22:30", status: "en_cours" });
+    const today = mk({ id: "auj", date: "2026-11-10", time: "19:30" });
+    expect(currentSession([late, today], "2026-11-10")).toBe(late);
+    expect(currentSession([{ ...late, status: "terminee" }, today], "2026-11-10")).toBe(today);
+  });
+
   it("la manquée d'hier", () => {
     const m = mk({ date: "2026-11-09", status: "manquee" });
     expect(yesterdayMissed([m], "2026-11-10")).toBe(m);

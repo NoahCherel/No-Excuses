@@ -418,6 +418,7 @@ function FicheSheet({ id }: { id: string }) {
   const acts: { label: string; variant: "primary" | "secondary" | "tertiary"; run: () => void }[] = [];
   const hasLog = !!s.log && s.status === "terminee";
   if (hasLog) acts.push({ label: "Voir le récapitulatif", variant: "primary", run: () => { closeSheet(); navigate(`/recap/${s.id}`); } });
+  if (hasLog && !locked) acts.push({ label: "Corriger la saisie", variant: "secondary", run: () => { closeSheet(); navigate(`/seance/${s.id}`); } });
   if (!locked) {
     if (s.status === "prevue") {
       if (isToday) acts.push({ label: "J'y vais", variant: "primary", run: () => confirmGo(s.id) });

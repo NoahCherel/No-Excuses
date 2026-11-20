@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { applyTime, useApp } from "@/store/app";
 import { monday, renderApp } from "@/test/render";
@@ -36,6 +36,10 @@ describe("parcours 2 avec mode séance", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Rowing barre");
     act(() => applyTime("2026-11-09T20:40"));
     click("Terminer");
+    // Il reste des séries : confirmation d'abord.
+    const ask = screen.getByRole("alertdialog");
+    expect(ask).toHaveTextContent("Il reste 16 séries.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Terminer" }));
     expect(monday()).toMatchObject({ status: "terminee", proof: "direct", durationMin: 68 });
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Développé couché : 62,5 kg. Tu n'avais jamais mis autant.");
     expect(screen.getByText("4 sur 20")).toBeInTheDocument();
@@ -43,5 +47,37 @@ describe("parcours 2 avec mode séance", () => {
     expect(monday().feel).toBe(4);
     const thread = useApp.getState().thread;
     expect(thread.at(-2)).toMatchObject({ kind: "action", title: "Séance terminée", detail: "Haut du corps · 4 séries sur 20 · validée en direct" });
+  });
+});
+
+describe("corriger une séance finie", () => {
+  function finished() {
+    renderApp("/");
+    click("J'y vais");
+    act(() => applyTime("2026-11-09T19:32"));
+    click("J'arrive à la salle");
+    click("Série 1 faite");
+    act(() => applyTime("2026-11-09T20:40"));
+    click("Terminer");
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Terminer" }));
+  }
+
+  it("dans les 24 h : la saisie se corrige depuis le récapitulatif, la séance reste terminée", () => {
+    finished();
+    click("Corriger la saisie");
+    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeInTheDocument();
+    click("Série 1, faite. Toucher pour modifier.");
+    click("Décocher");
+    click("Enregistrer");
+    expect(monday()).toMatchObject({ status: "terminee", proof: "direct" });
+    expect(monday().log![0]![0]!.done).toBe(false);
+    expect(screen.getByRole("status")).toHaveTextContent("Correction enregistrée.");
+  });
+
+  it("au-delà de 24 h : plus de correction, ni de ressenti", () => {
+    finished();
+    act(() => applyTime("2026-11-10T21:00"));
+    expect(screen.queryByRole("button", { name: "Corriger la saisie" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ressenti 4 sur 5" })).not.toBeInTheDocument();
   });
 });

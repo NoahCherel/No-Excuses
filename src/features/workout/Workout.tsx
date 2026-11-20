@@ -8,7 +8,8 @@ import { exerciseOf, kg, loadStep } from "@/domain/content";
 import { minutesBetween } from "@/domain/dates";
 import type { SetLog } from "@/domain/types";
 import { cn } from "@/lib/utils";
-import { sessionById, useApp } from "@/store/app";
+import { askConfirm, sessionById, toast, useApp } from "@/store/app";
+import { isLocked } from "@/domain/transitions";
 import { formatDate } from "@/domain/format";
 import { lastPerf, lastSets, platesLabel } from "@/domain/progression";
 import { addSet, moveExerciseInWorkout, nextAfterSet, removeExerciseInWorkout, removeSet, REST_CHOICES, setOne, setRemaining, toggleSuperset, toggleWarmup } from "@/domain/workout";
@@ -78,6 +79,7 @@ export function Workout() {
   const s = useApp((st) => sessionById(id, st));
   const library = useApp((st) => st.exercises);
   const now = useApp((st) => st.now);
+  const usualMin = useApp((st) => st.profile.durationMin);
   const seconds = useApp((st) => st.seconds);
   const [index, setIndex] = useState(() => Math.max(0, s?.log?.findIndex((l) => l.some((q) => !q.done)) ?? 0));
   // Le repos vit dans le store : il continue quand on change d'exercice ou qu'on quitte l'écran.
@@ -126,6 +128,10 @@ export function Workout() {
   }, [restOver]);
 
   if (!s?.plan || !s.log) return <Navigate to="/" replace />;
+  // Une séance finie ne se rouvre que pour être corrigée, tant qu'elle n'est pas verrouillée (24 h).
+  const correcting = s.status === "terminee";
+  if (!["en_cours", "a_valider", "terminee"].includes(s.status) || (correcting && isLocked(s, now, { durationMin: usualMin })))
+    return <Navigate to={s.status === "terminee" ? `/recap/${s.id}` : "/"} replace />;
   const items = s.plan.items;
   const i = Math.min(index, items.length - 1);
   const it = items[i]!;
@@ -141,8 +147,22 @@ export function Workout() {
     setPickedSet(null);
   };
   const finish = () => {
-    finishWorkout(s.id);
-    navigate(`/recap/${s.id}`, { replace: true });
+    if (correcting) {
+      toast("Correction enregistrée.");
+      return navigate(`/recap/${s.id}`, { replace: true });
+    }
+    const go = () => {
+      if (finishWorkout(s.id)) navigate(`/recap/${s.id}`, { replace: true });
+    };
+    // Lu dans le store : la série qu'on vient de cocher compte déjà.
+    const remaining = (sessionById(s.id)?.log ?? []).flat().filter((q) => !q.done).length;
+    if (!remaining) return go();
+    askConfirm({
+      title: "Terminer maintenant ?",
+      body: `Il reste ${remaining} série${remaining > 1 ? "s" : ""}. Ce qui est fait compte, le reste est noté comme sauté.`,
+      okLabel: "Terminer",
+      onOk: go,
+    });
   };
   const activeIdx = pickedSet !== null && pickedSet < L.length ? pickedSet : j;
   const activeSet = activeIdx >= 0 ? L[activeIdx]! : null;
@@ -178,7 +198,7 @@ export function Workout() {
     completeSet(s.id, i, j);
     if (nav.finished) return finish();
     if (nav.nextIndex !== i) setIndex(nav.nextIndex);
-    setRest(nav.startRest && e.kind !== "cardio" ? { end: Date.now() + restSec * 1000, total: restSec } : null);
+    setRest(nav.startRest && e.kind !== "cardio" && !correcting ? { end: Date.now() + restSec * 1000, total: restSec } : null);
   };
   const nextIfDone = q0 ? nextAfterSet(s, i, j) : null;
   const primaryLabel = q0
@@ -194,7 +214,9 @@ export function Workout() {
             : `Série ${j + 1}, puis suivant`
           : `Série ${j + 1} faite`
     : last
-      ? "Terminer la séance"
+      ? correcting
+        ? "Enregistrer la correction"
+        : "Terminer la séance"
       : "Exercice suivant";
 
   return (
@@ -216,7 +238,7 @@ export function Workout() {
             <MessageSquare size={20} aria-hidden="true" />
           </button>
           <button type="button" className="tbtn" onClick={finish}>
-            Terminer
+            {correcting ? "Enregistrer" : "Terminer"}
           </button>
         </div>
       </div>
@@ -488,7 +510,7 @@ export function Workout() {
             Précédent
           </Button>
           <Button variant="tertiary" onClick={last ? finish : () => goTo(i + 1)}>
-            {last ? "Terminer sans le faire" : "Passer cet exercice"}
+            {last ? (correcting ? "Enregistrer" : "Terminer sans le faire") : "Passer cet exercice"}
           </Button>
         </div>
       </div>

@@ -16,8 +16,13 @@ export function weekSessions(sessions: Session[], today: IsoDate): Session[] {
   return sortSessions(sessions.filter((s) => s.date >= monday && s.date <= sunday));
 }
 
-/** Séance du jour : de préférence celle qui n'est pas une trace de report. */
+/**
+ * Séance du jour : de préférence celle qui n'est pas une trace de report.
+ * Une séance commencée la veille et pas encore finie reste la séance du moment après minuit.
+ */
 export function currentSession(sessions: Session[], today: IsoDate): Session | null {
+  const late = sessions.find((s) => s.status === "en_cours" && s.date === addDays(today, -1));
+  if (late) return late;
   const list = sortSessions(sessions.filter((s) => s.date === today));
   return list.find((s) => s.status !== "reportee") ?? list[0] ?? null;
 }

@@ -70,5 +70,8 @@ describe("progression des charges", () => {
     expect(loadSeries("dc", loadProgression, [], "2026-11-09")).toEqual([50, 52.5, 52.5, 55, 55, 57.5, 60, 60]);
     const done = { id: "x", date: "2026-11-09", time: "19:30", status: "terminee" as const, plan: { name: "H", items: [{ exerciseId: "dc" }] }, log: [[{ weightKg: 62.5, done: true }]] };
     expect(loadSeries("dc", loadProgression, [done], "2026-11-09").at(-1)).toBe(62.5);
+    // Une série d'échauffement plus lourde ne compte pas.
+    const warm = { ...done, log: [[{ weightKg: 70, done: true, warmup: true }, { weightKg: 62.5, done: true }]] };
+    expect(loadSeries("dc", loadProgression, [warm], "2026-11-09").at(-1)).toBe(62.5);
   });
 });

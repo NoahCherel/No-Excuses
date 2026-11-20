@@ -2,7 +2,8 @@ import { exerciseOf, initialLog, kg, recap } from "@/domain/content";
 import { minutesBetween } from "@/domain/dates";
 import { create } from "zustand";
 import type { Session, SetLog, ThreadItem } from "@/domain/types";
-import { newId, sessionById, toast, useApp } from "./app";
+import type { SessionEvent } from "@/domain/transitions";
+import { apply, newId, sessionById, toast, useApp } from "./app";
 import { recordLoads } from "./derived";
 import { canPlan, proposedPlan } from "./planning";
 
@@ -124,17 +125,21 @@ export function completeSet(id: string, i: number, j: number): boolean {
   return false;
 }
 
-/** Termine la séance suivie : validée en direct, carte d'action et question du coach dans le fil. */
-export function finishWorkout(id: string) {
+/**
+ * Termine la séance suivie, par le même parcours que les boutons : « terminer » (validée en direct), ou,
+ * si elle a dépassé et attend d'être validée, « déclarer faite ». Carte d'action et question du coach dans le fil.
+ * Renvoie faux si le statut ne le permet plus.
+ */
+export function finishWorkout(id: string): boolean {
   const s = sessionById(id);
-  if (!s) return;
+  if (!s) return false;
   const st = get();
   const end = st.now;
-  const durationMin = s.arrivedAt ? Math.max(1, minutesBetween(s.arrivedAt, end)) : st.profile.durationMin;
-  const done = { ...s, status: "terminee" as const, proof: "direct" as const, endedAt: end, durationMin };
-  set({ sessions: st.sessions.map((x) => (x.id === id ? done : x)) });
+  const event: SessionEvent =
+    s.status === "a_valider" ? { type: "declarer_faite", durationMin: s.arrivedAt ? Math.max(1, minutesBetween(s.arrivedAt, end)) : undefined } : { type: "terminer" };
+  if (!apply(id, event)) return false;
   useWorkoutUi.setState({ timer: null });
-  if (!s.plan || !s.log) return;
+  if (!s.plan || !s.log) return true;
   const r = recap(s.plan, s.log, st.exercises, recordLoads(st, id));
   const card: ThreadItem = {
     kind: "action",
@@ -142,7 +147,7 @@ export function finishWorkout(id: string) {
     at: end,
     status: "terminee",
     title: "Séance terminée",
-    detail: `${r.name} · ${r.done} séries sur ${r.total} · validée en direct`,
+    detail: `${r.name} · ${r.done} séries sur ${r.total} · ${event.type === "terminer" ? "validée en direct" : "déclarée après coup"}`,
   };
   const rec = r.records[0];
   const text = `${rec ? `${rec.name} : ${kg(rec.weight)}. Tu n'avais jamais mis autant. ` : "C'est fait. "}Comment c'était, en un mot ?`;
@@ -155,4 +160,5 @@ export function finishWorkout(id: string) {
     ],
     unread: true,
   }));
+  return true;
 }

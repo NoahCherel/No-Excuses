@@ -55,6 +55,8 @@ describe("charges réelles", () => {
     expect(lastPerf(sessions, exercises, "dc")).toEqual({ date: "2026-11-10", text: "4 × 8 à 60 kg" });
     expect(lastPerf(sessions, exercises, "dc", "s-2026-11-10")!.text).toBe("4 × 8 à 55 kg");
     expect(lastPerf(sessions, exercises, "sq")).toBeNull();
+    // Ce qui a été fait, pas ce qui était prévu : 3 séries faites sur 4, à 7 ou 8 répétitions.
+    expect(lastPerf([played("2026-11-12", "dc", 60, [8, 8, 7, 0])], exercises, "dc")!.text).toBe("3 × 7-8 à 60 kg");
   });
 });
 

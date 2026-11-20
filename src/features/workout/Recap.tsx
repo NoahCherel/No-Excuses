@@ -9,6 +9,7 @@ import type { Feel } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { sessionById, useApp } from "@/store/app";
 import { recordLoads, useStats } from "@/store/derived";
+import { isLocked } from "@/domain/transitions";
 import { FeelPicker } from "../sheets/SessionSheets";
 
 /** Récapitulatif d'une séance suivie : durée, séries, volume, charges jamais atteintes, carte du corps, ressenti. */
@@ -17,6 +18,8 @@ export function Recap() {
   const navigate = useNavigate();
   const s = useApp((st) => sessionById(id, st));
   const library = useApp((st) => st.exercises);
+  const now = useApp((st) => st.now);
+  const usualMin = useApp((st) => st.profile.durationMin);
   const st = useStats();
   if (!s?.plan || !s.log) return <Navigate to="/" replace />;
   const r = recap(s.plan, s.log, library, recordLoads(useApp.getState(), s.id));
@@ -32,6 +35,8 @@ export function Recap() {
           : "Tenue. Sans rien noter, ça compte quand même.";
   const setFeel = (f: Feel) => useApp.setState((x) => ({ sessions: x.sessions.map((y) => (y.id === s.id ? { ...y, feel: f } : y)) }));
   const close = () => navigate("/");
+  // Au-delà de 24 h, la séance est verrouillée : ni ressenti ni saisie ne changent plus.
+  const locked = s.status !== "terminee" || isLocked(s, now, { durationMin: usualMin });
   return (
     <main className="anim-in scroll mx-auto flex min-h-dvh max-w-[430px] flex-col gap-[22px] px-5 pt-[max(54px,env(safe-area-inset-top))] pb-[max(34px,env(safe-area-inset-bottom))] lg:my-6 lg:min-h-0 lg:rounded-[24px] lg:border lg:border-bordure lg:pt-6">
       <div className="flex items-center justify-between">
@@ -58,7 +63,11 @@ export function Recap() {
           </div>
         ))}
       </dl>
-      <FeelPicker label="Ressenti sur 5 · facultatif" value={s.feel} onChange={setFeel} />
+      {locked ? (
+        s.feel && <p className="m-0 text-texte-2">Ressenti : {s.feel} sur 5.</p>
+      ) : (
+        <FeelPicker label="Ressenti sur 5 · facultatif" value={s.feel} onChange={setFeel} />
+      )}
       <PhotoProofBlock session={s} />
       {r.records.length > 0 && (
         <div className="flex flex-col gap-0.5">
@@ -100,6 +109,11 @@ export function Recap() {
       </div>
       <div className="flex flex-col gap-2">
         <Button onClick={close}>Retour à l'accueil</Button>
+        {!locked && (
+          <Button variant="secondary" onClick={() => navigate(`/seance/${s.id}`)}>
+            Corriger la saisie
+          </Button>
+        )}
         <Button variant="tertiary" onClick={() => navigate("/coach")}>
           En parler au coach
         </Button>

@@ -12,6 +12,8 @@ interface Perf {
   weight: number;
   /** Toutes les séries prévues faites, aux répétitions prévues, à cette charge. */
   held: boolean;
+  /** Répétitions réellement faites, série par série (hors échauffement). */
+  doneReps: number[];
 }
 
 /** Séances terminées avec saisie, de la plus ancienne à la plus récente. */
@@ -30,7 +32,7 @@ function perfsOf(sessions: Session[], library: Exercise[]): Record<string, Perf[
       const weight = Math.max(...done.map((q) => q.weightKg ?? 0));
       const reps = it.reps ?? 10;
       const held = done.length === work.length && work.every((q) => (q.reps ?? 0) >= reps && (q.weightKg ?? 0) >= weight);
-      (out[it.exerciseId] ??= []).push({ date: s.date, sets: work.length, reps, weight, held });
+      (out[it.exerciseId] ??= []).push({ date: s.date, sets: work.length, reps, weight, held, doneReps: done.map((q) => q.reps ?? 0) });
     });
   }
   return out;
@@ -107,10 +109,13 @@ export function bestLoads(sessions: Session[], library: Exercise[], exceptId?: s
   return out;
 }
 
-/** La dernière fois sur cet exercice : « 4 × 8 à 60 kg ». */
+/** La dernière fois sur cet exercice, d'après ce qui a été fait : « 4 × 8 à 60 kg », « 3 × 7-8 à 60 kg ». */
 export function lastPerf(sessions: Session[], library: Exercise[], exerciseId: string, exceptId?: string): { date: IsoDate; text: string } | null {
   const p = perfsOf(sessions.filter((s) => s.id !== exceptId), library)[exerciseId]?.at(-1);
-  return p ? { date: p.date, text: `${p.sets} × ${p.reps}${p.weight ? ` à ${kg(p.weight)}` : ""}` } : null;
+  if (!p) return null;
+  const lo = Math.min(...p.doneReps);
+  const hi = Math.max(...p.doneReps);
+  return { date: p.date, text: `${p.doneReps.length} × ${lo === hi ? lo : `${lo}-${hi}`}${p.weight ? ` à ${kg(p.weight)}` : ""}` };
 }
 
 /** 1RM théorique (formule d'Epley), arrondi au pas standard. */
