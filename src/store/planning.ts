@@ -161,6 +161,7 @@ export function deleteTemplate(id: string) {
   set((s) => ({
     templates: s.templates.filter((t) => t.id !== id),
     program: s.program.map((p) => (p.templateId === id ? { ...p, templateId: undefined } : p)),
+    sessions: s.sessions.map((x) => (x.templateId === id && !x.plan ? { ...x, templateId: undefined } : x)),
   }));
   toast("Séance type supprimée.");
 }
@@ -228,14 +229,17 @@ export function addExerciseTo(t: ItemsTarget, e: Exercise) {
 
 /* ---------- Bibliothèque ---------- */
 
-export function createExercise(name: string, muscle: Exercise["muscle"], equipment: Exercise["equipment"]) {
+/** Un nom déjà pris dans la bibliothèque (hors l'exercice qu'on modifie). */
+export const nameTaken = (name: string, exceptId?: string) => get().exercises.some((e) => e.id !== exceptId && e.name.trim().toLowerCase() === name.trim().toLowerCase());
+
+export function createExercise(name: string, muscle: Exercise["muscle"], equipment: Exercise["equipment"], kind: Exercise["kind"] = muscle === "Cardio" ? "cardio" : "force") {
   const e: Exercise = {
     id: newId("e"),
     name,
     muscle,
     secondary: [],
     equipment,
-    kind: muscle === "Cardio" ? "cardio" : "force",
+    kind,
     level: 1,
     tip: "Ton exercice. La consigne, c'est toi qui la connais.",
     own: true,
@@ -244,10 +248,22 @@ export function createExercise(name: string, muscle: Exercise["muscle"], equipme
   toast("Exercice créé.");
 }
 
+/** Exercice perso modifié : nom, muscle, matériel. Son type ne change pas (ses séries déjà saisies en dépendent). */
+export function updateExercise(id: string, name: string, muscle: Exercise["muscle"], equipment: Exercise["equipment"]) {
+  set((s) => ({ exercises: s.exercises.map((e) => (e.id === id && e.own ? { ...e, name, muscle, equipment } : e)), sheet: { kind: "exo", exerciseId: id } }));
+  toast("Exercice modifié.");
+}
+
+/** Supprimé de la bibliothèque, des séances types et des séances pas encore jouées (les séances faites gardent leur trace). */
 export function deleteExercise(id: string) {
   set((s) => ({
     exercises: s.exercises.filter((e) => e.id !== id),
     templates: s.templates.map((t) => ({ ...t, items: t.items.filter((i) => i.exerciseId !== id) })),
+    sessions: s.sessions.map((x) =>
+      x.plan && canPlan(x.status, !!x.log) && x.plan.items.some((i) => i.exerciseId === id)
+        ? { ...x, plan: { ...x.plan, items: x.plan.items.filter((i) => i.exerciseId !== id) } }
+        : x,
+    ),
   }));
   closeSheet();
   toast("Exercice supprimé.");

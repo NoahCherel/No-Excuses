@@ -104,7 +104,7 @@ export function ContentSheet({ sheet }: { sheet: SheetState }) {
             return {
               key: `${i.exerciseId}-${k}`,
               title: e.name,
-              detail: `${dose(i, e)}${i.previousWeightKg != null ? " · proposé par le coach" : ""}${last ? ` · dernière fois ${last.text}` : ""}`,
+              detail: `${dose(i, e)}${i.previousWeightKg != null ? " · ajusté sur tes dernières séances" : ""}${last ? ` · dernière fois ${last.text}` : ""}`,
               media: <ExerciseMedia exercise={e} width={60} />,
               onSelect: () => openSheet({ kind: "itemEdit", target: { kind: "session", id: s.id }, index: k }),
             };
@@ -155,8 +155,11 @@ export function PickTemplateSheet({ sheet }: { sheet: SheetState }) {
   return (
     <Sheet open onClose={closeSheet} title="Choisir une séance">
       <p className="m-0 text-[15px] text-texte-2">
-        {templates.length ? "Elle remplace le contenu de cette séance, pas ton programme." : "Aucune séance type. Crées-en une dans l'onglet Séances."}
+        {templates.length ? "Elle remplace le contenu de cette séance, pas ton programme." : "Aucune séance type. Compose celle-ci exercice par exercice."}
       </p>
+      {!templates.length && (
+        <Button onClick={() => openSheet({ kind: "exoPick", target: { kind: "session", id } })}>Composer la séance</Button>
+      )}
       <Options
         label="Tes séances types"
         items={templates.map((t) => ({

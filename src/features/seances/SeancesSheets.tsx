@@ -15,6 +15,9 @@ import { addExtra, askConfirm, closeSheet, logDoneExtra, openSheet, sessionById,
 import {
   addExerciseTo,
   createExercise,
+  createTemplate,
+  nameTaken,
+  updateExercise,
   currentGoal,
   deleteExercise,
   itemsOf,
@@ -496,6 +499,11 @@ export function ExerciseSheet({ sheet }: { sheet: SheetState }) {
       <Rows rows={[{ k: "Dans tes séances types", v: inTemplates.length ? inTemplates.join(", ") : "Aucune" }]} />
       <Button onClick={() => openSheet({ kind: "exoToTpl", exerciseId: e.id })}>Ajouter à une séance type</Button>
       {e.own && (
+        <Button variant="secondary" onClick={() => openSheet({ kind: "exoNew", editId: e.id })}>
+          Modifier cet exercice
+        </Button>
+      )}
+      {e.own && (
         <Button
           variant="tertiary"
           onClick={() =>
@@ -524,7 +532,17 @@ export function ExerciseToTemplateSheet({ sheet }: { sheet: SheetState }) {
   const e = exerciseOf(sheet.exerciseId as string, library);
   return (
     <Sheet open onClose={closeSheet} title="Ajouter à…">
-      <p className="m-0 text-[15px] text-texte-2">{templates.length ? `${e.name}, à la fin de la séance choisie.` : "Aucune séance type. Crées-en une d'abord."}</p>
+      <p className="m-0 text-[15px] text-texte-2">{templates.length ? `${e.name}, à la fin de la séance choisie.` : "Aucune séance type pour l'instant."}</p>
+      {!templates.length && (
+        <Button
+          onClick={() => {
+            addExerciseTo({ kind: "tpl", id: createTemplate() }, e);
+            closeSheet();
+          }}
+        >
+          Créer une séance type avec {e.name}
+        </Button>
+      )}
       <Options
         label="Tes séances types"
         items={templates.map((t) => ({
@@ -545,25 +563,48 @@ export function ExerciseToTemplateSheet({ sheet }: { sheet: SheetState }) {
 }
 
 export function NewExerciseSheet({ sheet }: { sheet: SheetState }) {
-  const [name, setName] = useState((sheet.name as string) ?? "");
-  const [muscle, setMuscle] = useState<Exercise["muscle"]>((sheet.muscle as Exercise["muscle"]) ?? "Pectoraux");
-  const [equipment, setEquipment] = useState<Exercise["equipment"]>((sheet.equipment as Exercise["equipment"]) ?? "Haltères");
-  const [err, setErr] = useState(false);
+  const library = useApp((s) => s.exercises);
+  const editing = sheet.editId ? library.find((e) => e.id === sheet.editId && e.own) : undefined;
+  const [name, setName] = useState(editing?.name ?? (sheet.name as string) ?? "");
+  const [muscle, setMuscle] = useState<Exercise["muscle"]>(editing?.muscle ?? (sheet.muscle as Exercise["muscle"]) ?? "Pectoraux");
+  const [equipment, setEquipment] = useState<Exercise["equipment"]>(editing?.equipment ?? (sheet.equipment as Exercise["equipment"]) ?? "Haltères");
+  const [kind, setKind] = useState<Exercise["kind"] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const autoKind: Exercise["kind"] = muscle === "Cardio" ? "cardio" : "force";
+  const save = () => {
+    const n = name.trim();
+    if (!n) return setErr("Il lui faut un nom.");
+    if (nameTaken(n, editing?.id)) return setErr("Ce nom existe déjà dans ta bibliothèque.");
+    if (editing) updateExercise(editing.id, n, muscle, equipment);
+    else createExercise(n, muscle, equipment, kind ?? autoKind);
+  };
   return (
-    <Sheet open onClose={closeSheet} title="Créer un exercice">
-      <p className="m-0 text-[15px] text-texte-2">Il rejoint ta bibliothèque, marqué « perso ».</p>
+    <Sheet open onClose={closeSheet} title={editing ? "Modifier l'exercice" : "Créer un exercice"}>
+      <p className="m-0 text-[15px] text-texte-2">{editing ? "Tes séances suivent le nouveau nom." : "Il rejoint ta bibliothèque, marqué « perso »."}</p>
       <Field
         label="Nom de l'exercice"
         value={name}
         onChange={(v) => {
           setName(v);
-          setErr(false);
+          setErr(null);
         }}
-        error={err ? "Il lui faut un nom." : null}
+        error={err}
       />
       <Chips small label="Muscle principal" items={MUSCLES.map((m) => ({ key: m, label: m }))} value={muscle} onChange={setMuscle} />
       <Chips label="Matériel" items={EQUIPMENTS.map((m) => ({ key: m, label: m }))} value={equipment} onChange={setEquipment} />
-      <Button onClick={() => (name.trim() ? createExercise(name.trim(), muscle, equipment) : setErr(true))}>Créer l'exercice</Button>
+      {!editing && (
+        <Chips
+          label="Se compte en"
+          items={[
+            { key: "force", label: "Répétitions" },
+            { key: "temps", label: "Secondes" },
+            { key: "cardio", label: "Minutes" },
+          ]}
+          value={kind ?? autoKind}
+          onChange={(v) => setKind(v as Exercise["kind"])}
+        />
+      )}
+      <Button onClick={save}>{editing ? "Enregistrer" : "Créer l'exercice"}</Button>
       <Button variant="tertiary" onClick={closeSheet}>
         Annuler
       </Button>

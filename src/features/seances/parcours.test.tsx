@@ -3,7 +3,7 @@ import { exercises } from "@/data/library";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { openSheet, useApp } from "@/store/app";
-import { proposedPlan, updateTemplate } from "@/store/planning";
+import { deleteExercise, deleteTemplate, proposedPlan, updateTemplate } from "@/store/planning";
 import { acceptPlan } from "@/store/workout";
 import { renderApp } from "@/test/render";
 import { useSeancesUi } from "./Seances";
@@ -259,3 +259,53 @@ describe("séances types : dupliquer, enregistrer, choisir par jour", () => {
 });
 
 const wedSession = () => useApp.getState().sessions.find((s) => s.id === "s-2026-11-11")!;
+
+describe("zones grises du planning", () => {
+  const exo = (name: string) => useApp.getState().exercises.find((e) => e.name === name);
+
+  it("exercice perso : type en secondes, nom unique, modifiable, et retiré des séances à venir une fois supprimé", () => {
+    renderApp("/seances");
+    act(() => openSheet({ kind: "exoNew" }));
+    fireEvent.change(screen.getByLabelText("Nom de l'exercice"), { target: { value: "Squat" } });
+    click("Créer l'exercice");
+    expect(screen.getByText("Ce nom existe déjà dans ta bibliothèque.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Nom de l'exercice"), { target: { value: "Planche lestée" } });
+    click("Secondes");
+    click("Créer l'exercice");
+    expect(exo("Planche lestée")).toMatchObject({ kind: "temps", own: true });
+    const id = exo("Planche lestée")!.id;
+
+    act(() => openSheet({ kind: "exoNew", editId: id }));
+    fireEvent.change(screen.getByLabelText("Nom de l'exercice"), { target: { value: "Planche lourde" } });
+    click("Enregistrer");
+    expect(exo("Planche lourde")).toMatchObject({ id, kind: "temps" });
+
+    act(() => openSheet({ kind: "exoPick", target: { kind: "session", id: "s-2026-11-11" } }));
+    fireEvent.change(screen.getByLabelText("Chercher un exercice"), { target: { value: "planche lourde" } });
+    fireEvent.click(screen.getByText("Planche lourde").closest("button")!);
+    expect(useApp.getState().sessions.find((s) => s.id === "s-2026-11-11")!.plan!.items.some((i) => i.exerciseId === id)).toBe(true);
+    act(() => deleteExercise(id));
+    expect(useApp.getState().sessions.find((s) => s.id === "s-2026-11-11")!.plan!.items.some((i) => i.exerciseId === id)).toBe(false);
+  });
+
+  it("séance type supprimée : les séances à venir sans contenu choisi ne pointent plus vers elle", () => {
+    renderApp("/seances");
+    const tplId = useApp.getState().sessions.find((s) => s.id === "s-2026-11-13")!.templateId!;
+    expect(tplId).toBeTruthy();
+    act(() => deleteTemplate(tplId));
+    expect(useApp.getState().sessions.find((s) => s.id === "s-2026-11-13")!.templateId).toBeUndefined();
+  });
+
+  it("sans séance type : on en crée une avec l'exercice, ou on compose la séance", () => {
+    renderApp("/seances");
+    act(() => useApp.setState({ templates: [] }));
+    act(() => openSheet({ kind: "exoToTpl", exerciseId: "sq" }));
+    click("Créer une séance type avec Squat");
+    expect(useApp.getState().templates).toHaveLength(1);
+    expect(useApp.getState().templates[0]!.items.map((i) => i.exerciseId)).toEqual(["sq"]);
+    act(() => useApp.setState({ templates: [] }));
+    act(() => openSheet({ kind: "pickTpl", id: "s-2026-11-11" }));
+    click("Composer la séance");
+    expect(screen.getByRole("dialog", { name: "Ajouter un exercice" })).toBeInTheDocument();
+  });
+});
