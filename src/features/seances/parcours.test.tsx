@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { exercises } from "@/data/library";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { useApp } from "@/store/app";
+import { openSheet, useApp } from "@/store/app";
+import { proposedPlan, updateTemplate } from "@/store/planning";
+import { acceptPlan } from "@/store/workout";
 import { renderApp } from "@/test/render";
 import { useSeancesUi } from "./Seances";
 
@@ -94,5 +96,72 @@ describe("programmes prêts", () => {
     // Les charges suivent celles du compte (ici, la référence) ; les séances passées ne bougent pas.
     expect(s.templates.find((t) => t.id === "ptj-a")!.items[0]).toMatchObject({ exerciseId: "dc", sets: 4, reps: 8, weightKg: 60 });
     expect(s.sessions.find((x) => x.id === "s-2026-11-06")!.templateId).toBe("t3");
+  });
+});
+
+describe("planning : renommer, changer l'heure, composer", () => {
+  const wed = () => useApp.getState().sessions.find((s) => s.id === "s-2026-11-11")!;
+  const content = (id: string) => act(() => openSheet({ kind: "contenu", id }));
+
+  it("une séance se renomme depuis son contenu ; renommer la séance type suit sur les séances qui portaient son nom", () => {
+    renderApp("/seances");
+    content("s-2026-11-11");
+    fireEvent.change(screen.getByLabelText("Nom de la séance"), { target: { value: "Jambes lourdes" } });
+    expect(wed().plan).toMatchObject({ name: "Jambes lourdes", accepted: true });
+    // Vendredi garde le nom de sa séance type : il suit le renommage, mercredi non.
+    act(() => acceptPlan("s-2026-11-13"));
+    const tpl = useApp.getState().sessions.find((s) => s.id === "s-2026-11-13")!.plan!;
+    act(() => updateTemplate(tpl.templateId!, { name: "Complet" }));
+    expect(useApp.getState().sessions.find((s) => s.id === "s-2026-11-13")!.plan!.name).toBe("Complet");
+    expect(wed().plan!.name).toBe("Jambes lourdes");
+  });
+
+  it("« Nouvelle date » : le même jour, seulement l'heure", () => {
+    renderApp("/seances");
+    click("Mer. 11 nov., 19 h 30, Prévue");
+    click("Déplacer");
+    fireEvent.click(screen.getByRole("button", { name: /Cette séance seulement/ }));
+    const sheet = screen.getByRole("dialog", { name: "Nouvelle date" });
+    const go = within(sheet).getByRole("button", { name: "Déplacer la séance" });
+    expect(go).toBeDisabled();
+    fireEvent.click(within(sheet).getByRole("button", { name: "30 minutes plus tard" }));
+    fireEvent.click(go);
+    expect(wed()).toMatchObject({ date: "2026-11-11", time: "20:00" });
+  });
+
+  it("« Toutes les suivantes » : même jour, nouvelle heure", () => {
+    renderApp("/seances");
+    click("Mer. 11 nov., 19 h 30, Prévue");
+    click("Déplacer");
+    fireEvent.click(screen.getByRole("button", { name: /Toutes les suivantes/ }));
+    fireEvent.click(screen.getByRole("button", { name: "30 minutes plus tard" }));
+    click("Modifier le programme");
+    expect(useApp.getState().program.find((p) => p.weekday === 2)!.time).toBe("20:00");
+    expect(screen.getByRole("status")).toHaveTextContent("Programme modifié : le mercredi passe à 20 h.");
+  });
+
+  it("un exercice se monte, se descend, et sa charge se tape au clavier", () => {
+    renderApp("/seances");
+    act(() => openSheet({ kind: "itemEdit", target: { kind: "session", id: "s-2026-11-11" }, index: 1 }));
+    const [first, second] = proposedPlan(wed())!.items.map((i) => i.exerciseId);
+    click("Monter");
+    expect(wed().plan!.items.slice(0, 2).map((i) => i.exerciseId)).toEqual([second, first]);
+    const charge = screen.getByLabelText("Charge : saisir");
+    fireEvent.focus(charge);
+    fireEvent.change(charge, { target: { value: "62,5" } });
+    fireEvent.blur(charge);
+    expect(wed().plan!.items[0]!.weightKg).toBe(62.5);
+  });
+
+  it("une séance en plus sans contenu se compose, avec la recherche d'exercice", () => {
+    renderApp("/seances");
+    click("Ajouter une séance sam. 14 nov.");
+    click("Ajouter la séance");
+    const extra = () => useApp.getState().sessions.find((s) => s.date === "2026-11-14")!;
+    content(extra().id);
+    click("Composer la séance");
+    fireEvent.change(screen.getByLabelText("Chercher un exercice"), { target: { value: "hip thrust" } });
+    fireEvent.click(screen.getByText("Hip thrust").closest("button")!);
+    expect(extra().plan).toMatchObject({ name: "Séance libre", items: [{ exerciseId: "ht" }] });
   });
 });

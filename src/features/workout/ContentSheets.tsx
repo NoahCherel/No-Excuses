@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { adjustmentNotes, dose, estimatedDuration, exerciseOf, exercisesLabel, planState, recap } from "@/domain/content";
 import { closeSheet, openSheet, sessionById, useApp, type SheetState } from "@/store/app";
-import { proposedPlan } from "@/store/planning";
+import { proposedPlan, renameSession } from "@/store/planning";
+import { lastPerf } from "@/domain/progression";
 import { acceptPlan, canPlan, useTemplate } from "@/store/workout";
 import { templateSummary } from "../seances/Templates";
 
@@ -15,6 +16,7 @@ export function ContentSheet({ sheet }: { sheet: SheetState }) {
   const s = useApp((st) => sessionById(sheet.id as string, st));
   const library = useApp((st) => st.exercises);
   const templates = useApp((st) => st.templates);
+  const sessions = useApp((st) => st.sessions);
   useApp((st) => st.conditions);
   const navigate = useNavigate();
   if (!s) return null;
@@ -23,8 +25,13 @@ export function ContentSheet({ sheet }: { sheet: SheetState }) {
   if (!p) {
     return (
       <Sheet open onClose={closeSheet} title="Pas de contenu prévu">
-        <p className="m-0 text-[15px] text-texte-2">Aucune séance type pour ce jour. Choisis-en une, ou viens comme tu es : la séance comptera quand même.</p>
+        <p className="m-0 text-[15px] text-texte-2">Aucune séance type pour ce jour. Choisis-en une, compose la tienne, ou viens comme tu es : la séance comptera quand même.</p>
         {editable && templates.length > 0 && <Button onClick={() => openSheet({ kind: "pickTpl", id: s.id })}>Choisir une séance type</Button>}
+        {editable && (
+          <Button variant="secondary" onClick={() => openSheet({ kind: "exoPick", target: { kind: "session", id: s.id } })}>
+            Composer la séance
+          </Button>
+        )}
         <Button variant="tertiary" onClick={closeSheet}>
           Fermer
         </Button>
@@ -70,15 +77,31 @@ export function ContentSheet({ sheet }: { sheet: SheetState }) {
       <p className="m-0 text-[15px] text-texte-2">
         {planState(p)} · {exercisesLabel(p.items.length)} · environ {estimatedDuration(p.items, library)}
       </p>
+      {editable && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="seance-nom" className="libelle">
+            Nom de la séance
+          </label>
+          <input
+            id="seance-nom"
+            className="field"
+            value={p.name}
+            maxLength={40}
+            onChange={(e) => renameSession(s.id, e.target.value)}
+            onBlur={() => !p.name.trim() && renameSession(s.id, "Séance sans nom")}
+          />
+        </div>
+      )}
       {editable ? (
         <Options
           label="Touche un exercice pour l'ajuster"
           items={p.items.map((i, k) => {
             const e = exerciseOf(i.exerciseId, library);
+            const last = lastPerf(sessions, library, i.exerciseId, s.id);
             return {
               key: `${i.exerciseId}-${k}`,
               title: e.name,
-              detail: `${dose(i, e)}${i.previousWeightKg != null ? " · proposé par le coach" : ""}`,
+              detail: `${dose(i, e)}${i.previousWeightKg != null ? " · proposé par le coach" : ""}${last ? ` · dernière fois ${last.text}` : ""}`,
               media: <ExerciseMedia exercise={e} width={60} />,
               onSelect: () => openSheet({ kind: "itemEdit", target: { kind: "session", id: s.id }, index: k }),
             };

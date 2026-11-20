@@ -239,3 +239,12 @@ export function exercisesMentioned(text: string, library: Exercise[]): Exercise[
 export function exerciseNamed(text: string, library: Exercise[]): Exercise | null {
   return exercisesMentioned(text, library)[0] ?? null;
 }
+
+/** Monte (-1) ou descend (+1) un exercice dans la liste ; au bord, rien ne bouge. */
+export function moveItem<T>(items: T[], index: number, dir: -1 | 1): T[] {
+  const to = index + dir;
+  if (index < 0 || index >= items.length || to < 0 || to >= items.length) return items;
+  const out = items.slice();
+  [out[index], out[to]] = [out[to]!, out[index]!];
+  return out;
+}

@@ -5,9 +5,10 @@ import { Field } from "@/components/Field";
 import { Stepper } from "@/components/Stepper";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
-import { EQUIPMENTS, exerciseOf, exercisesLabel, kg, MUSCLES } from "@/domain/content";
+import { EQUIPMENTS, exerciseOf, exercisesLabel, kg, moveItem, MUSCLES } from "@/domain/content";
 import { addDays, instant, instantDate, minutesBetween, minutesToTime, timeToMinutes, weekday, weekStart } from "@/domain/dates";
 import { capitalize, DAY_LONG, formatDate, formatDuration, formatTime } from "@/domain/format";
+import { lastPerf } from "@/domain/progression";
 import { statusMeta } from "@/domain/status";
 import type { Exercise, HourMinute, Intensity, PlanItem, Weekday } from "@/domain/types";
 import { addExtra, askConfirm, closeSheet, openSheet, sessionById, toast, useApp, type SheetState } from "@/store/app";
@@ -29,6 +30,8 @@ import {
 import { templateSummary } from "./Templates";
 
 const step30 = (t: HourMinute, d: number) => minutesToTime(Math.max(360, Math.min(1380, timeToMinutes(t) + d)));
+/** Saisie au clavier : un nombre entier dans ses bornes. */
+const clampInt = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
 
 /** « Déplacer » : cette séance seulement, ou toutes les suivantes (le programme change). */
 export function MoveSheet({ sheet }: { sheet: SheetState }) {
@@ -65,12 +68,16 @@ export function MoveSheet({ sheet }: { sheet: SheetState }) {
 export function MoveDateSheet({ sheet }: { sheet: SheetState }) {
   const s = useApp((st) => sessionById(sheet.id as string, st));
   const now = useApp((st) => st.now);
-  const [pick, setPick] = useState<number | null>(null);
+  // Choix gardé par date : la liste change avec l'heure (aujourd'hui peut apparaître ou disparaître).
+  const [pick, setPick] = useState<string | null>(s?.date ?? null);
   const [time, setTime] = useState<HourMinute>(s?.time ?? "19:30");
   if (!s) return null;
   const monday = weekStart(s.date);
   const today = instantDate(now);
-  const days = Array.from({ length: 7 }, (_, d) => addDays(monday, d)).filter((d) => d !== s.date && (d > today || (d === today && instant(d, time) > now)));
+  // Le jour même reste proposé : on peut ne changer que l'heure.
+  const days = Array.from({ length: 7 }, (_, d) => addDays(monday, d)).filter((d) => d > today || (d === today && instant(d, time) > now));
+  const target = pick && days.includes(pick) ? pick : null;
+  const unchanged = target === s.date && time === s.time;
   const week = weekView(monday);
   const busy = (d: string) => week.some((x) => x.date === d && x.status !== "reportee" && x.id !== s.id);
   return (
@@ -78,17 +85,17 @@ export function MoveDateSheet({ sheet }: { sheet: SheetState }) {
       <p className="m-0 text-[15px] text-texte-2">Cette séance seulement. Le programme ne change pas.</p>
       <Options
         label="Jour"
-        items={days.map((d, i) => ({
+        items={days.map((d) => ({
           key: d,
           title: `${capitalize(DAY_LONG[weekday(d)]!)} ${formatTime(time)}`,
-          detail: `${capitalize(formatDate(d))}${busy(d) ? " · déjà une séance ce jour-là" : ""}`,
-          selected: pick === i,
-          onSelect: () => setPick(i),
+          detail: `${capitalize(formatDate(d))}${d === s.date ? " · même jour, autre heure" : busy(d) ? " · déjà une séance ce jour-là" : ""}`,
+          selected: target === d,
+          onSelect: () => setPick(d),
         }))}
       />
       <Stepper label="Heure" value={formatTime(time)} onMinus={() => setTime(step30(time, -30))} onPlus={() => setTime(step30(time, 30))} minusLabel="30 minutes plus tôt" plusLabel="30 minutes plus tard" />
-      {pick !== null && busy(days[pick]!) && <Note>Deux séances le même jour. Si c'est voulu, valide.</Note>}
-      <Button disabled={pick === null} onClick={() => moveOne(s.id, days[pick!]!, time)}>
+      {target && target !== s.date && busy(target) && <Note>Deux séances le même jour. Si c'est voulu, valide.</Note>}
+      <Button disabled={!target || unchanged} onClick={() => moveOne(s.id, target!, time)}>
         Déplacer la séance
       </Button>
     </Sheet>
@@ -98,26 +105,28 @@ export function MoveDateSheet({ sheet }: { sheet: SheetState }) {
 export function MoveAllSheet({ sheet }: { sheet: SheetState }) {
   const s = useApp((st) => sessionById(sheet.id as string, st));
   const program = useApp((st) => st.program);
-  const [pick, setPick] = useState<number | null>(null);
+  const [pick, setPick] = useState<Weekday | null>(s ? weekday(s.date) : null);
   const [time, setTime] = useState<HourMinute>(s?.time ?? "19:30");
   if (!s) return null;
   const from = weekday(s.date);
-  const free = ([0, 1, 2, 3, 4, 5, 6] as Weekday[]).filter((d) => !program.some((p) => p.weekday === d));
+  // Le même jour d'abord (nouvelle heure), puis les jours libres du programme.
+  const free = ([0, 1, 2, 3, 4, 5, 6] as Weekday[]).filter((d) => d === from || !program.some((p) => p.weekday === d));
+  const unchanged = pick === from && time === s.time;
   return (
     <Sheet open onClose={closeSheet} title={`Changer le ${DAY_LONG[from]}`}>
       <p className="m-0 text-[15px] text-texte-2">Toutes les séances à venir. Objectif inchangé : {currentGoal()} par semaine.</p>
       <Options
         label="Nouveau jour"
-        items={free.map((d, i) => ({
+        items={free.map((d) => ({
           key: String(d),
           title: `${capitalize(DAY_LONG[d]!)} ${formatTime(time)}`,
-          detail: `Tous les ${DAY_LONG[d]}s`,
-          selected: pick === i,
-          onSelect: () => setPick(i),
+          detail: d === from ? "Même jour, nouvelle heure" : `Tous les ${DAY_LONG[d]}s`,
+          selected: pick === d,
+          onSelect: () => setPick(d),
         }))}
       />
       <Stepper label="Heure" value={formatTime(time)} onMinus={() => setTime(step30(time, -30))} onPlus={() => setTime(step30(time, 30))} minusLabel="30 minutes plus tôt" plusLabel="30 minutes plus tard" />
-      <Button disabled={pick === null} onClick={() => moveAll(from, free[pick!]!, time)}>
+      <Button disabled={pick === null || unchanged} onClick={() => moveAll(from, pick!, time)}>
         Modifier le programme
       </Button>
     </Sheet>
@@ -254,7 +263,7 @@ export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
   const index = sheet.index as number;
   const library = useApp((s) => s.exercises);
   useApp((s) => s.templates);
-  useApp((s) => s.sessions);
+  const sessions = useApp((s) => s.sessions);
   const items = itemsOf(target);
   const it = items[index];
   if (!it) return null;
@@ -265,6 +274,11 @@ export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
       target,
       items.map((v, j) => (j === index ? { ...v, ...p, ...(p.weightKg !== undefined ? { previousWeightKg: undefined, why: undefined } : {}) } : v)),
     );
+  const reorder = (dir: -1 | 1) => {
+    putItems(target, moveItem(items, index, dir));
+    openSheet({ ...sheet, index: index + dir });
+  };
+  const last = lastPerf(sessions, library, it.exerciseId, target.kind === "session" ? target.id : undefined);
   return (
     <Sheet open onClose={closeSheet} title={e.name}>
       <p className="m-0 text-[15px] text-texte-2">
@@ -275,22 +289,53 @@ export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
       </div>
       <div className="flex flex-col gap-3.5">
         {e.kind === "cardio" ? (
-          <Stepper label="Durée" value={`${it.minutes ?? 15} min`} onMinus={() => up({ minutes: Math.max(5, (it.minutes ?? 15) - 5) })} onPlus={() => up({ minutes: Math.min(120, (it.minutes ?? 15) + 5) })} />
-        ) : e.kind === "temps" ? (
-          <>
-            <Stepper label="Séries" value={it.sets ?? 3} onMinus={() => up({ sets: Math.max(1, (it.sets ?? 3) - 1) })} onPlus={() => up({ sets: Math.min(8, (it.sets ?? 3) + 1) })} />
-            <Stepper label="Durée par série" value={`${it.seconds ?? 45} s`} onMinus={() => up({ seconds: Math.max(10, (it.seconds ?? 45) - 5) })} onPlus={() => up({ seconds: Math.min(300, (it.seconds ?? 45) + 5) })} />
-          </>
+          <Stepper
+            label="Durée"
+            value={`${it.minutes ?? 15} min`}
+            raw={it.minutes ?? 15}
+            onType={(n) => up({ minutes: clampInt(n, 5, 120) })}
+            onMinus={() => up({ minutes: Math.max(5, (it.minutes ?? 15) - 5) })}
+            onPlus={() => up({ minutes: Math.min(120, (it.minutes ?? 15) + 5) })}
+          />
         ) : (
           <>
-            <Stepper label="Séries" value={it.sets ?? 3} onMinus={() => up({ sets: Math.max(1, (it.sets ?? 3) - 1) })} onPlus={() => up({ sets: Math.min(8, (it.sets ?? 3) + 1) })} />
-            <Stepper label="Répétitions" value={it.reps ?? 10} onMinus={() => up({ reps: Math.max(1, (it.reps ?? 10) - 1) })} onPlus={() => up({ reps: Math.min(30, (it.reps ?? 10) + 1) })} />
             <Stepper
-              label="Charge"
-              value={it.weightKg ? kg(it.weightKg) : "Poids du corps"}
-              onMinus={() => up({ weightKg: Math.max(0, (it.weightKg ?? 0) - 2.5) })}
-              onPlus={() => up({ weightKg: Math.min(300, (it.weightKg ?? 0) + 2.5) })}
+              label="Séries"
+              value={it.sets ?? 3}
+              raw={it.sets ?? 3}
+              onType={(n) => up({ sets: clampInt(n, 1, 8) })}
+              onMinus={() => up({ sets: Math.max(1, (it.sets ?? 3) - 1) })}
+              onPlus={() => up({ sets: Math.min(8, (it.sets ?? 3) + 1) })}
             />
+            {e.kind === "temps" ? (
+              <Stepper
+                label="Durée par série"
+                value={`${it.seconds ?? 45} s`}
+                raw={it.seconds ?? 45}
+                onType={(n) => up({ seconds: clampInt(n, 10, 300) })}
+                onMinus={() => up({ seconds: Math.max(10, (it.seconds ?? 45) - 5) })}
+                onPlus={() => up({ seconds: Math.min(300, (it.seconds ?? 45) + 5) })}
+              />
+            ) : (
+              <>
+                <Stepper
+                  label="Répétitions"
+                  value={it.reps ?? 10}
+                  raw={it.reps ?? 10}
+                  onType={(n) => up({ reps: clampInt(n, 1, 30) })}
+                  onMinus={() => up({ reps: Math.max(1, (it.reps ?? 10) - 1) })}
+                  onPlus={() => up({ reps: Math.min(30, (it.reps ?? 10) + 1) })}
+                />
+                <Stepper
+                  label="Charge"
+                  value={it.weightKg ? kg(it.weightKg) : "Poids du corps"}
+                  raw={it.weightKg ?? 0}
+                  onType={(n) => up({ weightKg: Math.min(300, Math.max(0, Math.round(n * 4) / 4)) })}
+                  onMinus={() => up({ weightKg: Math.max(0, (it.weightKg ?? 0) - 2.5) })}
+                  onPlus={() => up({ weightKg: Math.min(300, (it.weightKg ?? 0) + 2.5) })}
+                />
+              </>
+            )}
           </>
         )}
         {e.kind === "cardio" && (
@@ -302,7 +347,18 @@ export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
           />
         )}
       </div>
+      {last && <Note>Dernière fois : {last.text}, {formatDate(last.date)}.</Note>}
       <Note>{e.tip}</Note>
+      {items.length > 1 && (
+        <div className="flex gap-2">
+          <Button variant="secondary" disabled={index === 0} onClick={() => reorder(-1)}>
+            Monter
+          </Button>
+          <Button variant="secondary" disabled={index === items.length - 1} onClick={() => reorder(1)}>
+            Descendre
+          </Button>
+        </div>
+      )}
       <Button onClick={back}>Terminé</Button>
       <Button
         variant="tertiary"
@@ -324,10 +380,13 @@ export function ExercisePickSheet({ sheet }: { sheet: SheetState }) {
   const target = sheet.target as ItemsTarget;
   const library = useApp((s) => s.exercises);
   const [muscle, setMuscle] = useState<Exercise["muscle"] | null>(null);
-  const list = library.filter((e) => !muscle || e.muscle === muscle);
+  const [q, setQ] = useState("");
+  const query = q.trim().toLowerCase();
+  const list = library.filter((e) => (!muscle || e.muscle === muscle) && (!query || e.name.toLowerCase().includes(query)));
   const back = () => (target.kind === "session" ? openSheet({ kind: "contenu", id: target.id }) : closeSheet());
   return (
     <Sheet open onClose={closeSheet} title="Ajouter un exercice">
+      <input className="field" type="search" aria-label="Chercher un exercice" placeholder="Chercher un exercice" value={q} onChange={(e) => setQ(e.target.value)} />
       <Chips small label="Muscle" items={[{ key: null, label: "Tous" }, ...MUSCLES.map((m) => ({ key: m, label: m }))]} value={muscle} onChange={(v) => setMuscle(v as Exercise["muscle"] | null)} />
       <Options
         label={exercisesLabel(list.length)}
@@ -342,6 +401,10 @@ export function ExercisePickSheet({ sheet }: { sheet: SheetState }) {
           },
         }))}
       />
+      {!list.length && <span className="py-2">Rien à ce nom. Crée-le : il sera à toi.</span>}
+      <Button variant="secondary" onClick={() => openSheet({ kind: "exoNew", name: q.trim(), muscle: muscle ?? "Pectoraux", equipment: "Haltères" })}>
+        Créer un exercice
+      </Button>
       <Button variant="tertiary" onClick={back}>
         Annuler
       </Button>

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FIG } from "@/components/exercise/figures";
 import { coachAdjustments, exercises, loadProgression, program, templates } from "@/data/mock";
 import { mk } from "./__fixtures__/session";
-import { adjustmentNotes, defaultItem, exerciseNamed, dose, estimatedDuration, exerciseOf, formatVolume, initialLog, kg, muscleCounts, musclesOf, planOf, planState, recap } from "./content";
+import { adjustmentNotes, defaultItem, exerciseNamed, dose, estimatedDuration, exerciseOf, formatVolume, initialLog, kg, muscleCounts, moveItem, musclesOf, planOf, planState, recap } from "./content";
 
 const t1 = templates[0]!;
 
@@ -102,5 +102,15 @@ describe("exercice nommé dans une question", () => {
   it("le nom le plus précis l'emporte, et rien ne sort d'une phrase sans exercice", () => {
     expect(exerciseNamed("comment on fait le squat goblet", exercises)?.id).toBe("gsq");
     expect(exerciseNamed("J'ai pas envie ce soir", exercises)).toBeNull();
+  });
+});
+
+describe("ordre des exercices", () => {
+  it("monte et descend d'un cran, sans sortir de la liste", () => {
+    expect(moveItem(["a", "b", "c"], 1, -1)).toEqual(["b", "a", "c"]);
+    expect(moveItem(["a", "b", "c"], 1, 1)).toEqual(["a", "c", "b"]);
+    const same = ["a", "b"];
+    expect(moveItem(same, 0, -1)).toBe(same);
+    expect(moveItem(same, 1, 1)).toBe(same);
   });
 });

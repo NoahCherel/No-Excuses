@@ -8,7 +8,7 @@ import { PROGRAMS } from "@/data/programs";
 import { applyProgram, moveProgramDay, plannedWeek } from "@/domain/program";
 import { installProgram, recommendProgram } from "@/domain/programs";
 import { loadFactor, scaleByFactor, startItem, type Level } from "@/domain/progression";
-import type { Exercise, HourMinute, IsoDate, PlanItem, ProgramDay, Session, Template, Weekday } from "@/domain/types";
+import type { Exercise, HourMinute, IsoDate, PlanItem, ProgramDay, Session, SessionPlan, Template, Weekday } from "@/domain/types";
 import { closeSheet, commit, newId, openSheet, snapshotUndo, toast, useApp } from "./app";
 
 /** Planning et contenu : toutes ces actions restent possibles sans passer par le coach. */
@@ -56,7 +56,8 @@ export function moveAll(from: Weekday, to: Weekday, time: HourMinute) {
   const s = get();
   const before = snapshotUndo();
   const change = moveProgramDay(s.program, s.sessions, from, to, time, s.now);
-  commit({ program: change.program, sessions: change.sessions }, `Programme modifié : le ${DAY_LONG[from]} passe au ${DAY_LONG[to]}.`, before);
+  const what = from === to ? `le ${DAY_LONG[from]} passe à ${formatTime(time)}` : `le ${DAY_LONG[from]} passe au ${DAY_LONG[to]}`;
+  commit({ program: change.program, sessions: change.sessions }, `Programme modifié : ${what}.`, before);
 }
 
 /** Programme habituel : jours, heures et durée. Il vaut pour toutes les séances à venir. */
@@ -97,8 +98,25 @@ export function createTemplate(): string {
   return id;
 }
 
+/** Une séance n'a un contenu à préparer qu'avant d'être jouée. */
+export const canPlan = (status: string, hasLog: boolean) => !hasLog && ["prevue", "confirmee", "en_cours"].includes(status);
+
+/** Renommer une séance type renomme aussi les séances à venir qui portaient son ancien nom. */
 export function updateTemplate(id: string, patch: Partial<Template>) {
-  set((s) => ({ templates: s.templates.map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
+  set((s) => {
+    const old = s.templates.find((t) => t.id === id);
+    const renamed = old && patch.name !== undefined && patch.name !== old.name;
+    return {
+      templates: s.templates.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+      ...(renamed
+        ? {
+            sessions: s.sessions.map((x) =>
+              x.plan?.templateId === id && x.plan.name === old.name && canPlan(x.status, !!x.log) ? { ...x, plan: { ...x.plan, name: patch.name! } } : x,
+            ),
+          }
+        : {}),
+    };
+  });
 }
 
 export function deleteTemplate(id: string) {
@@ -143,15 +161,27 @@ export function proposedPlan(x: Session) {
   return planOf(x, s.program, s.templates, coachAdjustments, coach);
 }
 
-/** Modifier les exercices d'une séance la marque « ajustée » (proposition du coach) ou « choisie par toi ». */
+/**
+ * Modifier le contenu d'une séance la marque « ajustée » (proposition du coach) ou « choisie par toi ».
+ * Sans contenu prévu, elle devient une séance libre qu'on compose soi-même.
+ */
+function patchSessionPlan(id: string, patch: Partial<SessionPlan>) {
+  const s = get();
+  const x = s.sessions.find((y) => y.id === id);
+  if (!x) return;
+  const p: SessionPlan = proposedPlan(x) ?? { name: "Séance libre", items: [] };
+  const source = p.source === "coach" || p.source === "coach+" ? "coach+" : "moi";
+  set({ sessions: s.sessions.map((y) => (y.id === id ? { ...y, plan: { ...p, ...patch, accepted: true, source } } : y)) });
+}
+
 export function putItems(t: ItemsTarget, items: PlanItem[]) {
   if (t.kind === "tpl") return updateTemplate(t.id, { items });
-  const s = get();
-  const x = s.sessions.find((y) => y.id === t.id);
-  const p = x && proposedPlan(x);
-  if (!x || !p) return;
-  const source = p.source === "coach" || p.source === "coach+" ? "coach+" : "moi";
-  set({ sessions: s.sessions.map((y) => (y.id === t.id ? { ...y, plan: { ...p, items, accepted: true, source } } : y)) });
+  patchSessionPlan(t.id, { items });
+}
+
+/** Nom d'une seule séance (le programme et la séance type ne changent pas). */
+export function renameSession(id: string, name: string) {
+  patchSessionPlan(id, { name });
 }
 
 export function addExerciseTo(t: ItemsTarget, e: Exercise) {

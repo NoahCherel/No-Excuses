@@ -4,7 +4,9 @@ import { create } from "zustand";
 import type { Session, SetLog, ThreadItem } from "@/domain/types";
 import { newId, sessionById, toast, useApp } from "./app";
 import { recordLoads } from "./derived";
-import { proposedPlan } from "./planning";
+import { canPlan, proposedPlan } from "./planning";
+
+export { canPlan };
 
 /**
  * Mode séance : un exercice à la fois, séries préremplies, un toucher par série, repos de 90 s ;
@@ -56,8 +58,6 @@ export function editWorkout(id: string, change: (s: Session) => Session | null):
   return true;
 }
 
-/** Une séance n'a un contenu à préparer qu'avant d'être jouée. */
-export const canPlan = (status: string, hasLog: boolean) => !hasLog && ["prevue", "confirmee", "en_cours"].includes(status);
 
 /** Accepter la séance proposée : elle devient le contenu de la séance. */
 export function acceptPlan(id: string) {
