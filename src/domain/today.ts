@@ -1,5 +1,5 @@
 import { addDays, addMinutes, instant, instantDate, instantTime, isBefore, minutesBetween, minutesToTime, timeToMinutes, weekStart } from "./dates";
-import { isOpen } from "./status";
+import { isHeld, isOpen } from "./status";
 import type { HourMinute, Instant, IsoDate, Session } from "./types";
 
 /** Lecture de la journée : séance du jour, manquée d'hier, prochaine séance, situation du haut de l'accueil. */
@@ -71,6 +71,11 @@ export interface HomeInput {
   firstDay: boolean;
   held: number;
   goal: number;
+}
+
+/** Le premier jour s'achève à minuit du jour d'inscription, ou dès la première séance tenue. */
+export function stillFirstDay(flag: boolean, today: IsoDate, signupDate: IsoDate, sessions: Session[]): boolean {
+  return flag && today <= signupDate && !sessions.some((s) => isHeld(s.status));
 }
 
 /** Situation du haut de l'accueil (docs/BRIEF.md, « Accueil »). */

@@ -14,15 +14,20 @@ export interface HistoryWeek extends WeekSummary {
   paused: boolean;
 }
 
-/** Semaines écoulées de la période, de la plus ancienne à la plus récente (la semaine en cours exclue). */
+/**
+ * Semaines écoulées de la période, de la plus ancienne à la plus récente (la semaine en cours exclue).
+ * Tant qu'aucune semaine écoulée n'a d'issue connue, la semaine en cours est la seule à lire.
+ */
 export function periodWeeks(sessions: Session[], ctx: CalendarContext, now: Instant, period: Period): HistoryWeek[] {
   const current = weekStart(instantDate(now));
-  const all = weeksSinceSignup(ctx, now).filter((w) => w < current);
-  const n = period === "4" ? 4 : period === "8" ? 8 : period === "6m" ? 26 : all.length;
-  return all.slice(-n).map((w) => {
+  const weeks = weeksSinceSignup(ctx, now).map((w) => {
     const s = weekSummary(w, sessions, ctx, now);
     return { ...s, label: `S${isoWeek(w)}`, paused: s.state === "pause" };
   });
+  const past = weeks.filter((w) => w.weekStart < current);
+  if (!past.some((w) => w.held + w.failed)) return weeks.filter((w) => w.weekStart === current);
+  const n = period === "4" ? 4 : period === "8" ? 8 : period === "6m" ? 26 : past.length;
+  return past.slice(-n);
 }
 
 export interface Kpis {

@@ -82,7 +82,7 @@ export function Historique() {
             Réessayer
           </Button>
         </div>
-      ) : state.firstDay || !weeks.some((w) => w.held + w.failed) ? (
+      ) : !weeks.some((w) => w.held + w.failed) ? (
         <div className="flex flex-col gap-4 py-6">
           <span className="affiche text-[46px]">Rien à analyser. Reviens après ta première séance.</span>
           <span className="text-texte-2">Ici : ton assiduité, tes semaines en barres, et le casier de tes excuses.</span>
@@ -176,7 +176,7 @@ function Indicators({ weeks }: { weeks: Weeks }) {
           <span className={cn("affiche text-[88px]", pct === null ? "" : TONE_TEXT[rateTone(pct)])}>{pct === null ? "—" : formatPercent(pct)}</span>
         </div>
         <span className="max-w-[150px] pb-2.5 text-right text-[13px] text-texte-2">
-          {k.held} tenues sur {k.counted} comptabilisées. Semaines complètes, jusqu'au {formatDate(k.to)}.
+          {k.held} tenues sur {k.counted} comptabilisées. {k.to >= instantDate(useApp.getState().now) ? "Semaine en cours." : `Semaines complètes, jusqu'au ${formatDate(k.to)}.`}
         </span>
       </div>
       <dl className="m-0 grid grid-cols-2 gap-x-5">
@@ -188,7 +188,7 @@ function Indicators({ weeks }: { weeks: Weeks }) {
         ))}
       </dl>
       <span className="text-[13px] text-texte-2">
-        Depuis l'inscription : {allHeld} séances en {all.length} semaines. Meilleure série : {st.record.weeks} semaines
+        Depuis l'inscription : {plural(allHeld, "séance", "séances")} en {plural(all.length, "semaine", "semaines")}. Meilleure série : {st.record.weeks} semaines
         {st.record.from && st.record.to ? `, du ${formatDayMonth(st.record.from)} au ${formatDayMonth(st.record.to)}` : ""}.
       </span>
     </section>

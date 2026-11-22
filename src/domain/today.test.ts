@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mk } from "./__fixtures__/session";
-import { addOptions, currentSession, doneDays, homeMode, nextSession, reminderPhase, yesterdayMissed, type HomeInput } from "./today";
+import { addOptions, currentSession, doneDays, homeMode, nextSession, reminderPhase, stillFirstDay, yesterdayMissed, type HomeInput } from "./today";
 
 const base = (p: Partial<HomeInput> = {}): HomeInput => ({
   week: [],
@@ -17,6 +17,13 @@ describe("haut de l'accueil : la situation", () => {
   it("mode pause et premier jour passent avant tout", () => {
     expect(homeMode(base({ paused: true, current: mk() }))).toBe("pause");
     expect(homeMode(base({ firstDay: true, current: mk() }))).toBe("premier");
+  });
+
+  it("le premier jour s'achève à minuit ou dès la première séance tenue", () => {
+    expect(stillFirstDay(true, "2026-11-09", "2026-11-09", [mk()])).toBe(true);
+    expect(stillFirstDay(true, "2026-11-10", "2026-11-09", [])).toBe(false);
+    expect(stillFirstDay(true, "2026-11-09", "2026-11-09", [mk({ status: "terminee" })])).toBe(false);
+    expect(stillFirstDay(false, "2026-11-09", "2026-11-09", [])).toBe(false);
   });
 
   it("la séance du jour donne son statut", () => {

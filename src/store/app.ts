@@ -12,7 +12,7 @@ import { DAY_LONG, formatDate, formatTime } from "@/domain/format";
 import { canSend, canSendAt, canSendPauseEve, canSendSunday, eveSession, missedCardId, reminderId } from "@/domain/reminders";
 import { applyReport, confrontation, type ReportRequest } from "@/domain/reports";
 import { currentStreak } from "@/domain/streak";
-import { currentSession, reminderPhase, yesterdayMissed, type ReminderPhase } from "@/domain/today";
+import { currentSession, reminderPhase, stillFirstDay, yesterdayMissed, type ReminderPhase } from "@/domain/today";
 import { advance, transition, type SessionEvent } from "@/domain/transitions";
 import { checkGymProximity } from "@/domain/verification";
 import type {
@@ -627,6 +627,7 @@ export function applyTime(now: Instant, silent = false) {
   set({
     now,
     pause,
+    firstDay: stillFirstDay(s.firstDay, day, s.profile.signupDate, sessions),
     sessions,
     thread,
     seconds: 0,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calendar, DEMO_NOW, loadProgression, sessions } from "@/data/mock";
+import { mk } from "./__fixtures__/session";
 import { formatDecimal } from "./format";
 import { kpis, lockerVerdict, loadSeries, monthlyAttendance, periodLocker, periodSessions, periodWeeks, rateTone, rollingAttendance, sessionLine } from "./history";
 
@@ -16,6 +17,14 @@ describe("indicateurs de l'historique (8 semaines)", () => {
     expect(formatDecimal(k.perWeek)).toBe("2,4");
     expect(Math.round(k.rate!)).toBe(83);
     expect([k.from, k.to]).toEqual(["2026-09-14", "2026-11-08"]);
+  });
+
+  it("première semaine : sans semaine écoulée jouée, la semaine en cours se lit", () => {
+    const cal = { ...calendar, signupDate: "2026-11-02" };
+    const fresh = [mk({ id: "a", date: "2026-11-09", status: "terminee" }), mk({ id: "b", date: "2026-11-10", status: "terminee" })];
+    const w = periodWeeks(fresh, cal, DEMO_NOW, "8");
+    expect(w.map((x) => [x.weekStart, x.held])).toEqual([["2026-11-09", 2]]);
+    expect(periodWeeks([], cal, DEMO_NOW, "8").every((x) => !x.held && !x.failed)).toBe(true);
   });
 
   it("toute la période : 36 semaines, dont 2 en pause, et 78 séances", () => {
