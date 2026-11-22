@@ -1,13 +1,12 @@
 // Coach IA : répond au texte libre et propose des changements de séance, via NanoGPT (API compatible OpenAI).
 // Appelée par l'app avec la session de l'utilisateur. Secrets : NANOGPT_API_KEY, NANOGPT_MODEL (défaut z-ai/glm-5.3),
-// COACH_DAILY_LIMIT (défaut 50), ALLOWED_ORIGIN (défaut *).
+// ALLOWED_ORIGIN (défaut *). Le quota journalier est COACH_DAILY_LIMIT (src/server/coach.ts), le même que l'app affiche.
 // La clé ne quitte jamais le serveur ; en cas d'échec, l'app répond avec ses répliques de secours.
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { chatMessages, parseCoachReply, sanitizeCoachRequest } from "../_shared/core.js";
+import { chatMessages, COACH_DAILY_LIMIT, parseCoachReply, sanitizeCoachRequest } from "../_shared/core.js";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const MAX_BODY_BYTES = 98_304;
-const DEFAULT_DAILY_LIMIT = 50;
 
 Deno.serve(async (req) => {
   const cors = {
@@ -44,8 +43,7 @@ Deno.serve(async (req) => {
   if (!body) return Response.json({ error: "invalide" }, { status: 400, headers: cors });
 
   // 4. Décompte du quota journalier (en cas d'erreur RPC, 503 fait retomber l'app sur ses répliques locales).
-  const parsedLimit = Number.parseInt(env("COACH_DAILY_LIMIT"), 10);
-  const limit = Number.isNaN(parsedLimit) ? DEFAULT_DAILY_LIMIT : parsedLimit;
+  const limit = COACH_DAILY_LIMIT;
   const { data: allowed, error: quotaErr } = await db.rpc("consume_ai_quota", { p_user_id: authData.user.id, p_limit: limit });
   if (quotaErr) return Response.json({ error: "indisponible" }, { status: 503, headers: cors });
   if (!allowed) return Response.json({ error: "limite" }, { status: 429, headers: cors });
