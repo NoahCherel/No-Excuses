@@ -2,6 +2,18 @@
   "name": "no-excuses",
   "private": true,
   "version": "0.1.0",
+  "description": "PWA iPhone qui fait tenir ses engagements de salle de sport, avec un coach au centre.",
+  "license": "MIT",
+  "author": "Noah Cherel",
+  "homepage": "https://github.com/NoahCherel/No-Excuses#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NoahCherel/No-Excuses.git"
+  },
+  "bugs": "https://github.com/NoahCherel/No-Excuses/issues",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -29,8 +41,6 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
-    "@playwright/test": "^1.65.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
