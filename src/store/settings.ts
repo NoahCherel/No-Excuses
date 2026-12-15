@@ -3,7 +3,7 @@ import { timezone } from "@/api/remote";
 import { useWorkoutUi } from "./workout";
 import { clearAllLocalVerification } from "@/api/localVerification";
 import { addDays, instant, instantDate, isBefore, weekStart } from "@/domain/dates";
-import { formatDate } from "@/domain/format";
+import { endDot, formatDate } from "@/domain/format";
 import { applyProgram } from "@/domain/program";
 import { scaleTemplates, type Level } from "@/domain/progression";
 import type { Memory, MemoryCategory, PausePeriod } from "@/domain/types";
@@ -53,7 +53,7 @@ export function startPause(motive: PausePeriod["motive"], days: number) {
       pauses: [...s.pauses, { from: today, to: addDays(until, -1), motive }],
       sessions,
     },
-    `Pause jusqu'au ${formatDate(until)}. Séances et relances suspendues.`,
+    `Pause jusqu'au ${endDot(formatDate(until))} Séances et relances suspendues.`,
     before,
   );
 }

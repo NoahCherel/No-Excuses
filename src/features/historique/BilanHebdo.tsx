@@ -8,7 +8,7 @@ import { WeekCases } from "@/components/WeekCases";
 import { weekSummary } from "@/domain/attendance";
 import { addDays, instantDate, isoWeek, weekday, weekStart } from "@/domain/dates";
 import { excuseEntries } from "@/domain/excuses";
-import { capitalize, DAY_LONG, formatDate, formatDayMonth } from "@/domain/format";
+import { capitalize, DAY_LONG, endDot, formatDate, formatDayMonth } from "@/domain/format";
 import { excuseQuote } from "@/domain/history";
 import { weekdayReports } from "@/domain/reports";
 import { cn } from "@/lib/utils";
@@ -86,7 +86,7 @@ export function BilanHebdo() {
             </span>
             <WeekCases sessions={week} today="" />
             <p className="m-0 text-texte-2">
-              Du {formatDate(monday)} au {formatDate(sunday)}. {capitalize(weeksWord(sum.held).toLowerCase())} séance{sum.held > 1 ? "s" : ""} tenue{sum.held > 1 ? "s" : ""}
+              Du {formatDate(monday)} au {endDot(formatDate(sunday))} {capitalize(weeksWord(sum.held).toLowerCase())} séance{sum.held > 1 ? "s" : ""} tenue{sum.held > 1 ? "s" : ""}
               {slipped && target ? `, dont une déplacée du ${DAY_LONG[weekday(slipped.date)]} au ${DAY_LONG[weekday(target.date)]}` : ""}.
             </p>
           </div>

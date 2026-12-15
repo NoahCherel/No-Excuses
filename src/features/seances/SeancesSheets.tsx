@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { EQUIPMENTS, exerciseOf, exercisesLabel, kg, moveItem, MUSCLES } from "@/domain/content";
 import { addDays, instant, instantDate, minutesBetween, minutesToTime, timeToMinutes, weekday, weekStart } from "@/domain/dates";
-import { capitalize, DAY_LONG, formatDate, formatDuration, formatTime } from "@/domain/format";
+import { capitalize, DAY_LONG, endDot, formatDate, formatDuration, formatTime } from "@/domain/format";
 import { lastPerf } from "@/domain/progression";
 import { statusMeta } from "@/domain/status";
 import type { Exercise, HourMinute, Intensity, PlanItem, Weekday } from "@/domain/types";
@@ -385,7 +385,7 @@ export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
           />
         )}
       </div>
-      {last && <Note>Dernière fois : {last.text}, {formatDate(last.date)}.</Note>}
+      {last && <Note>Dernière fois : {last.text}, {endDot(formatDate(last.date))}</Note>}
       <Note>{e.tip}</Note>
       {items.length > 1 && (
         <div className="flex gap-2">

@@ -20,6 +20,9 @@ function parts(date: IsoDate) {
   return { day: d.getUTCDate(), month: d.getUTCMonth(), year: d.getUTCFullYear() };
 }
 
+/** Termine une phrase : « jusqu'au dim. 8 nov. » ne prend pas de second point. */
+export const endDot = (s: string) => (s.endsWith(".") ? s : `${s}.`);
+
 /** « lun. 9 nov. » */
 export function formatDate(date: IsoDate): string {
   const { day, month } = parts(date);

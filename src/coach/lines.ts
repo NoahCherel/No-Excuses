@@ -1,5 +1,5 @@
 import { addMinutes, instant, instantTime, minutesBetween, weekday } from "@/domain/dates";
-import { capitalize, DAY_LONG, formatDate, formatDuration, formatTime } from "@/domain/format";
+import { capitalize, DAY_LONG, endDot, formatDate, formatDuration, formatTime } from "@/domain/format";
 import type { ReminderPhase } from "@/domain/today";
 import type { ConstraintMotive, Instant, IsoDate, ReminderKey, Session, Tone } from "@/domain/types";
 
@@ -88,7 +88,7 @@ export function eveSessionNotification(s: Session, tone: Tone = "direct"): Notif
 
 /** Veille de fin de pause (19 h) : unique message envoyé pendant une pause. */
 export function pauseResumeEveNotification(until: IsoDate): Notification {
-  return { title: "Reprise demain.", body: `Ta pause s'arrête le ${formatDate(until)}. Séances et relances reprennent.` };
+  return { title: "Reprise demain.", body: `Ta pause s'arrête le ${endDot(formatDate(until))} Séances et relances reprennent.` };
 }
 
 /* ---------- Accueil : réplique du haut, selon la situation ---------- */

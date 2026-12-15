@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { exerciseOf, kg, muscleCounts, MUSCLES } from "@/domain/content";
 import { addDays, instantDate, isoWeek, weekday, weekStart } from "@/domain/dates";
 import { statusMeta } from "@/domain/status";
-import { capitalize, DAY_LONG, formatDate, formatDayMonth, formatDecimal, formatPercent, formatTime, MONTH_LONG } from "@/domain/format";
+import { capitalize, DAY_LONG, endDot, formatDate, formatDayMonth, formatDecimal, formatPercent, formatTime, MONTH_LONG } from "@/domain/format";
 import { heldOnPlannedDay } from "@/domain/attendance";
 import { bestEstimated1RM } from "@/domain/progression";
 import { kpis, loadSeries, lockerVerdict, monthlyAttendance, periodLocker, periodSessions, periodWeeks, rateTone, rollingAttendance, sessionLine, type ListFilter, type Period } from "@/domain/history";
@@ -176,7 +176,7 @@ function Indicators({ weeks }: { weeks: Weeks }) {
           <span className={cn("affiche text-[88px]", pct === null ? "" : TONE_TEXT[rateTone(pct)])}>{pct === null ? "—" : formatPercent(pct)}</span>
         </div>
         <span className="max-w-[150px] pb-2.5 text-right text-[13px] text-texte-2">
-          {k.held} tenues sur {k.counted} comptabilisées. {k.to >= instantDate(useApp.getState().now) ? "Semaine en cours." : `Semaines complètes, jusqu'au ${formatDate(k.to)}.`}
+          {k.held} tenues sur {k.counted} comptabilisées. {k.to >= instantDate(useApp.getState().now) ? "Semaine en cours." : `Semaines complètes, jusqu'au ${endDot(formatDate(k.to))}`}
         </span>
       </div>
       <dl className="m-0 grid grid-cols-2 gap-x-5">

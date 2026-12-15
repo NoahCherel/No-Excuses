@@ -8,7 +8,7 @@ import { eveSessionNotification, MISSED_NEXT_DAY, notificationFor, notificationF
 import { weekSummary } from "@/domain/attendance";
 import { addDays, addMinutes, instant, instantDate, instantTime, localInstant, timeToMinutes, weekday, weekStart } from "@/domain/dates";
 import { materializeWeek } from "@/domain/program";
-import { DAY_LONG, formatDate, formatTime } from "@/domain/format";
+import { DAY_LONG, endDot, formatDate, formatTime } from "@/domain/format";
 import { canSend, canSendAt, canSendPauseEve, canSendSunday, eveSession, missedCardId, reminderId } from "@/domain/reminders";
 import { applyReport, confrontation, type ReportRequest } from "@/domain/reports";
 import { currentStreak } from "@/domain/streak";
@@ -495,7 +495,7 @@ function through(base: Session, events: SessionEvent[]): Session | null {
 export function logDoneExtra(date: IsoDate, time: HourMinute, durationMin: number) {
   const done = through({ id: newId("x"), date, time, status: "a_valider", extra: true }, [{ type: "declarer_faite", durationMin }]);
   if (!done) return toast("Impossible de l'ajouter.");
-  commit((st) => ({ sessions: [...st.sessions, done], sheet: null }), `Séance faite ajoutée : ${formatDate(date)}. Elle compte.`, snapshotUndo());
+  commit((st) => ({ sessions: [...st.sessions, done], sheet: null }), `Séance faite ajoutée : ${endDot(formatDate(date))} Elle compte.`, snapshotUndo());
 }
 
 /** Séance libre, tout de suite : une séance en plus, confirmée puis commencée (comme « J'y vais » puis « J'arrive »). */
@@ -515,7 +515,7 @@ export const canRemoveExtra = (x: Session) => !!x.extra && !x.log && (x.status =
 export function removeExtra(id: string) {
   const x = sessionById(id);
   if (!x || !canRemoveExtra(x)) return;
-  commit((st) => ({ sessions: st.sessions.filter((y) => y.id !== id), sheet: null }), `Séance en plus retirée : ${formatDate(x.date)}.`, snapshotUndo());
+  commit((st) => ({ sessions: st.sessions.filter((y) => y.id !== id), sheet: null }), `Séance en plus retirée : ${endDot(formatDate(x.date))}`, snapshotUndo());
 }
 
 /* ---------- Temps simulé ---------- */
