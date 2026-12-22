@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Chips, Note } from "@/components/Choices";
 import { kg, loadStep, STEP_CHOICES } from "@/domain/content";
 import { capitalize, formatDate } from "@/domain/format";
-import { exerciseStats, goalText, STALL_AFTER, stalledFor, withGoal } from "@/domain/goals";
+import { exerciseStats, goalText, stallOf, withGoal } from "@/domain/goals";
 import type { Exercise } from "@/domain/types";
 import { useApp } from "@/store/app";
 import { exerciseHistory, libraryOf } from "@/store/derived";
@@ -22,7 +22,7 @@ export function ExerciseProgress({ exercise: e }: { exercise: Exercise }) {
   if (!stats.list.length) return <Note>Rien de saisi encore. Ta première séance donne ta référence.</Note>;
   const base = state.templates.flatMap((t) => t.items).find((i) => i.exerciseId === e.id);
   const next = base && e.kind !== "cardio" ? withGoal(base, exerciseHistory(state), library) : null;
-  const stalled = stalledFor(e, exerciseHistory(state));
+  const stalled = stallOf(e, next, exerciseHistory(state));
   const shown = all ? stats.list : stats.list.slice(0, 5);
   return (
     <>
@@ -47,7 +47,7 @@ export function ExerciseProgress({ exercise: e }: { exercise: Exercise }) {
         <div className="flex flex-col gap-0.5 rounded-bouton bg-surface-2 px-3.5 py-3">
           <span className="font-semibold">{`Prochaine fois : ${goalText(e, next)}.`}</span>
           {next.why && <span className="text-[13px] text-texte-2">{next.why}.</span>}
-          {stalled >= STALL_AFTER && <span className="text-[13px] text-tension">Pas de progrès depuis {stalled} séances.</span>}
+          {stalled > 0 && <span className="text-[13px] text-tension">Pas de progrès depuis {stalled} séances.</span>}
         </div>
       )}
       <div className="flex flex-col">

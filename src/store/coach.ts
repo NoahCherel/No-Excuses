@@ -8,10 +8,10 @@ import { dose, estimatedDuration, exerciseNamed, exerciseOf, exercisesLabel, exe
 import { currentSession } from "@/domain/today";
 import { addDays, addMinutes, instant, instantDate, instantTime, minutesBetween, weekday } from "@/domain/dates";
 import { excusedReview, excuseEntries } from "@/domain/excuses";
-import { goalText, STALL_AFTER, stalledFor } from "@/domain/goals";
+import { goalText, stallOf } from "@/domain/goals";
 import { capitalize, DAY_LONG, formatDate, formatDuration, formatTime, plural } from "@/domain/format";
 import { moveProgramDay } from "@/domain/program";
-import { easierLoad, harderLoad, lastPerf } from "@/domain/progression";
+import { easierLoad, harderLoad, lastPerf, type History } from "@/domain/progression";
 import { applyIntensity, reminderWhen } from "@/domain/reminders";
 import { focusText } from "@/domain/workout";
 import { statusMeta } from "@/domain/status";
@@ -281,8 +281,10 @@ const itemsText = (items: PlanItem[]) => {
 const aid = (e: { assisted?: boolean }) => (e.assisted ? " | sa charge est une aide : moins il y en a, plus c'est dur" : "");
 
 /** Où en est la progression d'un exercice : objectif du jour et raison (des chiffres seulement), stagnation. */
-const progressText = (e: Exercise, it: PlanItem | undefined, stalled: number) =>
-  `${it?.goal && it.why ? ` | objectif ${goalText(e, it)} (${it.why})` : ""}${stalled >= STALL_AFTER ? ` | stagne depuis ${stalled} séances` : ""}`;
+function progressText(e: Exercise, it: PlanItem | undefined, history: History) {
+  const stalled = stallOf(e, it, history);
+  return `${it?.goal && it.why ? ` | objectif ${goalText(e, it)} (${it.why})` : ""}${stalled ? ` | stagne depuis ${stalled} séances` : ""}`;
+}
 
 /** Texte écrit par la personne (nom de séance, objectif, engagement) : remplacé s'il parle de santé. */
 const safe = (text: string, instead = "") => (mentionsHealth(text) ? instead : text);
@@ -315,7 +317,7 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "s
       exercises: relevant.map((e) => {
         const last = lastPerf(s.sessions, s.exercises, e.id, playing.id);
         const detailed = curIds.has(e.id) || mentioned.has(e.id);
-        return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${aid(e)}${detailed && e.secondary.length ? ` | sec: ${e.secondary.join(", ")}` : ""}${last ? ` | dernière fois ${last.text}` : ""}${progressText(e, playing.plan!.items.find((i) => i.exerciseId === e.id), stalledFor(e, history))}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}`;
+        return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${aid(e)}${detailed && e.secondary.length ? ` | sec: ${e.secondary.join(", ")}` : ""}${last ? ` | dernière fois ${last.text}` : ""}${progressText(e, playing.plan!.items.find((i) => i.exerciseId === e.id), history)}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}`;
       }),
     };
   }
@@ -378,7 +380,7 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "s
     exercises: s.exercises.map((e) => {
       const detailed = mine.has(e.id) || mentioned.has(e.id);
       const last = detailed ? lastPerf(s.sessions, s.exercises, e.id) : null;
-      return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${aid(e)}${last ? ` | dernière fois ${last.text}` : ""}${progressText(e, goals.get(e.id), stalledFor(e, history))}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}${detailed && e.secondary.length ? ` | sec : ${e.secondary.join(", ")}` : ""}${detailed && e.refKg ? ` | ref ${kg(e.refKg)}` : ""}`;
+      return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${aid(e)}${last ? ` | dernière fois ${last.text}` : ""}${progressText(e, goals.get(e.id), history)}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}${detailed && e.secondary.length ? ` | sec : ${e.secondary.join(", ")}` : ""}${detailed && e.refKg ? ` | ref ${kg(e.refKg)}` : ""}`;
     }),
   };
 }

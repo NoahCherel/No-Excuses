@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { exercises } from "@/data/mock";
 import { mk } from "./__fixtures__/session";
 import { exerciseOf, goalReached } from "./content";
-import { exerciseStats, goalTag, goalText, repsMax, stalledExercises, stalledText, withGoal } from "./goals";
+import { exerciseStats, goalTag, goalText, repsMax, stalledExercises, stalledText, stallOf, withGoal } from "./goals";
 import { historyOf } from "./progression";
 import type { Exercise, PlanItem, Session, SetLog } from "./types";
 
@@ -204,6 +204,17 @@ describe("stagnation", () => {
     const down = (d: string) => played(d, "dc", 57.5, [8, 8, 8, 8]);
     expect(stalled([...flat(2, 4), down("2026-11-10"), down("2026-11-12"), down("2026-11-14")])).toEqual([]);
     expect(stalled([...flat(2, 4), down("2026-11-10"), down("2026-11-12"), down("2026-11-14"), down("2026-11-16")])).toEqual(["dc"]);
+  });
+
+  it("sur le point de monter la charge, l'exercice ne stagne pas", () => {
+    const five = dc({ sets: 5, reps: 5, weightKg: 97.5 });
+    const held = (d: string, r = 5) => played(d, "dc", 97.5, [5, 5, 5, 5, r], 5);
+    const h = historyOf([held("2026-11-02"), held("2026-11-04", 4), held("2026-11-06"), held("2026-11-09")], exercises);
+    const it0 = withGoal(five, h, exercises);
+    expect(it0).toMatchObject({ weightKg: 100, goal: { kind: "charge" } });
+    expect(stalledExercises([it0], h, exercises)).toEqual([]);
+    expect(stallOf(exerciseOf("dc", exercises), it0, h)).toBe(0);
+    expect(stallOf(exerciseOf("dc", exercises), undefined, h)).toBe(3);
   });
 
   it("une séance allégée remet le compteur à zéro, et ne fait pas baisser la suite", () => {

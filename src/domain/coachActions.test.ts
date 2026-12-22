@@ -92,6 +92,10 @@ describe("actions du coach", () => {
     expect(out[0]).toMatchObject({ sets: 3, weightKg: 60 });
     expect(out[2]).toMatchObject({ sets: 3, weightKg: 32.5 });
     expect(lighten([{ exerciseId: "ra", minutes: 15 }], exercises)[0]!.minutes).toBe(10);
+    // Une charge qui devait monter ne monte pas ce jour-là : on allège depuis la dernière tenue.
+    const goal = { kind: "charge", base: 5, sets: 5, reps: 5, weightKg: 100 } as const;
+    expect(lighten([{ exerciseId: "sq", sets: 5, reps: 5, weightKg: 100, previousWeightKg: 97.5, goal }], exercises)).toEqual([{ exerciseId: "sq", sets: 4, reps: 5, weightKg: 97.5 }]);
+    expect(lighten([{ exerciseId: "sq", sets: 3, reps: 5, weightKg: 100, previousWeightKg: 97.5, goal }], exercises)[0]!.weightKg).toBeLessThan(90);
     expect(run([{ type: "lighten", session: "soir" }]).changes[0]!.lines).toHaveLength(6);
   });
 

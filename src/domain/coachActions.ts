@@ -229,10 +229,14 @@ function fit(e: Exercise, d: Dose): Dose {
   return { ...(d.sets != null && { sets: d.sets }), ...(d.reps != null && { reps: d.reps }), ...(d.weightKg != null && { weightKg: d.weightKg }) };
 }
 
-/** Séance allégée : une série de moins quand il y en a plus de trois, sinon 10 % de charge en moins ; cardio raccourci. */
+/**
+ * Séance allégée : une série de moins quand il y en a plus de trois, sinon 10 % de charge en moins ; cardio raccourci.
+ * Une charge qui devait monter ce jour-là reste à la dernière tenue.
+ */
 export function lighten(items: PlanItem[], library: Exercise[]): PlanItem[] {
   return items.map((x) => {
-    const { goal: _g, why: _w, previousWeightKg: _p, ...it } = x;
+    const { goal, why: _w, previousWeightKg: before, ...it } = x;
+    if (goal?.kind === "charge" && before != null) it.weightKg = before;
     const e = exerciseOf(it.exerciseId, library);
     if (e.kind === "cardio") return { ...it, minutes: Math.max(5, Math.round(((it.minutes ?? 15) * 0.8) / 5) * 5) };
     const sets = it.sets ?? 3;

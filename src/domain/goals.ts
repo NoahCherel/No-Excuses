@@ -176,9 +176,15 @@ export function stalledFor(e: Exercise, history: History): number {
   return since;
 }
 
+/** Depuis combien de séances l'exercice stagne. Zéro sous trois, ou quand sa charge s'apprête à monter. */
+export function stallOf(e: Exercise, it: PlanItem | undefined | null, history: History): number {
+  const n = it?.goal?.kind === "charge" ? 0 : stalledFor(e, history);
+  return n >= STALL_AFTER ? n : 0;
+}
+
 /** Exercices de la séance qui n'avancent plus depuis trois séances. */
 export function stalledExercises(items: PlanItem[], history: History, library: Exercise[]): string[] {
-  return items.map((i) => i.exerciseId).filter((id) => stalledFor(exerciseOf(id, library), history) >= STALL_AFTER);
+  return items.filter((i) => stallOf(exerciseOf(i.exerciseId, library), i, history)).map((i) => i.exerciseId);
 }
 
 /** Une séance allégée se propose quand au moins deux exercices stagnent (un seul si la séance n'en a qu'un). */
