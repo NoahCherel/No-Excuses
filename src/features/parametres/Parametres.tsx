@@ -40,6 +40,7 @@ import { applyIntensity, inQuietHours, intensityOf, offsetOf, overDailyMax, shif
 import type { MemoryCategory, NotificationSettings, ReminderStep, Weekday } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { askConfirm, openSheet, setConditions, toast, useApp } from "@/store/app";
+import { erasePhotos, loadPhotos, usePhotos } from "@/store/physique";
 import { deleteAccount, deleteMemory, exportData, logout, nextGoal, resetLoads, resetMemories, resumeNow, saved, startPause } from "@/store/settings";
 
 const VERSION = demoMode ? "0.5 · prototype" : "1.0";
@@ -211,7 +212,7 @@ function DeleteButton({ label = "Supprimer mon compte et mes données" }: { labe
       onClick={() =>
         askConfirm({
           title: "Supprimer ton compte ?",
-          body: "Séances, excuses, conversations, mémoire : tout part. Pas de retour possible.",
+          body: "Séances, excuses, conversations, mémoire, mesures et photos : tout part. Pas de retour possible.",
           okLabel: "Supprimer définitivement",
           danger: true,
           typed: true,
@@ -838,6 +839,8 @@ function PauseSection() {
 
 function Confidentialite() {
   const v = useApp((s) => s.verification);
+  const photos = usePhotos() ?? [];
+  useEffect(() => void loadPhotos(), []);
   const [exp, setExp] = useState<"idle" | "busy" | ReturnType<typeof exportData>>("idle");
   // Le fichier préparé vit en mémoire : libéré quand un autre le remplace ou qu'on quitte l'écran.
   useEffect(
@@ -856,6 +859,8 @@ function Confidentialite() {
             { k: "Conversations avec le coach", v: "12 mois, puis effacées." },
             { k: "Mémoire du coach", v: "Tant que le compte existe. Tu la corriges quand tu veux." },
             { k: "Photos de séance (optionnel)", v: v.photoRetention === "30" ? "Sur cet appareil, supprimées après 30 jours." : "Jamais conservées." },
+            { k: "Poids et mensurations (optionnel)", v: "Sur ton compte, tant qu'il existe. Jamais envoyés à l'IA." },
+            { k: "Photos du physique (optionnel)", v: "Sur cet appareil seulement, jusqu'à ce que tu les effaces. Ni serveur, ni IA." },
             { k: "Position (optionnel)", v: "Jamais envoyée ni stockée en base. Seul le résultat « à la salle : oui ou non » est gardé." },
           ]}
         />
@@ -873,9 +878,28 @@ function Confidentialite() {
           saved((s) => ({ verification: { ...s.verification, photoRetention: k as "30" | "jamais" } }));
         }}
       />
+      {photos.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <span className="text-sm text-texte-2">Les photos du physique restent ici après une déconnexion. L'app ne les montre qu'avec ton compte.</span>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              askConfirm({
+                title: "Effacer tes photos du physique ?",
+                body: "Elles n'existent que sur cet appareil. Pas de retour possible.",
+                okLabel: "Tout effacer",
+                danger: true,
+                onOk: () => void erasePhotos().then(() => toast("Photos effacées de cet appareil.")),
+              })
+            }
+          >
+            Effacer les photos du physique · {photos.length}
+          </Button>
+        </div>
+      )}
       <section className="flex flex-col gap-2">
         <h2 className="libelle m-0">Export</h2>
-        <span className="text-sm text-texte-2">Un fichier avec toutes tes données : séances, excuses, conversations, mémoire, réglages.</span>
+        <span className="text-sm text-texte-2">Un fichier avec toutes tes données : séances, excuses, conversations, mémoire, mesures, réglages. Les photos du physique n'y sont pas : elles restent sur cet appareil.</span>
         {exp === "idle" && (
           <Button
             variant="secondary"
@@ -905,7 +929,7 @@ function Confidentialite() {
       </section>
       <section className="flex flex-col gap-2">
         <h2 className="libelle m-0">Suppression</h2>
-        <span className="text-sm text-texte-2">Tout part : séances, excuses, conversations, mémoire. Pas de retour possible.</span>
+        <span className="text-sm text-texte-2">Tout part : séances, excuses, conversations, mémoire, mesures et photos. Pas de retour possible.</span>
         <DeleteButton label="Supprimer mon compte" />
       </section>
     </div>

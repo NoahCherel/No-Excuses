@@ -9,6 +9,7 @@ import { scaleTemplates, type Level } from "@/domain/progression";
 import type { Memory, MemoryCategory, PausePeriod, Session } from "@/domain/types";
 import { commit, newId, snapshotUndo, toast, useApp, type AppState } from "./app";
 import { deleteAccountEverywhere, logoutAccount } from "./account";
+import { erasePhotos, photoOwner } from "./physique";
 
 /** Paramètres : enregistrés automatiquement, avec une confirmation brève. */
 
@@ -121,6 +122,7 @@ export function exportData(): { name: string; url: string; size: string } {
     fuseau: timezone(),
     reposParExercice: useWorkoutUi.getState().rest,
     memoire: s.memories,
+    mesures: s.measures,
     conversation: s.thread,
     seancesTypes: s.templates,
     exercicesPerso: s.exercises.filter((e) => e.own),
@@ -135,6 +137,7 @@ export function exportData(): { name: string; url: string; size: string } {
   };
 }
 
+/** Les photos du physique restent : elles n'existent que là. Seul le même compte les reverra. */
 export function logout() {
   void logoutAccount().then((done) => {
     if (done) void clearAllLocalVerification();
@@ -142,8 +145,10 @@ export function logout() {
 }
 
 export function deleteAccount() {
+  // Lu avant : une fois le compte supprimé, on ne sait plus à qui étaient les photos de cet appareil.
+  const owner = photoOwner();
   deleteAccountEverywhere()
-    .then(() => clearAllLocalVerification())
+    .then(() => Promise.all([clearAllLocalVerification(), erasePhotos(owner)]))
     .catch(() => toast("Suppression impossible pour l'instant. Réessaie dans un moment."));
 }
 

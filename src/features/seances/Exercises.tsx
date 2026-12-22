@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Chips } from "@/components/Choices";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { useChunks } from "@/components/MoreList";
@@ -6,12 +6,14 @@ import { Button } from "@/components/ui/button";
 import { EQUIPMENTS, exercisesLabel, MUSCLES, searchExercises } from "@/domain/content";
 import type { Exercise } from "@/domain/types";
 import { openSheet, useApp } from "@/store/app";
+import { useSeancesUi } from "./Seances";
 
 /** Bibliothèque : les exercices de la salle (muscle, matériel, consigne en étapes) et les exercices perso. */
 export function ExerciseLibrary() {
   const library = useApp((s) => s.exercises);
   const [q, setQ] = useState("");
-  const [muscle, setMuscle] = useState<Exercise["muscle"] | null>(null);
+  const [muscle, setMuscle] = useState<Exercise["muscle"] | null>(() => useSeancesUi.getState().muscle);
+  useEffect(() => useSeancesUi.setState({ muscle: null }), []);
   const [equipment, setEquipment] = useState<Exercise["equipment"] | null>(null);
   const list = searchExercises(library, q).filter((e) => (!muscle || e.muscle === muscle) && (!equipment || e.equipment === equipment));
   const { shown, more } = useChunks(list, `${q}|${muscle}|${equipment}`);

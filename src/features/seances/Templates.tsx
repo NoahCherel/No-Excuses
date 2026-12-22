@@ -73,7 +73,9 @@ function ProgramsSheet({ open, onClose }: { open: boolean; onClose: () => void }
   const days = useApp((s) => s.program.length);
   const library = useApp((s) => s.exercises);
   const best = open ? recommendedProgram() : "";
-  const list = [...PROGRAMS].sort((a, b) => Number(b.id === best) - Number(a.id === best));
+  // Le conseillé, puis ceux pensés pour son nombre de séances, puis les autres.
+  const rank = (p: (typeof PROGRAMS)[number]) => (p.id === best ? 0 : p.days.includes(days) ? 1 : 2);
+  const list = [...PROGRAMS].sort((a, b) => rank(a) - rank(b));
   return (
     <Sheet open={open} onClose={onClose} title="Programmes prêts">
       <span className="text-sm text-texte-2">

@@ -193,6 +193,16 @@ export interface Memory {
   date: IsoDate;
 }
 
+/** Mesures du corps, facultatives : poids en kg, tours en cm. Jamais envoyées à l'IA. */
+export type MeasureKey = "poids" | "taille" | "epaules" | "poitrine" | "bras" | "cuisses" | "hanches" | "mollets";
+
+/** Les mesures d'un jour : une seule ligne par jour, avec ce qui a été relevé. */
+export interface Measure {
+  id: string;
+  date: IsoDate;
+  values: Partial<Record<MeasureKey, number>>;
+}
+
 export interface Commitment {
   text: string;
   signedAt: IsoDate;

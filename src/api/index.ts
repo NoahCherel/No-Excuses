@@ -6,6 +6,7 @@ import type {
   Commitment,
   Exercise,
   GoalChange,
+  Measure,
   Memory,
   NotificationSettings,
   PausePeriod,
@@ -40,6 +41,7 @@ export interface Snapshot {
   notifications: NotificationSettings;
   verification: { photo: boolean; gps: boolean; photoRetention: "30" | "jamais" };
   memories: Memory[];
+  measures: Measure[];
   thread: ThreadItem[];
   templates: Template[];
   exercises: Exercise[];
@@ -76,6 +78,7 @@ export function mockSnapshot(): Snapshot {
     notifications: mock.notificationSettings,
     verification: { photo: mock.verification.photo, gps: mock.verification.gps, photoRetention: "30" },
     memories: mock.memories,
+    measures: mock.measures,
     thread: mock.thread,
     templates: mock.templates,
     exercises: mock.exercises,

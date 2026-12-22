@@ -1,4 +1,4 @@
-import type { CoachSettings, Commitment, Exercise, GoalChange, Memory, NotificationSettings, PausePeriod, ProgramDay, Session, Template, ThreadItem } from "@/domain/types";
+import type { CoachSettings, Commitment, Exercise, GoalChange, Measure, Memory, NotificationSettings, PausePeriod, ProgramDay, Session, Template, ThreadItem } from "@/domain/types";
 import type { Profile, Snapshot } from "./index";
 
 /** Conversions entre l'état de l'app et les lignes Supabase. Pures, testées. */
@@ -103,6 +103,8 @@ export const threadToRow = (userId: string, t: ThreadItem) => {
 
 export const plainRow = <T extends { id: string }>(userId: string, x: T): Row<T> => ({ user_id: userId, id: x.id, data: x });
 
+export const measureToRow = (userId: string, m: Measure) => ({ user_id: userId, id: m.id, date: m.date, data: m });
+
 export interface RemoteRows {
   profile: ProfileRow;
   sessions: { data: Session }[];
@@ -110,6 +112,7 @@ export interface RemoteRows {
   memories: { data: Memory }[];
   templates: { data: Template; position?: number }[];
   exercises: { data: Exercise }[];
+  measures?: { data: Measure }[];
 }
 
 /** Reconstruit l'état complet de l'app à partir des lignes du compte. */
@@ -136,6 +139,7 @@ export function rowsToSnapshot(r: RemoteRows, base: Snapshot, now: string): Snap
     notifications: p.notifications ?? base.notifications,
     verification: p.verification ?? base.verification,
     memories: r.memories.map((x) => x.data),
+    measures: (r.measures ?? []).map((x) => x.data),
     thread: r.thread.map((x) => x.data).sort((a, b) => a.at.localeCompare(b.at)),
     templates: r.templates
       .slice()

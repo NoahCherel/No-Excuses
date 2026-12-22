@@ -165,6 +165,7 @@ export function firstDayPreset() {
       firstDay: true,
       thread,
       memories: snap.memories.filter((m) => m.id === "m6"),
+      measures: [],
       profile: { ...keep.profile, signupDate: monday },
       unread: false,
     },

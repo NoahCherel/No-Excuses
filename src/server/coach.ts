@@ -198,7 +198,7 @@ export function sanitizeCoachRequest(raw: unknown): CoachRequest | null {
     exercises: clipList(r.exercises, 400, 1000),
     program: clip(r.program, 600) || undefined,
     programTemplates: clip(r.programTemplates, 600) || undefined,
-    programs: clipList(r.programs, 10, 600),
+    programs: clipList(r.programs, 20, 600),
     workout: clip(r.workout, 1000) || undefined,
     profile: clip(r.profile, 400) || undefined,
     recent: clipList(r.recent, 12, 400),

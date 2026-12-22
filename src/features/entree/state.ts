@@ -109,6 +109,7 @@ export function finishEntry(denied: boolean) {
     coach: { ...snap.coach, personality: o.personality, tone: o.tone },
     notifications: { ...snap.notifications, permission: denied ? "denied" : "granted" },
     memories: [],
+    measures: [],
     thread: [first],
     templates: installed?.templates ?? scaleTemplates(snap.templates, snap.exercises, o.level),
     exercises: snap.exercises,

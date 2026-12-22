@@ -1,6 +1,6 @@
 import { localInstant } from "@/domain/dates";
 import { mockSnapshot, type Snapshot } from "./index";
-import { plainRow, profilePatch, rowsToSnapshot, sessionToRow, threadToRow, type ProfileKey, type ProfileState, type RemoteRows } from "./convert";
+import { measureToRow, plainRow, profilePatch, rowsToSnapshot, sessionToRow, threadToRow, type ProfileKey, type ProfileState, type RemoteRows } from "./convert";
 import { COACH_DAILY_LIMIT } from "@/server/coach";
 import { supabase } from "./supabase";
 
@@ -63,6 +63,9 @@ async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data
   }
 }
 
+/** La table n'est pas (encore) dans la base : l'app est arrivée avant sa migration. */
+const missingTable = (e: unknown) => ["PGRST205", "42P01"].includes((e as { code?: string } | null)?.code ?? "");
+
 /** Charge le compte : pas de session, onboarding à faire, ou l'état complet. */
 export async function loadAccount(): Promise<LoadResult> {
   const uid = await currentUserId();
@@ -71,12 +74,16 @@ export async function loadAccount(): Promise<LoadResult> {
   const { data: profile, error } = await c.from("profiles").select("*").eq("user_id", uid).maybeSingle();
   if (error) throw error;
   if (!profile || !profile.onboarded) return { kind: "onboarding", email: (await currentEmail()) ?? "" };
-  const [sessions, thread, memories, templates, exercises] = await Promise.all([
+  const [sessions, thread, memories, templates, exercises, measures] = await Promise.all([
     readAll((a, b) => c.from("sessions").select("data").eq("user_id", uid).order("date").order("id").range(a, b)),
     readAll((a, b) => c.from("thread_items").select("data").eq("user_id", uid).order("at").order("id").range(a, b)),
     c.from("memories").select("data").eq("user_id", uid),
     c.from("templates").select("data, position").eq("user_id", uid),
     c.from("custom_exercises").select("data").eq("user_id", uid),
+    readAll((a, b) => c.from("measurements").select("data").eq("user_id", uid).order("date").order("id").range(a, b)).catch((e: unknown) => {
+      if (missingTable(e)) return [];
+      throw e;
+    }),
   ]);
   for (const r of [memories, templates, exercises]) if (r.error) throw r.error;
   const rows: RemoteRows = {
@@ -86,6 +93,7 @@ export async function loadAccount(): Promise<LoadResult> {
     memories: memories.data ?? [],
     templates: templates.data ?? [],
     exercises: exercises.data ?? [],
+    measures,
   };
   return { kind: "ok", snapshot: rowsToSnapshot(rows, mockSnapshot(), localInstant()) };
 }
@@ -103,7 +111,7 @@ export async function saveProfile(s: ProfileState, keys: readonly ProfileKey[]) 
   if (error) throw error;
 }
 
-type Table = "sessions" | "thread_items" | "memories" | "templates" | "custom_exercises";
+export type Table = "sessions" | "thread_items" | "memories" | "templates" | "custom_exercises" | "measurements";
 
 export async function upsertRows(table: Table, rows: object[]) {
   if (!rows.length) return;
@@ -125,6 +133,7 @@ export const toRows = {
   memories: plainRow,
   templates: plainRow,
   custom_exercises: plainRow,
+  measurements: measureToRow,
 };
 
 export async function saveSubscription(sub: PushSubscription) {

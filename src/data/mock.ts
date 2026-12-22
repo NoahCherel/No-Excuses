@@ -8,6 +8,7 @@ import type {
   CalendarContext,
   CoachSettings,
   Commitment,
+  Measure,
   Memory,
   NotificationSettings,
   PausePeriod,
@@ -289,3 +290,21 @@ export const loadProgression: Record<string, number[]> = {
   ht: [40, 45, 45, 50, 50, 55, 60, 60],
   cr: [17.5, 20, 20, 20, 22.5, 22.5, 25, 25],
 };
+
+/* ---------- Mesures du corps (facultatives) ---------- */
+
+const measure = (date: string, values: Measure["values"]): Measure => ({ id: `m-${date}`, date, values });
+
+export const measures: Measure[] = [
+  measure("2026-03-02", { poids: 79.8, taille: 90, epaules: 116, bras: 33.5 }),
+  measure("2026-04-06", { poids: 79.1 }),
+  measure("2026-05-04", { poids: 78.4, taille: 88 }),
+  measure("2026-06-08", { poids: 78.6 }),
+  measure("2026-07-06", { poids: 77.9, taille: 87, epaules: 117, bras: 34 }),
+  measure("2026-08-24", { poids: 78.7 }),
+  measure("2026-09-14", { poids: 78.2, taille: 86.5 }),
+  measure("2026-09-28", { poids: 78 }),
+  measure("2026-10-12", { poids: 77.6, taille: 86, epaules: 118, bras: 34.5 }),
+  measure("2026-10-26", { poids: 77.8 }),
+  measure("2026-11-02", { poids: 77.4, taille: 85.5, epaules: 118.5, bras: 35 }),
+];

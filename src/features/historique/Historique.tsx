@@ -5,37 +5,25 @@ import { Chips } from "@/components/Choices";
 import { BodyMap, ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { StatusBadge, StatusIconGlyph } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { exerciseOf, hardestOf, kg, loadText, muscleCounts, MUSCLES, SMALL_MUSCLES } from "@/domain/content";
+import { exerciseOf, hardestOf, kg, loadText, MUSCLES, SMALL_MUSCLES } from "@/domain/content";
 import { addDays, instantDate, isoWeek, weekday, weekStart } from "@/domain/dates";
 import { statusMeta } from "@/domain/status";
 import { capitalize, DAY_LONG, endDot, formatDate, formatDayMonth, formatDecimal, formatPercent, formatTime, MONTH_LONG, plural } from "@/domain/format";
 import { heldOnPlannedDay, weekSummary } from "@/domain/attendance";
 import { bestEstimated1RM, loadTrend } from "@/domain/progression";
 import { kpis, loadSeries, lockerVerdict, monthlyAttendance, periodLocker, periodSessions, periodWeeks, rateTone, recapWeek, rollingAttendance, sessionLine, type ListFilter, type Period } from "@/domain/history";
+import { behindMuscles, typicalSets, weekSets, WEEK_SETS } from "@/domain/physique";
 import type { Session } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { calendarOf, openSheet, setConditions, useApp } from "@/store/app";
 import { useStats, weeklyLoads } from "@/store/derived";
 import { Sticks } from "../coach/Coach";
+import { useSeancesUi } from "../seances/Seances";
+import { LineChart, Nav, TONE_FILL } from "./charts";
+import { Physique } from "./Physique";
 
 const TONE_TEXT = { accent: "text-accent", tension: "text-tension", echec: "text-echec" } as const;
-const TONE_FILL = { accent: "var(--accent)", tension: "var(--tension)", echec: "var(--echec)" } as const;
 
-function Nav({ label, onPrev, onNext, read, prevOff, nextOff }: { label: string; onPrev: () => void; onNext: () => void; read: string; prevOff?: boolean; nextOff?: boolean }) {
-  return (
-    <div className="flex items-center gap-2">
-      <button type="button" aria-label={`${label} précédent${label === "Semaine" ? "e" : ""}`} onClick={onPrev} disabled={prevOff} className="flex size-11 flex-none items-center justify-center rounded-full border border-contour disabled:opacity-35">
-        <ChevronLeft size={18} aria-hidden="true" />
-      </button>
-      <span role="status" className="flex-1 text-center text-sm font-semibold">
-        {read}
-      </span>
-      <button type="button" aria-label={`${label} suivant${label === "Semaine" ? "e" : ""}`} onClick={onNext} disabled={nextOff} className="flex size-11 flex-none items-center justify-center rounded-full border border-contour disabled:opacity-35">
-        <ChevronRight size={18} aria-hidden="true" />
-      </button>
-    </div>
-  );
-}
 
 const TABS = [
   ["assiduite", "Assiduité"],
@@ -56,6 +44,7 @@ export function Historique() {
   const st = useStats();
   const [period, setPeriod] = useState<Period>("8");
   const [tab, setTab] = useState<Tab>("assiduite");
+  const [body, setBody] = useState<"entrainement" | "physique">("entrainement");
   const cal = calendarOf(state);
   const weeks = useMemo(() => periodWeeks(state.sessions, cal, state.now, period), [state.sessions, state.now, period, cal.program, cal.pauses]);
 
@@ -88,6 +77,10 @@ export function Historique() {
           <span className="affiche text-[46px]">Rien à analyser. Reviens après ta première séance.</span>
           <span className="text-texte-2">Ici : ton assiduité, tes semaines en barres, et le casier de tes excuses.</span>
           <Button onClick={() => (st.next ? openSheet({ kind: "fiche", id: st.next.id }) : navigate("/seances"))}>Voir ma prochaine séance</Button>
+          <h2 className="affiche m-0 mt-6 text-[28px]">Ton point de départ</h2>
+          <div className="grid gap-7 lg:grid-cols-2 lg:gap-x-14">
+            <Physique />
+          </div>
         </div>
       ) : (
         <>
@@ -98,7 +91,17 @@ export function Historique() {
               </button>
             ))}
           </div>
-          {tab !== "corps" && (
+          {tab === "corps" ? (
+            <Chips
+              small
+              items={[
+                { key: "entrainement", label: "Entraînement" },
+                { key: "physique", label: "Mesures et photos" },
+              ]}
+              value={body}
+              onChange={setBody}
+            />
+          ) : (
             <Chips
               small
               items={[
@@ -136,12 +139,15 @@ export function Historique() {
                 <ByWeekday weeks={weeks} />
               </>
             )}
-            {tab === "corps" && (
-              <>
-                <Muscles />
-                <Progression />
-              </>
-            )}
+            {tab === "corps" &&
+              (body === "physique" ? (
+                <Physique />
+              ) : (
+                <>
+                  <Muscles />
+                  <Progression />
+                </>
+              ))}
             {tab === "seances" && <SessionList weeks={weeks} key={`s${period}`} />}
           </div>
         </>
@@ -240,44 +246,6 @@ function Bars({ weeks }: { weeks: Weeks }) {
       </div>
       <Nav label="Semaine" read={read} onPrev={() => setSel(Math.max(0, sel - 1))} onNext={() => setSel(Math.min(weeks.length - 1, sel + 1))} prevOff={sel === 0} nextOff={sel === weeks.length - 1} />
     </section>
-  );
-}
-
-function LineChart({ points, aria, height = 120, bands = true, highlight }: { points: { y: number; tone: "accent" | "tension" | "echec" | "texte" }[]; aria: string; height?: number; bands?: boolean; highlight: number }) {
-  const W = 350;
-  const n = points.length;
-  const xy = points.map((p, i) => ({ x: n === 1 ? W / 2 : Math.round(12 + (i * (W - 24)) / (n - 1)), y: p.y }));
-  /** L'étiquette d'un repère passe à gauche quand la courbe traverse sa place à droite, et pas à gauche. */
-  const side = (top: number) => {
-    const crossed = (list: typeof xy) => list.some((p) => p.y > top - 4 && p.y < top + 20);
-    return crossed(xy.filter((p) => p.x > W * 0.68)) && !crossed(xy.filter((p) => p.x < W * 0.32)) ? "left-0" : "right-0";
-  };
-  return (
-    <div className="relative w-full" style={{ height }}>
-      {bands && (
-        <>
-          <div className="absolute inset-x-0 top-[31px] border-t border-bordure" />
-          <span className={cn("absolute top-[14px] text-xs text-texte-2", side(14))}>85 % · régulier</span>
-          <div className="absolute inset-x-0 top-[67px] border-t border-bordure" />
-          <span className={cn("absolute top-[70px] text-xs text-texte-2", side(70))}>60 % · fragile</span>
-        </>
-      )}
-      <svg width="100%" height={height} viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" role="img" aria-label={aria} className="absolute inset-0 overflow-visible">
-        <polyline points={xy.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="var(--texte)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      </svg>
-      {/* Hors du dessin, qui s'étire avec la largeur : les points restent ronds sur ordinateur. */}
-      {xy.map((p, i) => {
-        const d = i === highlight ? 12 : n > 14 ? 5 : 8;
-        return (
-          <span
-            key={i}
-            aria-hidden="true"
-            className="absolute rounded-full outline-[1.5px] outline-fond"
-            style={{ left: `${(p.x / W) * 100}%`, top: p.y, width: d, height: d, marginLeft: -d / 2, marginTop: -d / 2, background: points[i]!.tone === "texte" ? "var(--texte)" : TONE_FILL[points[i]!.tone] }}
-          />
-        );
-      })}
-    </div>
   );
 }
 
@@ -468,31 +436,31 @@ function LockerCard({ weeks, period }: { weeks: Weeks; period: Period }) {
 }
 
 function Muscles() {
+  const navigate = useNavigate();
   const state = useApp();
   const today = instantDate(state.now);
   const monday = weekStart(today);
-  const thisWeek = state.sessions.filter((s) => s.status === "terminee" && s.date >= monday);
-  const [mode, setMode] = useState<"cur" | "prev">(thisWeek.length ? "cur" : "prev");
   const prevMonday = addDays(monday, -7);
-  const list = mode === "cur" ? thisWeek : state.sessions.filter((s) => s.status === "terminee" && s.date >= prevMonday && s.date < monday);
-  const counts: Record<string, number> = {};
-  for (const s of list) {
-    const items = s.plan?.items ?? state.templates.find((t) => t.id === s.templateId)?.items ?? [];
-    const c = muscleCounts(items, state.exercises, s.plan ? s.log : undefined);
-    for (const [k, v] of Object.entries(c)) counts[k] = (counts[k] ?? 0) + v;
-  }
-  const max = Math.max(1, ...Object.values(counts));
-  const rows = MUSCLES.filter((m) => m !== "Cardio")
+  const started = state.sessions.some((s) => s.status === "terminee" && s.date >= monday);
+  const [mode, setMode] = useState<"cur" | "prev">(started ? "cur" : "prev");
+  const counts = weekSets(state.sessions, state.templates, state.exercises, mode === "cur" ? monday : prevMonday);
+  const usual = typicalSets(state.sessions, state.templates, state.exercises, today);
+  const behind = usual ? behindMuscles(usual.counts) : [];
+  // Les petits groupes ne s'affichent que s'ils ont travaillé : les autres suffisent souvent pour eux.
+  const rows = MUSCLES.filter((m) => m !== "Cardio" && (counts[m] || !SMALL_MUSCLES.includes(m)))
     .map((m) => ({ m, n: counts[m] ?? 0 }))
     .sort((a, b) => b.n - a.n);
-  const forgot = rows.filter((r) => !r.n && !SMALL_MUSCLES.includes(r.m)).map((r) => r.m.toLowerCase());
+  /** Le chiffre affiché : la barre le suit, sinon « 10 séries » s'arrêterait juste avant le trait. */
+  const sets = (n: number) => (n ? Math.max(1, Math.round(n)) : 0);
+  const scale = Math.max(WEEK_SETS, ...rows.map((r) => sets(r.n)));
+  const forgot = rows.filter((r) => !r.n).map((r) => r.m.toLowerCase());
   const line =
-    mode === "cur" && !thisWeek.length
+    mode === "cur" && !started
       ? "Rien encore cette semaine. Ta prochaine séance ouvre le compteur."
       : forgot.length
         ? `Rien pour : ${forgot.slice(0, 4).join(", ")}${forgot.length > 4 ? ", et le reste" : ""}.`
         : "Rien d'oublié. Tout le corps y est passé.";
-  const label = (n: number) => (n ? `${Math.max(1, Math.round(n))} ${Math.round(n) > 1 ? "séries" : "série"}` : "rien");
+  const label = (n: number) => (n ? plural(sets(n), "série", "séries") : "rien");
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
@@ -510,20 +478,51 @@ function Muscles() {
       <div className="flex items-start gap-3.5">
         <BodyMap counts={counts} width={150} label={`Carte du corps : ${rows.filter((r) => r.n).map((r) => `${r.m} ${label(r.n)}`).join(", ") || "rien"}.`} />
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          {rows.slice(0, 6).map((r) => (
+          {rows.map((r) => (
             <div key={r.m} className="flex flex-col gap-0.5">
               <div className="flex justify-between gap-1.5 text-[13px]">
                 <span className="font-semibold">{r.m}</span>
                 <span className="text-texte-2">{label(r.n)}</span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-[3px] bg-surface-2">
-                <div className="h-1.5 rounded-[3px] bg-accent" style={{ width: `${Math.round((r.n / max) * 100)}%` }} />
+              <div className="relative h-1.5">
+                <div className="h-1.5 overflow-hidden rounded-[3px] bg-surface-2">
+                  <div className="h-1.5 rounded-[3px] bg-accent" style={{ width: `${Math.round((sets(r.n) / scale) * 100)}%` }} />
+                </div>
+                {/* Le repère : un trait à 10 séries, au même endroit sur chaque barre. */}
+                <span aria-hidden="true" className="absolute -inset-y-0.5 w-0.5 -translate-x-full bg-texte" style={{ left: `${(WEEK_SETS / scale) * 100}%` }} />
               </div>
             </div>
           ))}
         </div>
       </div>
       <span className="affiche text-2xl">{line}</span>
+      <span className="text-[13px] text-texte-2">
+        Le trait : environ {WEEK_SETS} séries par semaine et par muscle, le repère pour prendre du muscle. Un muscle qui aide compte pour une demi-série.
+      </span>
+      {behind.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-carte border border-bordure bg-surface-1 p-4">
+          <h3 className="libelle m-0">À renforcer</h3>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="À renforcer">
+            {behind.map((b) => (
+              <button
+                key={b.muscle}
+                type="button"
+                className="chip"
+                aria-label={`${b.muscle}, ${b.sets ? plural(b.sets, "série", "séries") : "aucune série"} par semaine. Voir les exercices.`}
+                onClick={() => {
+                  useSeancesUi.setState({ tab: "exos", muscle: b.muscle, template: null });
+                  navigate("/seances");
+                }}
+              >
+                {b.muscle} · {b.sets}
+              </button>
+            ))}
+          </div>
+          <span className="text-[13px] text-texte-2">
+            {usual!.weeks > 1 ? `En moyenne sur tes ${usual!.weeks} dernières semaines d'entraînement` : "Sur ta dernière semaine d'entraînement"}. Touche un muscle pour voir ses exercices.
+          </span>
+        </div>
+      )}
     </section>
   );
 }

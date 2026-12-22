@@ -139,6 +139,18 @@ export async function clearAllLocalVerification(): Promise<void> {
   await clearLocalPhotos();
 }
 
+/** Redessine une image en JPEG, au plus `max` pixels de côté. Le lieu et la date cachés dans le fichier d'origine disparaissent. */
+export function shrinkImage(img: HTMLImageElement, max: number, quality: number): string | null {
+  const scale = Math.min(1, max / Math.max(img.width || 1, img.height || 1));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(img.width * scale));
+  canvas.height = Math.max(1, Math.round(img.height * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", quality);
+}
+
 /** Compresse une image côté client en vignette légère (640 px max, JPEG 0.72) pour rester sous ~40 Ko. */
 export function compressPhotoFile(file: File): Promise<string | null> {
   return new Promise((resolve) => {
@@ -151,15 +163,7 @@ export function compressPhotoFile(file: File): Promise<string | null> {
       img.onerror = () => resolve(src.length <= 120_000 ? src : null);
       img.onload = () => {
         try {
-          const max = 640;
-          const scale = Math.min(1, max / Math.max(img.width || 1, img.height || 1));
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.max(1, Math.round(img.width * scale));
-          canvas.height = Math.max(1, Math.round(img.height * scale));
-          const ctx = canvas.getContext("2d");
-          if (!ctx) return resolve(null);
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL("image/jpeg", 0.72));
+          resolve(shrinkImage(img, 640, 0.72));
         } catch {
           resolve(null);
         }

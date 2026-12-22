@@ -1,6 +1,6 @@
 import { PROFILE_KEYS, type ProfileKey } from "@/api/convert";
-import { deleteRows, saveProfile, toRows, upsertRows } from "@/api/remote";
-import type { Exercise, Memory, Session, Template, ThreadItem } from "@/domain/types";
+import { deleteRows, saveProfile, toRows, upsertRows, type Table } from "@/api/remote";
+import type { Exercise, Measure, Memory, Session, Template, ThreadItem } from "@/domain/types";
 import { setConditions, toast, useApp, type AppState } from "./app";
 
 /**
@@ -8,7 +8,6 @@ import { setConditions, toast, useApp, type AppState } from "./app";
  * Hors ligne, tout reste en file (les séances sont marquées « à synchroniser ») et part au retour du réseau.
  */
 
-type Table = "sessions" | "thread_items" | "memories" | "templates" | "custom_exercises";
 type Item = { id: string };
 
 const pick: Record<Table, (s: AppState) => Item[]> = {
@@ -17,6 +16,7 @@ const pick: Record<Table, (s: AppState) => Item[]> = {
   memories: (s) => s.memories,
   templates: (s) => s.templates,
   custom_exercises: (s) => s.exercises.filter((e) => e.own),
+  measurements: (s) => s.measures,
 };
 
 /** Ce qui a changé entre deux listes : éléments ajoutés ou modifiés, identifiants supprimés. */
@@ -36,8 +36,8 @@ interface Queue {
 
 const empty = (): Queue => ({
   profile: new Set(),
-  upserts: { sessions: new Map(), thread_items: new Map(), memories: new Map(), templates: new Map(), custom_exercises: new Map() },
-  deletes: { sessions: new Set(), thread_items: new Set(), memories: new Set(), templates: new Set(), custom_exercises: new Set() },
+  upserts: { sessions: new Map(), thread_items: new Map(), memories: new Map(), templates: new Map(), custom_exercises: new Map(), measurements: new Map() },
+  deletes: { sessions: new Set(), thread_items: new Set(), memories: new Set(), templates: new Set(), custom_exercises: new Set(), measurements: new Set() },
 });
 
 let queue = empty();
@@ -73,6 +73,9 @@ export function enqueue(next: AppState, prev: AppState) {
     changes++;
   }
 }
+
+/** Le compte ouvert sur cet appareil (null en démo ou sans connexion). */
+export const accountId = () => userId;
 
 /** Des changements attendent encore d'être envoyés (ou sont en cours d'envoi). */
 export const hasPending = () => pending() || sending !== null;
@@ -116,7 +119,9 @@ async function send() {
             ? (items as Session[]).map((x) => toRows.sessions(userId!, x))
             : t === "thread_items"
               ? (items as ThreadItem[]).map((x) => toRows.thread_items(userId!, x))
-              : (items as (Memory | Exercise)[]).map((x) => toRows.memories(userId!, x));
+              : t === "measurements"
+                ? (items as Measure[]).map((x) => toRows.measurements(userId!, x))
+                : (items as (Memory | Exercise)[]).map((x) => toRows.memories(userId!, x));
       await upsertRows(t, rows);
       await deleteRows(t, [...q.deletes[t]]);
     }
@@ -190,8 +195,8 @@ const TABLES = Object.keys(pick) as Table[];
 
 export const noPending = (): Pending => ({
   profile: [],
-  upserts: { sessions: [], thread_items: [], memories: [], templates: [], custom_exercises: [] },
-  deletes: { sessions: [], thread_items: [], memories: [], templates: [], custom_exercises: [] },
+  upserts: { sessions: [], thread_items: [], memories: [], templates: [], custom_exercises: [], measurements: [] },
+  deletes: { sessions: [], thread_items: [], memories: [], templates: [], custom_exercises: [], measurements: [] },
 });
 
 /** Identifiants en file ou en cours d'envoi : ils priment sur ce que dit le serveur. */
@@ -239,7 +244,7 @@ export function quietly(fn: () => void) {
   }
 }
 
-type Lists = Pick<AppState, "sessions" | "thread" | "memories" | "templates" | "exercises">;
+type Lists = Pick<AppState, "sessions" | "thread" | "memories" | "templates" | "exercises" | "measures">;
 export type Mergeable = Lists & Pick<AppState, ProfileKey>;
 
 function mergeList<T extends Item>(local: T[], remote: T[], upserts: string[], deletes: string[]): T[] {
@@ -263,6 +268,7 @@ export function mergeRemote<T extends Mergeable>(local: T, remote: Mergeable, p:
     ...profile,
     sessions: mergeList(local.sessions, remote.sessions, p.upserts.sessions, p.deletes.sessions),
     thread: mergeList(local.thread, remote.thread, p.upserts.thread_items, p.deletes.thread_items).sort((a, b) => a.at.localeCompare(b.at)),
+    measures: mergeList(local.measures, remote.measures, p.upserts.measurements, p.deletes.measurements),
     memories: mergeList(local.memories, remote.memories, p.upserts.memories, p.deletes.memories),
     templates: mergeList(local.templates, remote.templates, p.upserts.templates, p.deletes.templates),
     exercises: [...remote.exercises.filter((e) => !e.own), ...mergeList(own(local.exercises), own(remote.exercises), p.upserts.custom_exercises, p.deletes.custom_exercises)],

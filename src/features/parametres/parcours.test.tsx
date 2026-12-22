@@ -2,6 +2,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { applyTime, useApp } from "@/store/app";
+import { exportData } from "@/store/settings";
 import { renderApp } from "@/test/render";
 
 const click = (name: string | RegExp) => fireEvent.click(screen.getAllByRole("button", { name })[0]!);
@@ -86,6 +87,26 @@ describe("mode pause", () => {
     expect(s.sessions.filter((x) => x.date >= "2026-11-09" && x.status === "prevue")).toHaveLength(0);
     click("Reprendre maintenant");
     expect(useApp.getState().pause).toBeNull();
+  });
+});
+
+describe("mesures et photos du physique", () => {
+  it("Confidentialité dit où elles sont, et l'export contient les mesures", async () => {
+    renderApp("/parametres/confidentialite");
+    expect(screen.getByText("Poids et mensurations (optionnel)").parentElement).toHaveTextContent("Sur ton compte, tant qu'il existe. Jamais envoyés à l'IA.");
+    expect(screen.getByText("Photos du physique (optionnel)").parentElement).toHaveTextContent(/Sur cet appareil seulement/);
+    let file: Blob | null = null;
+    URL.createObjectURL = (b: Blob | MediaSource) => {
+      file = b as Blob;
+      return "blob:x";
+    };
+    exportData();
+    const text = await new Promise<string>((ok) => {
+      const r = new FileReader();
+      r.onload = () => ok(String(r.result));
+      r.readAsText(file!);
+    });
+    expect(JSON.parse(text).mesures).toEqual(useApp.getState().measures);
   });
 });
 

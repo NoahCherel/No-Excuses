@@ -15,6 +15,7 @@ export function Field({
   onEnter,
   big,
   maxLength,
+  max,
 }: {
   label: string;
   value: string;
@@ -24,7 +25,9 @@ export function Field({
   placeholder?: string;
   type?: string;
   autoComplete?: string;
-  inputMode?: "numeric" | "email" | "text";
+  inputMode?: "numeric" | "decimal" | "email" | "text";
+  /** Date la plus tardive acceptée (champ de type date). */
+  max?: string;
   onBlur?: () => void;
   onEnter?: () => void;
   big?: boolean;
@@ -53,7 +56,7 @@ export function Field({
       {multiline ? (
         <textarea rows={2} {...common} />
       ) : (
-        <input type={type} autoComplete={autoComplete} inputMode={inputMode} maxLength={maxLength} {...common} />
+        <input type={type} autoComplete={autoComplete} inputMode={inputMode} maxLength={maxLength} max={max} {...common} />
       )}
       {error && (
         <span id={errId} role="alert" className="text-[13px] text-echec">

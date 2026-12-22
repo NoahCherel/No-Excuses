@@ -25,6 +25,7 @@ export function toSnapshot(s: AppState): Snapshot {
     notifications: s.notifications,
     verification: s.verification,
     memories: s.memories,
+    measures: s.measures,
     // L'affichage progressif d'une réponse ne survit pas à la fermeture.
     thread: s.thread.map((t) => (t.kind === "coach" && t.shown != null ? { ...t, shown: undefined } : t)),
     templates: s.templates,

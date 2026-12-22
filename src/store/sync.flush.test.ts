@@ -83,3 +83,20 @@ describe("supprimer puis annuler pendant une coupure", () => {
     expect(server.sessions.has(x.id)).toBe(false);
   });
 });
+
+describe("mesures du corps", () => {
+  it("partent dans leur table, et une mesure supprimée y est supprimée", async () => {
+    const { upsertRows, deleteRows } = await import("@/api/remote");
+    server.down = null;
+    saveProfile.mockResolvedValue();
+    useApp.setState({ measures: [] });
+    startSync("u");
+    const m = { id: "m-2026-11-09", date: "2026-11-09", values: { poids: 77 } };
+    useApp.setState({ measures: [m] });
+    await flush();
+    expect(upsertRows).toHaveBeenCalledWith("measurements", [{ user_id: "u", id: m.id, date: m.date, data: m }]);
+    useApp.setState({ measures: [] });
+    await flush();
+    expect(deleteRows).toHaveBeenCalledWith("measurements", [m.id]);
+  });
+});

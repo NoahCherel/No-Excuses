@@ -83,6 +83,14 @@ describe("cycle du compte", () => {
     expect(now.at(-1)).toMatchObject({ id: "perso-1", own: true });
   });
 
+  it("copie d'avant les mesures : l'app s'ouvre, sans mesure", async () => {
+    const { measures: _none, ...old } = mockSnapshot();
+    h.disk = { uid: "u1", snapshot: old, pending: { profile: [], upserts: {}, deletes: {} } };
+    h.offline = true;
+    await bootAccount();
+    expect(useApp.getState().measures).toEqual([]);
+  });
+
   it("un autre compte se connecte : rien de l'ancien ne reste", async () => {
     h.disk = { uid: "u1", snapshot: mockSnapshot(), pending: { profile: ["coach"], upserts: {}, deletes: {} } };
     h.uid = "u2";

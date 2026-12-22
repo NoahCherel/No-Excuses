@@ -9,7 +9,7 @@ import { addDays, daysBetween, instantDate, isoWeek, weekday, weekStart } from "
 import { DAY_SHORT, MONTH_LONG, MONTH_SHORT, capitalize, formatDate, formatTime } from "@/domain/format";
 import { statusMeta } from "@/domain/status";
 import { doneDays } from "@/domain/today";
-import type { Session } from "@/domain/types";
+import type { Muscle, Session } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { openSheet, setConditions, useApp } from "@/store/app";
 import { useStats } from "@/store/derived";
@@ -26,7 +26,9 @@ export const useSeancesUi = create<{
   week: number;
   month: number;
   template: string | null;
-}>(() => ({ tab: "cal", view: null, week: 0, month: 0, template: null }));
+  /** Muscle demandé depuis un autre écran : la bibliothèque s'ouvre filtrée dessus, une fois. */
+  muscle: Muscle | null;
+}>(() => ({ tab: "cal", view: null, week: 0, month: 0, template: null, muscle: null }));
 
 const isDesktop = () => typeof window !== "undefined" && !!window.matchMedia?.("(min-width: 1024px)").matches;
 

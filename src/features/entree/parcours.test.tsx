@@ -72,6 +72,7 @@ describe("parcours 1 : premier lancement", () => {
       [2, "20:00"],
     ]);
     expect(s.coach.personality).toBe("mentor");
+    expect(s.measures).toEqual([]);
     expect(screen.getByText(/Sam\. 2 séances par semaine : lundi, mercredi, 20 h\. C'est toi qui l'as signé\./)).toBeInTheDocument();
     click("Pas de routine");
     expect(useApp.getState().memories[0]?.text).toBe("A lâché ses abonnements précédents au bout d'un mois, faute de routine");

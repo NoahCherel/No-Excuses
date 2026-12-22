@@ -28,6 +28,7 @@ import type {
   HourMinute,
   Instant,
   IsoDate,
+  Measure,
   Memory,
   NotificationSettings,
   PausePeriod,
@@ -63,6 +64,8 @@ export interface Undo {
   durationMin: number;
   /** Mémoire du coach, quand l'action l'a touchée (observation oubliée). */
   memories?: Memory[];
+  /** Mesures du corps, quand l'action les a touchées. */
+  measures?: Measure[];
 }
 
 export interface Banner {
@@ -121,6 +124,8 @@ export interface AppState {
   notifications: NotificationSettings;
   verification: Snapshot["verification"];
   memories: Memory[];
+  /** Poids et mensurations, facultatifs. Sur le compte, jamais envoyés à l'IA. */
+  measures: Measure[];
   thread: ThreadItem[];
   templates: Template[];
   exercises: Exercise[];
@@ -182,6 +187,8 @@ function fromSnapshot(s: Snapshot): Omit<AppState, "conditions"> {
     notifications: s.notifications,
     verification: s.verification,
     memories: s.memories,
+    // Une copie locale d'avant cette version n'en a pas.
+    measures: s.measures ?? [],
     thread: s.thread,
     templates: s.templates,
     exercises: s.exercises,
@@ -304,6 +311,7 @@ export function undo() {
     pause: t.undo!.pause,
     pauses: t.undo!.pauses,
     profile: { ...s.profile, durationMin: t.undo!.durationMin },
+    ...(t.undo!.measures ? { measures: t.undo!.measures } : {}),
     toast: null,
     interpDone: false,
   }));

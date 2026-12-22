@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PROGRAMS } from "@/data/programs";
 import { chatMessages, cleanLongReply, cleanReply, parseCoachReply, sanitizeCoachRequest, systemPrompt, type CoachRequest } from "./coach";
 
 const req: CoachRequest = {
@@ -130,5 +131,12 @@ describe("coach IA", () => {
       expect(out!.history).toHaveLength(10);
       expect(out!.history[0]!.content).toHaveLength(1000);
     });
+  });
+});
+
+describe("programmes prêts", () => {
+  it("le coach les reçoit tous, aucun n'est coupé", () => {
+    const programs = PROGRAMS.map((p) => `${p.id} | ${p.name} | ${p.pitch}`);
+    expect(sanitizeCoachRequest({ message: "Un programme ?", programs })!.programs).toEqual(programs);
   });
 });
