@@ -5,12 +5,12 @@ import { Chips } from "@/components/Choices";
 import { BodyMap, ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { StatusBadge, StatusIconGlyph } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { exerciseOf, kg, muscleCounts, MUSCLES } from "@/domain/content";
+import { exerciseOf, hardestOf, kg, loadText, muscleCounts, MUSCLES } from "@/domain/content";
 import { addDays, instantDate, isoWeek, weekday, weekStart } from "@/domain/dates";
 import { statusMeta } from "@/domain/status";
 import { capitalize, DAY_LONG, endDot, formatDate, formatDayMonth, formatDecimal, formatPercent, formatTime, MONTH_LONG } from "@/domain/format";
 import { heldOnPlannedDay } from "@/domain/attendance";
-import { bestEstimated1RM } from "@/domain/progression";
+import { bestEstimated1RM, loadTrend } from "@/domain/progression";
 import { kpis, loadSeries, lockerVerdict, monthlyAttendance, periodLocker, periodSessions, periodWeeks, rateTone, rollingAttendance, sessionLine, type ListFilter, type Period } from "@/domain/history";
 import type { Session } from "@/domain/types";
 import { cn } from "@/lib/utils";
@@ -527,8 +527,9 @@ function Progression() {
   const t = tpl === OTHERS ? null : (state.templates.find((x) => x.id === tpl) ?? state.templates[0]);
   const ids = (t ? t.items.map((i) => i.exerciseId) : others).filter((id, k, a) => loads[id] && a.indexOf(id) === k);
   const id = ex && ids.includes(ex) ? ex : ids[0];
-  const series = id ? loadSeries(id, loads, state.sessions, monday) : [];
   const e = id ? exerciseOf(id, state.exercises) : null;
+  const series = id ? loadSeries(id, loads, state.sessions, monday, e?.assisted) : [];
+  const trend = e ? loadTrend(e, series) : null;
   const oneRm = id ? bestEstimated1RM(state.sessions, state.exercises, id) : null;
   const min = Math.min(...series);
   const max = Math.max(...series);
@@ -555,9 +556,9 @@ function Progression() {
             <ExerciseMedia exercise={e} width={84} />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="font-semibold">{e.name}</span>
-              <span className="affiche text-[40px] text-accent">{kg(series.at(-1)!)}</span>
+              <span className="affiche text-[40px] text-accent">{loadText(e, series.at(-1)!)}</span>
               <span className="text-[13px] text-texte-2">
-                {series.at(-1)! > series[0]! ? `+ ${kg(series.at(-1)! - series[0]!)} depuis S${first}` : `Stable depuis S${first}`} · meilleure charge : {kg(max)}
+                {capitalize(trend!.text)} depuis S{first} · {e.assisted ? "le moins d'aide" : "meilleure charge"} : {kg(hardestOf(e, series))}
                 {oneRm ? ` · 1RM estimé : ${kg(oneRm)}` : ""}
               </span>
             </div>
@@ -579,9 +580,9 @@ function Progression() {
           />
           <div className="flex flex-col">
             {ids.map((x) => {
-              const s = loadSeries(x, loads, state.sessions, monday);
-              const d = s.at(-1)! - s[0]!;
               const xe = exerciseOf(x, state.exercises);
+              const s = loadSeries(x, loads, state.sessions, monday, xe.assisted);
+              const d = loadTrend(xe, s);
               return (
                 <button
                   key={x}
@@ -596,7 +597,7 @@ function Progression() {
                   <ExerciseMedia exercise={xe} width={46} />
                   <span className="min-w-0 flex-1 text-[15px] font-semibold">{xe.name}</span>
                   <span className="affiche text-xl whitespace-nowrap">{kg(s.at(-1)!)}</span>
-                  <span className={cn("w-[62px] text-right text-[13px] whitespace-nowrap", d > 0 ? "text-accent" : "text-texte-2")}>{d > 0 ? `+ ${kg(d)}` : "stable"}</span>
+                  <span className={cn("w-[62px] text-right text-[13px] whitespace-nowrap", d.better ? "text-accent" : "text-texte-2")}>{d.text}</span>
                 </button>
               );
             })}

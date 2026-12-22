@@ -51,6 +51,8 @@ export const R = {
   askNope: "Dis-moi pourquoi. Une vraie contrainte, ou tu lâches cette séance ?",
   sick: "Malade, ça ne se discute pas. Tu ne t'entraînes pas ce soir. Je marque la séance comme excusée, ta série ne bouge pas. D'accord ?",
   hurt: "Blessé, on arrête là. Pas d'entraînement, et montre ça à un professionnel de santé si ça dure. Je marque la séance comme excusée. D'accord ?",
+  unsure: "Douleur, ou juste difficile ? Si ça fait mal, on arrête là.",
+  distress: "Là, la séance passe après. Parle à quelqu'un aujourd'hui : un proche, ton médecin, ou le 3114, gratuit, jour et nuit. Je peux tout mettre en pause. Tu veux ?",
   healthNothingToCancel: "Santé d'abord. Rien à annuler aujourd'hui. Repose-toi, et si ça dure, on met l'app en pause.",
   thirdExcused: (rank: number) =>
     `Santé d'abord, toujours. C'est ta ${rank === 3 ? "troisième" : `${rank}e`} séance excusée en 30 jours. Tu me dis ce qui se passe ? Si ça dure, la pause est faite pour ça.`,

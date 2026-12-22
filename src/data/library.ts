@@ -194,6 +194,9 @@ const CARDIO: Row[] = [
   ["brp", "Cordes ondulatoires", "Cardio", ["Épaules"], "Cardio", 1, 0, "Genoux fléchis, dos droit. Vagues courtes et rapides, sans arrêt."],
 ];
 
+/** Machines où la charge soulage au lieu de peser. */
+const ASSISTED = new Set(["tra"]);
+
 const make = (kind: Exercise["kind"]) => (r: Row): Exercise => ({
   id: r[0],
   name: r[1],
@@ -203,6 +206,7 @@ const make = (kind: Exercise["kind"]) => (r: Row): Exercise => ({
   kind,
   level: r[5],
   ...(r[6] ? { refKg: r[6] } : {}),
+  ...(ASSISTED.has(r[0]) ? { assisted: true } : {}),
   tip: r[7],
 });
 

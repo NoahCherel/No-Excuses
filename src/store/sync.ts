@@ -127,10 +127,11 @@ async function send() {
     if (s.sessions.some((x) => x.pendingSync)) useApp.setState((x) => ({ sessions: x.sessions.map((y) => (y.pendingSync ? { ...y, pendingSync: false } : y)) }));
   } catch {
     sending = null;
-    // Remet en file, et réessaie un peu plus tard.
+    // Remet en file, et réessaie un peu plus tard. Un changement fait pendant l'envoi est plus récent : il l'emporte,
+    // sinon une séance supprimée puis rendue (« Annuler ») repartirait en suppression.
     for (const t of Object.keys(q.upserts) as Table[]) {
-      for (const [id, x] of q.upserts[t]) if (!queue.upserts[t].has(id)) queue.upserts[t].set(id, x);
-      for (const id of q.deletes[t]) queue.deletes[t].add(id);
+      for (const [id, x] of q.upserts[t]) if (!queue.upserts[t].has(id) && !queue.deletes[t].has(id)) queue.upserts[t].set(id, x);
+      for (const id of q.deletes[t]) if (!queue.upserts[t].has(id)) queue.deletes[t].add(id);
     }
     for (const k of q.profile) queue.profile.add(k);
     failures++;

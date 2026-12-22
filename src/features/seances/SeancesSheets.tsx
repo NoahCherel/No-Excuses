@@ -10,6 +10,7 @@ import { addDays, instant, instantDate, minutesBetween, minutesToTime, timeToMin
 import { capitalize, DAY_LONG, endDot, formatDate, formatDuration, formatTime } from "@/domain/format";
 import { lastPerf } from "@/domain/progression";
 import { statusMeta } from "@/domain/status";
+import { suggestedTime } from "@/domain/today";
 import type { Exercise, HourMinute, Intensity, PlanItem, Weekday } from "@/domain/types";
 import { addExtra, askConfirm, closeSheet, logDoneExtra, openSheet, sessionById, toast, useApp, type SheetState } from "@/store/app";
 import {
@@ -139,12 +140,17 @@ export function MoveAllSheet({ sheet }: { sheet: SheetState }) {
 /** Séance exceptionnelle sur un jour précis (depuis le calendrier). */
 export function AddDaySheet({ sheet }: { sheet: SheetState }) {
   const date = sheet.date as string;
-  const [time, setTime] = useState<HourMinute>(weekday(date) >= 5 ? "10:00" : "19:30");
+  const now = useApp((s) => s.now);
+  const [time, setTime] = useState<HourMinute>(() => suggestedTime(date, now) ?? "23:00");
+  const past = instant(date, time) <= now;
   return (
     <Sheet open onClose={closeSheet} title="Séance exceptionnelle">
       <p className="m-0 text-[15px] text-texte-2">{capitalize(formatDate(date))}. Elle compte comme une séance prévue.</p>
       <Stepper label="Heure" value={formatTime(time)} onMinus={() => setTime(step30(time, -30))} onPlus={() => setTime(step30(time, 30))} minusLabel="30 minutes plus tôt" plusLabel="30 minutes plus tard" />
-      <Button onClick={() => addExtra(date, time)}>Ajouter la séance</Button>
+      {past && <Note>Cette heure est déjà passée. Choisis plus tard.</Note>}
+      <Button disabled={past} onClick={() => addExtra(date, time)}>
+        Ajouter la séance
+      </Button>
     </Sheet>
   );
 }
@@ -365,7 +371,7 @@ export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
                   onPlus={() => up({ reps: Math.min(30, (it.reps ?? 10) + 1) })}
                 />
                 <Stepper
-                  label="Charge"
+                  label={e.assisted ? "Aide" : "Charge"}
                   value={it.weightKg ? kg(it.weightKg) : "Poids du corps"}
                   raw={it.weightKg ?? 0}
                   onType={(n) => up({ weightKg: Math.min(300, Math.max(0, Math.round(n * 4) / 4)) })}

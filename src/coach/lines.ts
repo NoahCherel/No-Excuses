@@ -1,7 +1,8 @@
+import { loadText } from "@/domain/content";
 import { addMinutes, instant, instantTime, minutesBetween, weekday } from "@/domain/dates";
 import { capitalize, DAY_LONG, endDot, formatDate, formatDuration, formatTime } from "@/domain/format";
 import type { ReminderPhase } from "@/domain/today";
-import type { ConstraintMotive, Instant, IsoDate, ReminderKey, Session, Tone } from "@/domain/types";
+import type { ConstraintMotive, Exercise, Instant, IsoDate, ReminderKey, Session, Tone } from "@/domain/types";
 
 /**
  * Répliques du coach, préécrites : utilisées sur l'accueil, l'interpellation et les notifications,
@@ -78,9 +79,14 @@ export function sundayNotification(held: number, goal: number, streak = 0): Noti
   };
 }
 
-/** Fréquence Soutenue : rappel la veille à 20 h. */
-export function eveSessionNotification(s: Session, tone: Tone = "direct"): Notification {
+/** Rappel la veille à 20 h. `silenced` : séance du matin, le rappel du jour même tombe dans la plage silencieuse. */
+export function eveSessionNotification(s: Session, tone: Tone = "direct", silenced = false): Notification {
   const h = formatTime(s.time);
+  if (silenced) {
+    if (tone === "pose") return { title: `Demain, ${h}.`, body: "Je ne t'écris pas la nuit. Tu prépares ton sac et ton réveil ce soir ?" };
+    if (tone === "sansfiltre") return { title: `Demain, ${h}.`, body: "Pas de rappel la nuit, donc pas d'excuse au réveil. Sac prêt, réveil réglé ?" };
+    return { title: `Demain, ${h}.`, body: "Je ne t'écris pas la nuit. Ton sac est prêt, ton réveil est réglé ?" };
+  }
   if (tone === "pose") return { title: `Demain, ${h}.`, body: "Pense à préparer ton sac ce soir." };
   if (tone === "sansfiltre") return { title: `Demain, ${h}.`, body: "Sac prêt ce soir. Zéro excuse demain." };
   return { title: `Demain, ${h}.`, body: "Prépare ton sac ce soir, pas de négociation demain." };
@@ -89,6 +95,11 @@ export function eveSessionNotification(s: Session, tone: Tone = "direct"): Notif
 /** Veille de fin de pause (19 h) : unique message envoyé pendant une pause. */
 export function pauseResumeEveNotification(until: IsoDate): Notification {
   return { title: "Reprise demain.", body: `Ta pause s'arrête le ${endDot(formatDate(until))} Séances et relances reprennent.` };
+}
+
+/** Charge jamais atteinte : récapitulatif et message de fin de séance. */
+export function recordLine(e: Pick<Exercise, "name" | "assisted">, weightKg: number): string {
+  return `${e.name} : ${loadText(e, weightKg)}. ${e.assisted ? "Tu n'en avais jamais eu aussi peu." : "Tu n'avais jamais mis autant."}`;
 }
 
 /* ---------- Accueil : réplique du haut, selon la situation ---------- */

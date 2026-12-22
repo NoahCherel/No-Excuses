@@ -143,6 +143,8 @@ export interface Exercise {
   level: 1 | 2 | 3;
   /** Charge de référence (niveau intermédiaire), en kg : sert à recaler les charges et à en proposer une. */
   refKg?: number;
+  /** La charge est une aide (tractions assistées) : moins il y en a, plus c'est dur. */
+  assisted?: boolean;
   tip: string;
   own?: boolean;
   media?: ExerciseMediaRef;

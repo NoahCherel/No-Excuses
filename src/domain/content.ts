@@ -12,6 +12,20 @@ export function kg(w: number): string {
   return `${(Math.round(w * 10) / 10).toString().replace(".", ",")} kg`;
 }
 
+type Load = Pick<Exercise, "assisted">;
+
+/** « 62,5 kg », ou « 30 kg d'aide » quand la charge soulage. */
+export const loadText = (e: Load, w: number): string => (e.assisted ? `${kg(w)} d'aide` : kg(w));
+
+/** « à 60 kg », « avec 30 kg d'aide » */
+export const withLoad = (e: Load, w: number): string => (e.assisted ? `avec ${loadText(e, w)}` : `à ${kg(w)}`);
+
+/** Vrai si `a` est plus dur que `b` : plus lourd, ou avec moins d'aide. */
+export const isHarder = (e: Load, a: number, b: number): boolean => (e.assisted ? a < b : a > b);
+
+/** La charge la plus dure d'une liste. */
+export const hardestOf = (e: Load, list: number[]): number => list.reduce((m, w) => (isHarder(e, w, m) ? w : m));
+
 export function exercisesLabel(n: number): string {
   return `${n} exercice${n > 1 ? "s" : ""}`;
 }
@@ -26,7 +40,7 @@ export function exerciseOf(id: string, library: Exercise[]): Exercise {
 export function dose(item: PlanItem, e: Exercise): string {
   if (e.kind === "cardio") return `${item.minutes ?? 15} min · ${(item.intensity ?? "Modéré").toLowerCase()}`;
   if (e.kind === "temps") return `${item.sets ?? 3} × ${item.seconds ?? 45} s`;
-  return `${item.sets ?? 3} × ${item.reps ?? 10}${item.weightKg ? ` · ${kg(item.weightKg)}` : ""}`;
+  return `${item.sets ?? 3} × ${item.reps ?? 10}${item.weightKg ? ` · ${loadText(e, item.weightKg)}` : ""}`;
 }
 
 /** Durée estimée : 3 min par série de force, 1 min 30 par série chronométrée, le cardio à sa durée. Arrondie à 5 min. */
@@ -102,7 +116,10 @@ export function planState(p: ProposedPlan): string {
 export function adjustmentNotes(p: SessionPlan, library: Exercise[]): string[] {
   return p.items
     .filter((i) => i.why && i.previousWeightKg != null && i.weightKg != null)
-    .map((i) => `${exerciseOf(i.exerciseId, library).name} : ${kg(i.weightKg!)} au lieu de ${kg(i.previousWeightKg!)}. ${i.why}.`);
+    .map((i) => {
+      const e = exerciseOf(i.exerciseId, library);
+      return `${e.name} : ${loadText(e, i.weightKg!)} au lieu de ${kg(i.previousWeightKg!)}. ${i.why}.`;
+    });
 }
 
 /** Saisie préremplie : une ligne par série (le cardio en une seule). */
@@ -125,6 +142,12 @@ export function muscleCounts(items: PlanItem[], library: Exercise[], log?: SetLo
     for (const m of e.secondary) cnt[m] = (cnt[m] ?? 0) + n / 2;
   });
   return cnt;
+}
+
+/** Une charge plus dure que tout ce qui a été tenu avant. Sans historique, pas de record. */
+export function isRecord(e: Load, weight: number, before: number[] = []): boolean {
+  const known = e.assisted ? before : before.filter((w) => w > 0);
+  return known.length > 0 && isHarder(e, weight, hardestOf(e, known));
 }
 
 export interface Recap {
@@ -160,11 +183,12 @@ export function recap(p: SessionPlan, log: SetLog[][], library: Exercise[], best
         if (!work.length) {
           summary = `${d.length} série${d.length > 1 ? "s" : ""} d'échauffement`;
         } else {
-          const top = work.reduce((m, q) => ((q.weightKg ?? 0) > (m.weightKg ?? 0) || ((q.weightKg ?? 0) === (m.weightKg ?? 0) && (q.reps ?? 0) > (m.reps ?? 0)) ? q : m), work[0]!);
-          for (const q of work) volume += (q.reps ?? 0) * (q.weightKg ?? 0);
-          summary = `${work.length} série${work.length > 1 ? "s" : ""} · ${top.reps} × ${top.weightKg ? kg(top.weightKg) : "poids du corps"}`;
-          const prev = Math.max(0, ...(best[e.id] ?? []));
-          if (prev && (top.weightKg ?? 0) > prev) records.push({ exerciseId: e.id, name: e.name, weight: top.weightKg!, previous: prev });
+          const w = (q: SetLog) => q.weightKg ?? 0;
+          const top = work.reduce((m, q) => (isHarder(e, w(q), w(m)) || (w(q) === w(m) && (q.reps ?? 0) > (m.reps ?? 0)) ? q : m), work[0]!);
+          // Une aide n'est pas un poids soulevé : elle reste hors du volume.
+          if (!e.assisted) for (const q of work) volume += (q.reps ?? 0) * w(q);
+          summary = `${work.length} série${work.length > 1 ? "s" : ""} · ${top.reps} × ${w(top) ? loadText(e, w(top)) : "poids du corps"}`;
+          if (isRecord(e, w(top), best[e.id])) records.push({ exerciseId: e.id, name: e.name, weight: w(top), previous: hardestOf(e, best[e.id]!) });
         }
       }
     }

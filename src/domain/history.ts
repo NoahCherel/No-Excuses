@@ -1,3 +1,4 @@
+import { hardestOf } from "./content";
 import { attendance, weekSummary, weeksSinceSignup, type WeekSummary } from "./attendance";
 import { addDays, instantDate, isoWeek, weekday, weekStart } from "./dates";
 import { excuseLocker, type Locker } from "./excuses";
@@ -152,17 +153,17 @@ export function sessionLine(s: Session, all: Session[]): string {
 }
 
 /** Progression d'un exercice : charges des semaines passées, plus la meilleure charge saisie cette semaine. */
-export function loadSeries(id: string, loads: Record<string, number[]>, sessions: Session[], from: IsoDate): number[] {
+export function loadSeries(id: string, loads: Record<string, number[]>, sessions: Session[], from: IsoDate, assisted = false): number[] {
   const series = (loads[id] ?? []).slice();
-  let best = 0;
+  const week: number[] = [];
   for (const s of sessions) {
     if (s.status !== "terminee" || !s.plan || !s.log || s.date < from) continue;
     s.plan.items.forEach((it, k) => {
       if (it.exerciseId !== id) return;
-      for (const q of s.log![k] ?? []) if (q.done && !q.warmup && (q.weightKg ?? 0) > best) best = q.weightKg ?? 0;
+      for (const q of s.log![k] ?? []) if (q.done && !q.warmup) week.push(q.weightKg ?? 0);
     });
   }
-  if (best && series.length) series.push(best);
+  if (week.length && series.length) series.push(hardestOf({ assisted }, week));
   return series;
 }
 

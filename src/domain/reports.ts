@@ -83,6 +83,8 @@ export function applyReport(
     reasonText: req.reasonText,
     extra: s.extra,
     templateId: s.templateId,
+    // Le contenu préparé suit la séance.
+    ...(s.plan ? { plan: s.plan } : {}),
   };
   return { ok: true, trace: res.session, created };
 }

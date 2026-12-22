@@ -101,7 +101,8 @@ export interface WeekGoal {
 }
 
 /**
- * Objectif d'une semaine. Semaine d'inscription : les séances restantes au programme.
+ * Objectif d'une semaine. Semaine d'inscription : les séances restantes au programme ; le jour même ne compte
+ * que si sa séance existe (inscrit après l'heure, elle n'a jamais été créée).
  * Les jours du programme en pause et les séances excusées réduisent l'objectif.
  */
 export function weekGoal(week: IsoDate, sessions: Session[], ctx: CalendarContext): WeekGoal {
@@ -114,7 +115,7 @@ export function weekGoal(week: IsoDate, sessions: Session[], ctx: CalendarContex
   const paused = days.length > 0 && live.length === 0;
 
   let goal = monday === signupWeek
-    ? Math.min(baseGoal(monday, ctx), live.filter((d) => daysBetween(ctx.signupDate, d) >= 0).length)
+    ? Math.min(baseGoal(monday, ctx), live.filter((d) => d > ctx.signupDate || (d === ctx.signupDate && sessions.some((s) => s.date === d && !s.extra))).length)
     : baseGoal(monday, ctx) - (days.length - live.length);
 
   const excused = sessions.filter((s) => s.status === "excusee" && inRange(s.date, monday, addDays(monday, 6))).length;

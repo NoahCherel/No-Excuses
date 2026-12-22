@@ -1,7 +1,8 @@
 import { addDays, addMinutes, instant, instantDate, instantTime, isBefore, timeToMinutes, weekday } from "./dates";
 import { materializeWeek } from "./program";
 import { isHeld } from "./status";
-import type { HourMinute, Instant, IsoDate, NotificationSettings, PausePeriod, ProgramDay, ReminderKey, ReminderStep, Session } from "./types";
+import { sortSessions } from "./today";
+import type { Frequency, HourMinute, Instant, IsoDate, NotificationSettings, PausePeriod, ProgramDay, ReminderKey, ReminderStep, Session } from "./types";
 
 /**
  * Relances (docs/BRIEF.md, « Réglage des notifications » et « Notifications à maquetter »).
@@ -50,14 +51,39 @@ export function canSendPauseEve(at: Instant, ctx: SendContext): boolean {
   return canSendAt(at, ctx, true);
 }
 
+/** Séance du matin : son rappel tomberait dans la plage silencieuse. Sans la veille, elle passerait manquée sans un mot. */
+function reminderSilenced(s: Session, settings: NotificationSettings): boolean {
+  const step = settings.scenario.find((r) => r.key === "rappel");
+  if (!step?.enabled || settings.mutedWeekdays.includes(weekday(s.date))) return false;
+  return inQuietHours(instantTime(addMinutes(instant(s.date, s.time), step.offsetMin)), settings.quietFrom, settings.quietTo);
+}
+
+export interface EveReminder {
+  session: Session;
+  /** Son rappel du jour même ne partira pas : la veille le remplace. */
+  silenced: boolean;
+}
+
 /**
- * Séance de demain pour la relance de la veille (fréquence Soutenue), seulement si elle est encore prévue.
+ * Relance de la veille, à 20 h, pour une séance de demain encore prévue : en fréquence Soutenue, ou quand le rappel
+ * du jour même tomberait dans la plage silencieuse (séance du matin).
  * Le programme ne sert que si la semaine de demain n'existe pas encore : une séance excusée,
  * reportée ou déplacée ne revient jamais par lui.
  */
-export function eveSession(sessions: Session[], program: ProgramDay[], pauses: PausePeriod[], day: IsoDate, signupDate?: IsoDate): Session | undefined {
+export function eveReminder(
+  sessions: Session[],
+  program: ProgramDay[],
+  pauses: PausePeriod[],
+  day: IsoDate,
+  opts: { frequency: Frequency; settings: NotificationSettings; signupDate?: IsoDate },
+): EveReminder | null {
   const tomorrow = addDays(day, 1);
-  return materializeWeek(program, sessions, `${tomorrow}T00:00`, pauses, signupDate).find((s) => s.date === tomorrow && s.status === "prevue");
+  const list = sortSessions(materializeWeek(program, sessions, `${tomorrow}T00:00`, pauses, opts.signupDate).filter((s) => s.date === tomorrow && s.status === "prevue"));
+  for (const session of list) {
+    const silenced = reminderSilenced(session, opts.settings);
+    if (silenced || opts.frequency === "soutenue") return { session, silenced };
+  }
+  return null;
 }
 
 export interface SentReminder {

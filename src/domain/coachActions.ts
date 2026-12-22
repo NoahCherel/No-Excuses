@@ -1,7 +1,7 @@
-import { dose, EQUIPMENTS, exerciseOf, kg, MUSCLES } from "./content";
+import { dose, EQUIPMENTS, exerciseOf, kg, loadText, MUSCLES } from "./content";
 import { instant, minutesBetween } from "./dates";
 import { DAY_LONG, formatDate, formatTime } from "./format";
-import { calibrateTemplates, loadFactor, roundLoad, startItem } from "./progression";
+import { calibrateTemplates, easierLoad, loadFactor, startItem } from "./progression";
 import { addExerciseInWorkout, addSet, removeExerciseInWorkout, removeSet, setNote, setOne, setRemaining, swapInWorkout, toggleSuperset, toggleWarmup } from "./workout";
 import type { Demand, Exercise, Frequency, HourMinute, Instant, IsoDate, NotificationSettings, Personality, PlanItem, ProgramDay, Session, SessionPlan, Template, Tone, Weekday } from "./types";
 
@@ -235,7 +235,7 @@ export function lighten(items: PlanItem[], library: Exercise[]): PlanItem[] {
     if (e.kind === "cardio") return { ...it, minutes: Math.max(5, Math.round(((it.minutes ?? 15) * 0.8) / 5) * 5) };
     const sets = it.sets ?? 3;
     if (sets > 3 || e.kind === "temps") return { ...it, sets: Math.max(2, sets - 1) };
-    return it.weightKg ? { ...it, weightKg: roundLoad(it.weightKg * 0.9) } : { ...it, sets: Math.max(2, sets - 1) };
+    return it.weightKg ? { ...it, weightKg: easierLoad(e, it.weightKg, 10) } : { ...it, sets: Math.max(2, sets - 1) };
   });
 }
 
@@ -518,7 +518,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
               const old = before.items[j]!;
               if (it.weightKg === old.weightKg) return;
               touched = true;
-              lines.push(`${name(it.exerciseId)} : ${kg(old.weightKg ?? 0)} → ${kg(it.weightKg ?? 0)}`);
+              lines.push(`${name(it.exerciseId)} : ${kg(old.weightKg ?? 0)} → ${loadText(exerciseOf(it.exerciseId, library), it.weightKg ?? 0)}`);
             });
             if (touched) changed.push({ id: t.id, items: t.items });
           });

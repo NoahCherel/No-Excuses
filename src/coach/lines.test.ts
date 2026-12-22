@@ -11,6 +11,7 @@ import {
   missedLine,
   notificationFor,
   plannedLine,
+  recordLine,
   reportedLine,
 } from "./lines";
 
@@ -111,5 +112,12 @@ describe("voix du coach", () => {
   it("compte à rebours", () => {
     expect(countdown(78)).toBe("dans 1 h 18");
     expect(countdown(-5)).toBe("commencée depuis 5 min");
+  });
+});
+
+describe("charge jamais atteinte", () => {
+  it("dit le record, et l'aide en moins pour un exercice assisté", () => {
+    expect(recordLine({ name: "Développé couché" }, 62.5)).toBe("Développé couché : 62,5 kg. Tu n'avais jamais mis autant.");
+    expect(recordLine({ name: "Tractions assistées", assisted: true }, 20)).toBe("Tractions assistées : 20 kg d'aide. Tu n'en avais jamais eu aussi peu.");
   });
 });

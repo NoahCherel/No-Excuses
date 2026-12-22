@@ -5,7 +5,9 @@ import { planOf } from "@/domain/content";
 import { addDays, instantDate, weekday, weekStart } from "@/domain/dates";
 import { DAY_LONG, formatDate, formatTime } from "@/domain/format";
 import { PROGRAMS } from "@/data/programs";
-import { applyProgram, moveProgramDay, plannedWeek } from "@/domain/program";
+import { applyProgram, missingSessions, moveProgramDay, withPlanned } from "@/domain/program";
+import { REPORT_WINDOW_DAYS, reportOptions, type ReportOption } from "@/domain/reports";
+import { sortSessions } from "@/domain/today";
 import { installProgram, recommendProgram } from "@/domain/programs";
 import { loadFactor, scaleByFactor, startItem, type Level } from "@/domain/progression";
 import type { Exercise, HourMinute, IsoDate, PlanItem, ProgramDay, Session, SessionPlan, Template, Weekday } from "@/domain/types";
@@ -16,14 +18,19 @@ import { closeSheet, commit, newId, openSheet, snapshotUndo, toast, useApp } fro
 const get = () => useApp.getState();
 const set = useApp.setState;
 
-/** Séances d'une semaine : réelles si elles existent, sinon déduites du programme (semaines à venir). */
+/** Séances d'une semaine : les réelles, plus celles que le programme prévoit si la semaine à venir n'est pas encore née. */
 export function weekView(monday: IsoDate): Session[] {
   const s = get();
   const sunday = addDays(monday, 6);
   const real = s.sessions.filter((x) => x.date >= monday && x.date <= sunday);
-  if (real.length || monday <= weekStart(instantDate(s.now))) return real;
-  if (s.firstDay && monday < weekStart(s.profile.signupDate)) return [];
-  return plannedWeek(s.program, monday, s.pauses);
+  if (monday <= weekStart(instantDate(s.now))) return real;
+  return sortSessions([...real, ...missingSessions(s.program, s.sessions, monday, s.pauses)]);
+}
+
+/** Jours proposés pour un report : libres pour de vrai, programme de la semaine suivante compris. */
+export function reportChoices(x: Session): ReportOption[] {
+  const s = get();
+  return reportOptions(x, withPlanned(s.program, s.sessions, s.now, addDays(x.date, REPORT_WINDOW_DAYS), s.pauses));
 }
 
 /** Avant d'agir sur une semaine future, ses séances deviennent réelles. Renvoie la séance réelle correspondante. */
@@ -31,7 +38,9 @@ export function materialize(v: Session): Session {
   if (!v.id.startsWith("prog-")) return v;
   const monday = weekStart(v.date);
   // Mêmes identifiants que ceux que l'app et le serveur donnent à la semaine quand elle commence.
-  const created = plannedWeek(get().program, monday, get().pauses).map((x) => ({ ...x, id: `s-${x.date}` }));
+  const created = missingSessions(get().program, get().sessions, monday, get().pauses).map((x) => ({ ...x, id: `s-${x.date}` }));
+  // Déjà réelle (ouverte juste avant) : on rend celle qui existe.
+  if (!created.length) return get().sessions.find((x) => x.date === v.date && x.status !== "reportee") ?? v;
   set((s) => ({ sessions: [...s.sessions, ...created.filter((c) => !s.sessions.some((y) => y.id === c.id))] }));
   return created.find((x) => x.date === v.date && x.time === v.time) ?? created[0]!;
 }
@@ -69,7 +78,7 @@ export function saveProgram(days: Partial<Record<Weekday, HourMinute>>, duration
     .map(Number)
     .sort((a, b) => a - b)
     .map((d) => ({ weekday: d as Weekday, time: days[d as Weekday]!, templateId: tplOf(d as Weekday) }));
-  let sessions = applyProgram(program, s.sessions, s.now, () => newId("p"));
+  let sessions = applyProgram(program, s.sessions, s.now, () => newId("p"), { pauses: s.pauses });
   // Un jour dont la séance type change : ses séances à venir suivent.
   for (const p of program) {
     if (p.templateId !== s.program.find((x) => x.weekday === p.weekday)?.templateId) sessions = followTemplate(sessions, p.weekday, p.templateId, instantDate(s.now));

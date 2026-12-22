@@ -361,3 +361,14 @@ describe("actions du coach", () => {
     expect(badW.rejected).toEqual(["Numéro de série invalide pour Développé couché."]);
   });
 });
+
+describe("séance allégée : chaque charge baisse vraiment", () => {
+  it("petites charges et exercice assisté compris", () => {
+    const items = [
+      { exerciseId: "dc", sets: 3, reps: 8, weightKg: 10 },
+      { exerciseId: "el", sets: 3, reps: 12, weightKg: 4 },
+      { exerciseId: "tra", sets: 3, reps: 8, weightKg: 30 },
+    ];
+    expect(lighten(items, exercises).map((i) => i.weightKg)).toEqual([7.5, 3, 32.5]);
+  });
+});

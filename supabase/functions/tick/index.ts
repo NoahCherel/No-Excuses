@@ -1,7 +1,7 @@
 // Passage toutes les 5 minutes (pg_cron) : transitions automatiques et relances push de chaque compte.
 // Protégé par l'en-tête x-cron-secret. Secrets : CRON_SECRET, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT.
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { addDays, instantDate, isSundayRecapWindow, localInstant, planTick, sendPush, sundayStreak, tickWindow, weekStart } from "../_shared/core.js";
+import { addDays, instantDate, isSundayRecapWindow, localInstant, planTick, sendPush, sundayStreak, tickWindow, weekIds, weekStart } from "../_shared/core.js";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const enc = new TextEncoder();
@@ -33,7 +33,14 @@ Deno.serve(async (req) => {
       const day = instantDate(now);
       const monday = weekStart(day);
       const win = tickWindow(now);
-      const { data: rows } = await db.from("sessions").select("data").eq("user_id", p.user_id).gte("date", win.from).lte("date", win.to);
+      // La fenêtre, plus les séances du programme déplacées ailleurs : sinon elles renaîtraient à leur ancienne date.
+      const { data: rows, error: rowsError } = await db
+        .from("sessions")
+        .select("data")
+        .eq("user_id", p.user_id)
+        .or(`and(date.gte.${win.from},date.lte.${win.to}),id.in.(${weekIds(now).join(",")})`);
+      // Lecture en échec : on ne crée rien à l'aveugle, le prochain passage reprendra.
+      if (rowsError) throw rowsError;
       const sessions = (rows ?? []).map((r: { data: unknown }) => r.data);
       const ids = [
         ...sessions.map((s: { id: string }) => s.id),

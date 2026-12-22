@@ -83,4 +83,9 @@ describe("progression des charges", () => {
     const warm = { ...done, log: [[{ weightKg: 70, done: true, warmup: true }, { weightKg: 62.5, done: true }]] };
     expect(loadSeries("dc", loadProgression, [warm], "2026-11-09").at(-1)).toBe(62.5);
   });
+
+  it("exercice assisté : la meilleure saisie de la semaine est la plus petite aide", () => {
+    const done = { id: "x", date: "2026-11-09", time: "19:30", status: "terminee" as const, plan: { name: "D", items: [{ exerciseId: "tra" }] }, log: [[{ weightKg: 25, done: true }, { weightKg: 20, done: true }]] };
+    expect(loadSeries("tra", { tra: [30, 27.5] }, [done], "2026-11-09", true).at(-1)).toBe(20);
+  });
 });

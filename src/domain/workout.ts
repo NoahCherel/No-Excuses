@@ -193,7 +193,7 @@ export function setNote(s: Session, i: number, note: string): Session {
   return withExercise(s, i, text ? { ...item, note: text } : item, s.log[i]!);
 }
 
-/** « Squat, série 2 sur 4, 8 × 70 kg » : où il en est, pour le coach. */
+/** « Squat, série 2 sur 4, 8 × 70 kg » : où il en est, pour le coach. Sans la note : elle peut parler de santé, l'appelant la filtre. */
 export function focusText(s: Session, i: number, library: Exercise[]): string {
   if (!playing(s, i)) return "";
   const it = s.plan.items[i]!;
@@ -201,6 +201,6 @@ export function focusText(s: Session, i: number, library: Exercise[]): string {
   const log = s.log[i]!;
   const j = log.findIndex((q) => !q.done);
   const q = log[j < 0 ? log.length - 1 : j]!;
-  const dose = e.kind === "cardio" ? `${q.minutes} min` : e.kind === "temps" ? `${q.seconds} s` : `${q.reps} × ${q.weightKg ? `${q.weightKg} kg` : "poids du corps"}`;
-  return `${e.name} (${e.id}), exercice ${i + 1} sur ${s.plan.items.length}, ${j < 0 ? "toutes les séries faites" : `série ${j + 1} sur ${log.length}`}, ${dose}${it.note ? `, note : ${it.note}` : ""}`;
+  const dose = e.kind === "cardio" ? `${q.minutes} min` : e.kind === "temps" ? `${q.seconds} s` : `${q.reps} × ${q.weightKg ? `${q.weightKg} kg${e.assisted ? " d'aide" : ""}` : "poids du corps"}`;
+  return `${e.name} (${e.id}), exercice ${i + 1} sur ${s.plan.items.length}, ${j < 0 ? "toutes les séries faites" : `série ${j + 1} sur ${log.length}`}, ${dose}`;
 }

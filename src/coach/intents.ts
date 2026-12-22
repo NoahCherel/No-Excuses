@@ -1,4 +1,7 @@
 import type { Session } from "@/domain/types";
+import { healthSignal } from "./health";
+
+export { healthSignal };
 
 /**
  * Reconnaissance du texte libre par mots-clés (repli sans IA) et réponses rapides.
@@ -17,6 +20,9 @@ export type Intent =
   | "drop"
   | "sick"
   | "hurt"
+  | "distress"
+  | "unsure"
+  | "not_health"
   | "excuse_ok"
   | "excuse_force"
   | "keep"
@@ -52,9 +58,12 @@ const s = (label: string, intent: Intent): Suggestion => ({ label, intent });
 
 /** Santé d'abord : la douleur, la blessure et la maladie sont reconnues avant tout le reste. */
 export function parseIntent(text: string): Intent {
+  return healthSignal(text) ?? parseTopic(text);
+}
+
+/** Le sujet du message, santé mise à part : aussi utilisé quand le coach a demandé et que ce n'était pas une douleur. */
+export function parseTopic(text: string): Intent {
   const t = text.toLowerCase();
-  if (/malad|gripp|fi[eè]vre/.test(t)) return "sick";
-  if (/bless|douleur|mal au|mal à|mal aux/.test(t)) return "hurt";
   if (/crev|fatigu|épuis/.test(t)) return "rr_fatigue";
   if (/demain/.test(t)) return "rr_demain";
   if (/report|plus tard|déplac/.test(t)) return "report";
@@ -69,10 +78,9 @@ export function parseIntent(text: string): Intent {
   return "other";
 }
 
-/** Maladie, blessure ou douleur : ce texte ne part jamais à l'IA, ni comme message, ni dans l'historique, les mémoires ou les notes. */
+/** Maladie, blessure, douleur ou détresse, même en cas de doute : ce texte ne part jamais à l'IA, ni comme message, ni dans l'historique, les mémoires ou les notes. */
 export function mentionsHealth(text: string): boolean {
-  const i = parseIntent(text);
-  return i === "sick" || i === "hurt";
+  return healthSignal(text) !== null;
 }
 
 export const MISSED_REPLIES: Suggestion[] = [

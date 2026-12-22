@@ -1,5 +1,5 @@
 import { addDays, weekStart } from "./dates";
-import { defaultItem, exerciseOf, kg } from "./content";
+import { defaultItem, exerciseOf, hardestOf, isHarder, kg, withLoad } from "./content";
 import type { Exercise, IsoDate, PlanItem, Session, SetLog, Template } from "./types";
 
 /** Charges réelles : ce que les séances saisies disent des charges, des records et de la suite. */
@@ -8,7 +8,7 @@ interface Perf {
   date: IsoDate;
   sets: number;
   reps: number;
-  /** Charge la plus lourde tenue ce jour-là. */
+  /** Charge la plus dure tenue ce jour-là (la plus lourde, ou la plus petite aide). */
   weight: number;
   /** Toutes les séries prévues faites, aux répétitions prévues, à cette charge. */
   held: boolean;
@@ -24,14 +24,15 @@ function perfsOf(sessions: Session[], library: Exercise[]): Record<string, Perf[
   const out: Record<string, Perf[]> = {};
   for (const s of played(sessions)) {
     s.plan!.items.forEach((it, k) => {
-      if (exerciseOf(it.exerciseId, library).kind !== "force") return;
+      const e = exerciseOf(it.exerciseId, library);
+      if (e.kind !== "force") return;
       const log = s.log![k] ?? [];
       const work = log.filter((q) => !q.warmup);
       const done = work.filter((q) => q.done);
       if (!done.length) return;
-      const weight = Math.max(...done.map((q) => q.weightKg ?? 0));
+      const weight = hardestOf(e, done.map((q) => q.weightKg ?? 0));
       const reps = it.reps ?? 10;
-      const held = done.length === work.length && work.every((q) => (q.reps ?? 0) >= reps && (q.weightKg ?? 0) >= weight);
+      const held = done.length === work.length && work.every((q) => (q.reps ?? 0) >= reps && !isHarder(e, weight, q.weightKg ?? 0));
       (out[it.exerciseId] ??= []).push({ date: s.date, sets: work.length, reps, weight, held, doneReps: done.map((q) => q.reps ?? 0) });
     });
   }
@@ -57,9 +58,23 @@ export function roundLoad(w: number): number {
 
 const stepOf = (e: Exercise, w: number) => (e.equipment === "Haltères" || w < 10 ? 1 : 2.5);
 
+/** Un cran plus dur : plus lourd, ou avec moins d'aide. */
+export function harderLoad(e: Exercise, w: number): number {
+  const step = stepOf(e, w);
+  return e.assisted ? Math.max(0, w - step) : w + step;
+}
+
+/** Environ `pct` % plus facile, toujours d'au moins un cran, jamais à zéro. */
+export function easierLoad(e: Exercise, w: number, pct = 5): number {
+  const step = stepOf(e, w);
+  if (e.assisted) return w + Math.max(step, Math.round((w * pct) / 100 / step) * step);
+  const next = Math.round((w * (1 - pct / 100)) / step) * step;
+  return Math.max(Math.min(step, w), next < w ? next : w - step);
+}
+
 /**
  * Charge proposée pour la prochaine séance, par exercice (double progression) :
- * tout tenu deux séances de suite à la même charge → un cran de plus ; deux séances incomplètes → 5 % de moins ;
+ * tout tenu deux séances de suite à la même charge → un cran plus dur ; deux séances incomplètes → environ 5 % de moins ;
  * sinon, la charge de la dernière séance.
  */
 export function adjustmentsFrom(sessions: Session[], library: Exercise[]): Record<string, { weightKg: number; why: string }> {
@@ -71,9 +86,9 @@ export function adjustmentsFrom(sessions: Session[], library: Exercise[]): Recor
     const e = exerciseOf(id, library);
     const twice = prev && prev.weight === last.weight;
     if (twice && last.held && prev.held) {
-      out[id] = { weightKg: last.weight + stepOf(e, last.weight), why: `${last.sets} × ${last.reps} tenues à ${kg(last.weight)} deux séances de suite` };
+      out[id] = { weightKg: harderLoad(e, last.weight), why: `${last.sets} × ${last.reps} tenues ${withLoad(e, last.weight)} deux séances de suite` };
     } else if (twice && !last.held && !prev.held) {
-      out[id] = { weightKg: roundLoad(last.weight * 0.95), why: `Séries incomplètes à ${kg(last.weight)} deux séances de suite` };
+      out[id] = { weightKg: easierLoad(e, last.weight), why: `Séries incomplètes ${withLoad(e, last.weight)} deux séances de suite` };
     } else {
       out[id] = { weightKg: last.weight, why: "Ta charge de la dernière séance" };
     }
@@ -91,7 +106,8 @@ export function loadsFromSessions(sessions: Session[], library: Exercise[], mond
     const byWeek = new Map<IsoDate, number>();
     for (const p of perfs) {
       const w = weekStart(p.date);
-      if (w < monday) byWeek.set(w, Math.max(byWeek.get(w) ?? 0, p.weight));
+      const had = byWeek.get(w);
+      if (w < monday) byWeek.set(w, had === undefined ? p.weight : hardestOf(exerciseOf(id, library), [had, p.weight]));
     }
     if (!byWeek.size) continue;
     const first = [...byWeek.keys()].sort()[0]!;
@@ -105,7 +121,7 @@ export function loadsFromSessions(sessions: Session[], library: Exercise[], mond
 /** Meilleure charge jamais tenue par exercice, hors la séance en cours : la base d'un record. */
 export function bestLoads(sessions: Session[], library: Exercise[], exceptId?: string): Record<string, number[]> {
   const out: Record<string, number[]> = {};
-  for (const [id, perfs] of Object.entries(perfsOf(sessions.filter((s) => s.id !== exceptId), library))) out[id] = [Math.max(...perfs.map((p) => p.weight))];
+  for (const [id, perfs] of Object.entries(perfsOf(sessions.filter((s) => s.id !== exceptId), library))) out[id] = [hardestOf(exerciseOf(id, library), perfs.map((p) => p.weight))];
   return out;
 }
 
@@ -115,7 +131,14 @@ export function lastPerf(sessions: Session[], library: Exercise[], exerciseId: s
   if (!p) return null;
   const lo = Math.min(...p.doneReps);
   const hi = Math.max(...p.doneReps);
-  return { date: p.date, text: `${p.doneReps.length} × ${lo === hi ? lo : `${lo}-${hi}`}${p.weight ? ` à ${kg(p.weight)}` : ""}` };
+  return { date: p.date, text: `${p.doneReps.length} × ${lo === hi ? lo : `${lo}-${hi}`}${p.weight ? ` ${withLoad(exerciseOf(exerciseId, library), p.weight)}` : ""}` };
+}
+
+/** Évolution d'une charge entre la première et la dernière valeur : « + 10 kg », « − 2,5 kg », « stable ». */
+export function loadTrend(e: Exercise, series: number[]): { text: string; better: boolean } {
+  const a = series[0] ?? 0;
+  const b = series.at(-1) ?? 0;
+  return { text: a === b ? "stable" : `${b > a ? "+" : "−"} ${kg(Math.abs(b - a))}`, better: isHarder(e, b, a) };
 }
 
 /** 1RM théorique (formule d'Epley), arrondi au pas standard. */
@@ -130,7 +153,8 @@ export function bestEstimated1RM(sessions: Session[], library: Exercise[], exerc
   let best = 0;
   for (const s of played(sessions)) {
     s.plan!.items.forEach((it, k) => {
-      if (it.exerciseId !== exerciseId || exerciseOf(it.exerciseId, library).kind !== "force") return;
+      const e = exerciseOf(it.exerciseId, library);
+      if (it.exerciseId !== exerciseId || e.kind !== "force" || e.assisted) return;
       for (const q of s.log![k] ?? []) {
         if (!q.done || q.warmup || !q.weightKg || !q.reps) continue;
         const est = estimated1RM(q.weightKg, q.reps);
@@ -178,7 +202,12 @@ export const LEVELS: [Level, string, string][] = [
 
 const FACTOR: Record<Level, number> = { debutant: 0.5, intermediaire: 1, confirme: 1.4 };
 
-const refOf = (library: Exercise[]) => new Map(library.filter((e) => e.refKg).map((e) => [e.id, e.refKg!]));
+const refOf = (library: Exercise[]) => new Map(library.filter((e) => e.refKg).map((e) => [e.id, e]));
+
+/** Charge de référence au niveau voulu : un débutant soulève moins, ou reçoit plus d'aide. */
+const atLevel = (e: Exercise, factor: number) => roundLoad(e.assisted ? e.refKg! / factor : e.refKg! * factor);
+/** Le niveau que dit une charge, par rapport à la référence. */
+const levelOf = (e: Exercise, w: number) => (e.assisted ? e.refKg! / w : w / e.refKg!);
 
 /** Charges des séances types selon le niveau, à partir des charges de référence de la bibliothèque (niveau intermédiaire). */
 export function scaleTemplates(templates: Template[], library: Exercise[], level: Level): Template[] {
@@ -187,7 +216,7 @@ export function scaleTemplates(templates: Template[], library: Exercise[], level
     ...t,
     items: t.items.map((it) => {
       const base = ref.get(it.exerciseId);
-      return base && it.weightKg != null ? { ...it, weightKg: level === "intermediaire" ? base : roundLoad(base * FACTOR[level]) } : it;
+      return base && it.weightKg != null ? { ...it, weightKg: level === "intermediaire" ? base.refKg! : atLevel(base, FACTOR[level]) } : it;
     }),
   }));
 }
@@ -200,13 +229,13 @@ export function calibrateTemplates(templates: Template[], library: Exercise[], e
   const ref = refOf(library);
   const base = ref.get(exerciseId);
   if (!base) return null;
-  const factor = Math.min(3, Math.max(0.15, weightKg / base));
+  const factor = Math.min(3, Math.max(0.15, levelOf(base, weightKg)));
   return templates.map((t) => ({
     ...t,
     items: t.items.map((it) => {
       const r = ref.get(it.exerciseId);
       if (!r || it.weightKg == null) return it;
-      return { ...it, weightKg: it.exerciseId === exerciseId ? Math.round(weightKg * 2) / 2 : roundLoad(r * factor) };
+      return { ...it, weightKg: it.exerciseId === exerciseId ? Math.round(weightKg * 2) / 2 : atLevel(r, factor) };
     }),
   }));
 }
@@ -220,7 +249,7 @@ export function loadFactor(templates: Template[], library: Exercise[]): number {
   const ratios = templates
     .flatMap((t) => t.items)
     .filter((it) => it.weightKg && ref.get(it.exerciseId))
-    .map((it) => it.weightKg! / ref.get(it.exerciseId)!)
+    .map((it) => levelOf(ref.get(it.exerciseId)!, it.weightKg!))
     .sort((x, y) => x - y);
   if (!ratios.length) return FACTOR.debutant;
   return Math.min(2, Math.max(0.25, ratios[Math.floor(ratios.length / 2)]!));
@@ -233,7 +262,7 @@ export function scaleByFactor(templates: Template[], library: Exercise[], factor
     ...t,
     items: t.items.map((it) => {
       const base = ref.get(it.exerciseId);
-      return base && it.weightKg != null ? { ...it, weightKg: roundLoad(base * factor) } : it;
+      return base && it.weightKg != null ? { ...it, weightKg: atLevel(base, factor) } : it;
     }),
   }));
 }
@@ -244,5 +273,5 @@ export function scaleByFactor(templates: Template[], library: Exercise[], factor
  */
 export function startItem(e: Exercise, factor: number): PlanItem {
   const base = defaultItem(e);
-  return e.kind === "force" && e.refKg ? { ...base, weightKg: roundLoad(e.refKg * factor) } : base;
+  return e.kind === "force" && e.refKg ? { ...base, weightKg: atLevel(e, factor) } : base;
 }

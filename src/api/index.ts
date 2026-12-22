@@ -45,7 +45,7 @@ export interface Snapshot {
   exercises: Exercise[];
   /** Charge de travail par exercice, semaine après semaine (S38 à S45). */
   loads: Record<string, number[]>;
-  pause?: { motive: PausePeriod["motive"]; until: string } | null;
+  pause?: { motive: PausePeriod["motive"]; until: string; suspended?: Session[] } | null;
   firstDay?: boolean;
 }
 

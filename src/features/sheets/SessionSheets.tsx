@@ -11,7 +11,6 @@ import { Sheet } from "@/components/ui/sheet";
 import { addDays, instantDate, instantTime, minutesBetween, weekday } from "@/domain/dates";
 import { CONSTRAINT_MOTIVES, EXCUSE_REASONS } from "@/domain/excuses";
 import { capitalize, DAY_LONG, DAY_SHORT, formatDate, formatDuration, formatTime } from "@/domain/format";
-import { reportOptions } from "@/domain/reports";
 import { statusMeta } from "@/domain/status";
 import { addOptions, correctionDeadline, currentSession, reportedTarget, sortSessions } from "@/domain/today";
 import { isLocked } from "@/domain/transitions";
@@ -39,7 +38,7 @@ import {
 import { useStats } from "@/store/derived";
 import { extraSheets } from "./registry";
 import { exercisesLabel, planState } from "@/domain/content";
-import { proposedPlan } from "@/store/planning";
+import { proposedPlan, reportChoices } from "@/store/planning";
 import { canPlan } from "@/store/workout";
 
 /** Hôte des feuilles modales liées aux séances. Une feuille à la fois, ouverte depuis n'importe quel écran. */
@@ -96,12 +95,11 @@ const reasonOk = (r: ExcuseReason | undefined, text: string) => !!r && (r !== "A
 
 function ReportSheet({ id }: { id: string }) {
   const s = useApp((st) => sessionById(id, st));
-  const sessions = useApp((st) => st.sessions);
   const [pick, setPick] = useState<number | null>(null);
   const [reason, setReason] = useState<ExcuseReason>();
   const [text, setText] = useState("");
   if (!s) return null;
-  const opts = reportOptions(s, sessions);
+  const opts = reportChoices(s);
   const title = `Reporter ${DAY_LONG[weekday(s.date)]} ${formatTime(s.time)}`;
   if (!opts.length) {
     return (

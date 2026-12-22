@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mk } from "./__fixtures__/session";
-import { applyProgram, materializeWeek, moveProgramDay, plannedWeek } from "./program";
+import { applyProgram, materializeWeek, moveProgramDay, plannedWeek, withPlanned } from "./program";
 import type { ProgramDay } from "./types";
 
 const PROGRAM: ProgramDay[] = [
@@ -82,5 +82,76 @@ describe("semaines à venir", () => {
   it("une séance en plus ajoutée à l'avance n'empêche pas la semaine du programme de naître", () => {
     const extra = { id: "e-2026-11-19-1", date: "2026-11-19", time: "12:00", status: "prevue" as const, extra: true };
     expect(materializeWeek(PROGRAM, [extra], "2026-11-16T08:00").map((s) => s.id)).toEqual(["e-2026-11-19-1", "s-2026-11-16", "s-2026-11-18", "s-2026-11-20"]);
+  });
+});
+
+describe("une semaine naît même si une séance venue d'ailleurs y est déjà", () => {
+  const reported = { id: "r1", date: "2026-11-17", time: "19:30", status: "prevue" as const, reportedFrom: "s-2026-11-13" };
+
+  it("un report de vendredi à mardi laisse naître lundi, mercredi et vendredi", () => {
+    expect(materializeWeek(PROGRAM, [reported], "2026-11-16T00:05").map((s) => s.id)).toEqual(["r1", "s-2026-11-16", "s-2026-11-18", "s-2026-11-20"]);
+  });
+
+  it("une séance déplacée depuis une autre semaine ne la bloque pas non plus", () => {
+    const moved = mk({ id: "s-2026-11-13", date: "2026-11-17", moved: true });
+    expect(materializeWeek(PROGRAM, [moved], "2026-11-16T00:05")).toHaveLength(4);
+  });
+
+  it("semaine déjà entamée : seules les séances à venir sont créées, aucune manquée n'apparaît", () => {
+    expect(materializeWeek(PROGRAM, [reported], "2026-11-19T10:00").map((s) => s.date)).toEqual(["2026-11-17", "2026-11-20"]);
+  });
+
+  it("le jour que la séance reportée occupe n'est pas doublé", () => {
+    const monday = { ...reported, date: "2026-11-16" };
+    expect(materializeWeek(PROGRAM, [monday], "2026-11-16T00:05").map((s) => s.date)).toEqual(["2026-11-16", "2026-11-18", "2026-11-20"]);
+  });
+
+  it("une semaine dont toutes les séances ont été déplacées ailleurs ne renaît pas", () => {
+    const gone = [mk({ id: "s-2026-11-16", date: "2026-11-24", moved: true })];
+    expect(materializeWeek([PROGRAM[0]!], gone, "2026-11-16T00:05")).toBe(gone);
+  });
+});
+
+describe("séances prévues des semaines pas encore nées", () => {
+  it("complète les semaines à venir, sans toucher à celles qui existent", () => {
+    const now = [mk({ id: "s-2026-11-09" }), mk({ id: "s-2026-11-11", date: "2026-11-11" })];
+    expect(withPlanned(PROGRAM, now, "2026-11-09T18:12", "2026-11-20").map((s) => s.date)).toEqual(["2026-11-09", "2026-11-11", "2026-11-16", "2026-11-18", "2026-11-20"]);
+  });
+});
+
+describe("programme enregistré : ce qui était préparé reste", () => {
+  const plan = { name: "Ma séance", items: [], accepted: true };
+
+  it("une séance personnalisée garde son contenu et suit la nouvelle heure", () => {
+    const fri = mk({ id: "s-2026-11-13", date: "2026-11-13", plan });
+    const out = applyProgram(PROGRAM.map((p) => ({ ...p, time: "18:00" as const })), [fri], "2026-11-09T18:12", id);
+    expect(out.find((s) => s.date === "2026-11-13")).toMatchObject({ id: "s-2026-11-13", time: "18:00", plan: { name: "Ma séance" } });
+  });
+
+  it("une séance déplacée reste où elle est, sans doublon sur son jour d'origine", () => {
+    const moved = mk({ id: "s-2026-11-13", date: "2026-11-12", time: "12:00", moved: true });
+    const out = applyProgram(PROGRAM, [moved], "2026-11-09T18:12", id);
+    expect(out.map((s) => `${s.date} ${s.time}`).sort()).toEqual(["2026-11-11 19:30", "2026-11-12 12:00"]);
+  });
+
+  it("une séance déplacée disparaît si son jour quitte le programme", () => {
+    const moved = mk({ id: "s-2026-11-13", date: "2026-11-12", moved: true });
+    expect(applyProgram(PROGRAM.slice(0, 2), [moved], "2026-11-09T18:12", id).map((s) => s.date)).toEqual(["2026-11-11"]);
+  });
+
+  it("une semaine future déjà ouverte suit le programme en entier", () => {
+    const next = ["2026-11-16", "2026-11-18", "2026-11-20"].map((date) => mk({ id: `s-${date}`, date, ...(date === "2026-11-18" ? { plan } : {}) }));
+    const out = applyProgram([{ weekday: 1, time: "19:30" }, { weekday: 2, time: "19:30" }], next, "2026-11-09T18:12", id).filter((s) => s.date >= "2026-11-16");
+    expect(out.map((s) => s.date).sort()).toEqual(["2026-11-17", "2026-11-18"]);
+    expect(out.find((s) => s.date === "2026-11-18")!.plan).toEqual(plan);
+  });
+
+  it("rien n'est créé pendant une pause", () => {
+    const out = applyProgram(PROGRAM, [], "2026-11-09T08:00", id, { pauses: [{ from: "2026-11-09", to: "2026-11-12", motive: "Vacances" }] });
+    expect(out.map((s) => s.date)).toEqual(["2026-11-13"]);
+  });
+
+  it("reprise de pause : la séance de ce soir revient aussi", () => {
+    expect(applyProgram(PROGRAM, [], "2026-11-09T18:12", id, { noticeMin: 0 }).map((s) => s.date)).toEqual(["2026-11-09", "2026-11-11", "2026-11-13"]);
   });
 });

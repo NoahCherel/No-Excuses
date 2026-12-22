@@ -6,10 +6,10 @@ import type { Suggestion } from "@/coach/intents";
 import type { Milestone } from "@/domain/milestones";
 import { eveSessionNotification, MISSED_NEXT_DAY, notificationFor, notificationForPhase, pauseResumeEveNotification, sundayNotification } from "@/coach/lines";
 import { weekSummary } from "@/domain/attendance";
-import { addDays, addMinutes, instant, instantDate, instantTime, localInstant, timeToMinutes, weekday, weekStart } from "@/domain/dates";
+import { addDays, addMinutes, instant, instantDate, instantTime, isBefore, localInstant, timeToMinutes, weekday, weekStart } from "@/domain/dates";
 import { materializeWeek } from "@/domain/program";
 import { DAY_LONG, endDot, formatDate, formatTime } from "@/domain/format";
-import { canSend, canSendAt, canSendPauseEve, canSendSunday, eveSession, missedCardId, reminderId } from "@/domain/reminders";
+import { canSend, canSendAt, canSendPauseEve, canSendSunday, eveReminder, missedCardId, reminderId } from "@/domain/reminders";
 import { applyReport, confrontation, type ReportRequest } from "@/domain/reports";
 import { currentStreak } from "@/domain/streak";
 import { currentSession, reminderPhase, stillFirstDay, yesterdayMissed, type ReminderPhase } from "@/domain/today";
@@ -72,6 +72,8 @@ export interface Banner {
 export interface PauseState {
   motive: PausePeriod["motive"];
   until: IsoDate;
+  /** Séances mises de côté : elles reviennent telles quelles si la pause est levée avant leur heure. */
+  suspended?: Session[];
 }
 
 export interface Conditions {
@@ -468,9 +470,13 @@ export function doReport(id: string, request: ReportRequest, quiet = false): Ses
   return res.created;
 }
 
-/** Séance exceptionnelle. */
-export function addExtra(date: IsoDate, time: HourMinute): Session {
+/** Séance exceptionnelle, à venir seulement : à une heure passée, elle serait aussitôt manquée. */
+export function addExtra(date: IsoDate, time: HourMinute): Session | null {
   const s = get();
+  if (!isBefore(s.now, instant(date, time))) {
+    toast("Cette heure est déjà passée. Choisis plus tard.");
+    return null;
+  }
   const created: Session = { id: newId("x"), date, time, status: "prevue", extra: true };
   commit({ sessions: [...s.sessions, created] }, `Séance ajoutée : ${formatDate(date)}, ${formatTime(time)}.`, snapshotUndo());
   return created;
@@ -613,12 +619,12 @@ export function applyTime(now: Instant, silent = false) {
       banner = { title: n.title, body: n.body, to: "bilan-hebdo" };
       bannerId = reminderId(`w-${monday}`, "dimanche");
     }
-    if (!banner && !pause && s.coach.frequency === "soutenue" && nowMin >= 1200 && prevMin < 1200 && canSendAt(`${day}T20:00`, ctx)) {
-      const nextSession = eveSession(sessions, s.program, s.pauses, day, s.profile.signupDate);
-      if (nextSession) {
-        const n = eveSessionNotification(nextSession, tone);
+    if (!banner && !pause && nowMin >= 1200 && prevMin < 1200 && canSendAt(`${day}T20:00`, ctx)) {
+      const eve = eveReminder(sessions, s.program, s.pauses, day, { frequency: s.coach.frequency, settings: s.notifications, signupDate: s.profile.signupDate });
+      if (eve) {
+        const n = eveSessionNotification(eve.session, tone, eve.silenced);
         banner = { title: n.title, body: n.body, to: "seances" };
-        bannerId = reminderId(nextSession.id, "veille");
+        bannerId = reminderId(eve.session.id, "veille");
       }
     }
   }

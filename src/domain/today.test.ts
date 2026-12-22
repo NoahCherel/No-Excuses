@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mk } from "./__fixtures__/session";
-import { addOptions, currentSession, doneDays, homeMode, nextSession, reminderPhase, stillFirstDay, yesterdayMissed, type HomeInput } from "./today";
+import { addOptions, currentSession, doneDays, homeMode, nextSession, reminderPhase, stillFirstDay, suggestedTime, yesterdayMissed, type HomeInput } from "./today";
+import type { Session } from "./types";
 
 const base = (p: Partial<HomeInput> = {}): HomeInput => ({
   week: [],
@@ -115,5 +116,35 @@ describe("séance faite hors planning", () => {
     const s = [mk({ date: "2026-11-06" }), mk({ date: "2026-11-04" })];
     expect(doneDays(s, "2026-11-09")).toEqual(["2026-11-08", "2026-11-07", "2026-11-05", "2026-11-03", "2026-11-02"]);
     expect(doneDays(s, "2026-11-09", "2026-11-05")).toEqual(["2026-11-08", "2026-11-07", "2026-11-05"]);
+  });
+});
+
+describe("deux séances le même jour", () => {
+  const am = (status: Session["status"]) => mk({ id: "matin", time: "09:00", status });
+  const pm = (status: Session["status"]) => mk({ id: "soir", time: "19:30", status });
+
+  it("la première finie, l'accueil passe à la suivante", () => {
+    expect(currentSession([am("terminee"), pm("prevue")], "2026-11-09")!.id).toBe("soir");
+    expect(currentSession([am("manquee"), pm("confirmee")], "2026-11-09")!.id).toBe("soir");
+  });
+
+  it("tant que la première est ouverte, c'est elle", () => {
+    expect(currentSession([am("a_valider"), pm("prevue")], "2026-11-09")!.id).toBe("matin");
+  });
+
+  it("les deux finies : la dernière", () => {
+    expect(currentSession([am("terminee"), pm("terminee")], "2026-11-09")!.id).toBe("soir");
+  });
+});
+
+describe("heure proposée pour une séance ajoutée", () => {
+  it("19 h 30 en semaine, 10 h le week-end", () => {
+    expect(suggestedTime("2026-11-11", "2026-11-09T18:12")).toBe("19:30");
+    expect(suggestedTime("2026-11-14", "2026-11-09T18:12")).toBe("10:00");
+  });
+
+  it("aujourd'hui : jamais une heure déjà passée", () => {
+    expect(suggestedTime("2026-11-09", "2026-11-09T19:40")).toBe("20:30");
+    expect(suggestedTime("2026-11-09", "2026-11-09T22:40")).toBeNull();
   });
 });

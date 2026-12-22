@@ -4,7 +4,7 @@ import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { Stepper } from "@/components/Stepper";
 import { Button } from "@/components/ui/button";
-import { exerciseOf, kg, loadStep } from "@/domain/content";
+import { exerciseOf, kg, loadStep, loadText } from "@/domain/content";
 import { minutesBetween } from "@/domain/dates";
 import type { SetLog } from "@/domain/types";
 import { cn } from "@/lib/utils";
@@ -266,7 +266,7 @@ export function Workout() {
           </span>
           <span className="text-[13px] text-texte-2">
             {previous ? `La dernière fois (${formatDate(previous.date)}) : ${previous.text}.` : e.kind === "force" ? "Première fois sur cet exercice : ce que tu saisis devient ta référence." : e.tip}
-            {it.why && it.weightKg ? ` Le coach propose ${kg(it.weightKg)}.` : ""}
+            {it.why && it.weightKg ? ` Le coach propose ${loadText(e, it.weightKg)}.` : ""}
           </span>
           {partnerNext && <span className="text-[13px] font-semibold text-accent">Superset avec {partnerNext.name} · sans repos entre les deux</span>}
           {partnerPrev && <span className="text-[13px] font-semibold text-accent">Superset après {partnerPrev.name}</span>}
@@ -372,7 +372,7 @@ export function Workout() {
                     <Stepper
                     compact
                     size={22}
-                    label="Charge"
+                    label={e.assisted ? "Aide" : "Charge"}
                     value={activeSet.weightKg ? kg(activeSet.weightKg) : "Corps"}
                     raw={activeSet.weightKg ?? 0}
                     onType={(n) => update({ weightKg: Math.min(300, Math.max(0, Math.round(n * 4) / 4)) })}

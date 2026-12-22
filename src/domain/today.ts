@@ -17,14 +17,14 @@ export function weekSessions(sessions: Session[], today: IsoDate): Session[] {
 }
 
 /**
- * Séance du jour : de préférence celle qui n'est pas une trace de report.
+ * Séance du jour : la première encore ouverte, sinon la dernière jouée ; une trace de report ne sert qu'en dernier recours.
  * Une séance commencée la veille et pas encore finie reste la séance du moment après minuit.
  */
 export function currentSession(sessions: Session[], today: IsoDate): Session | null {
   const late = sessions.find((s) => s.status === "en_cours" && s.date === addDays(today, -1));
   if (late) return late;
   const list = sortSessions(sessions.filter((s) => s.date === today));
-  return list.find((s) => s.status !== "reportee") ?? list[0] ?? null;
+  return list.find((s) => isOpen(s.status)) ?? list.filter((s) => s.status !== "reportee").at(-1) ?? list[0] ?? null;
 }
 
 /** Séance manquée la veille (pour le constat du lendemain). */
@@ -109,23 +109,25 @@ export interface AddOption {
 }
 
 /**
- * Créneaux pour une séance exceptionnelle cette semaine : jours libres jusqu'à dimanche,
- * 19 h 30 en semaine, 10 h le week-end ; aujourd'hui en soirée, la demi-heure d'après la suivante, jamais après 22 h 30.
+ * Heure proposée pour une séance ajoutée : 19 h 30 en semaine, 10 h le week-end. Aujourd'hui, jamais une heure passée :
+ * 19 h 30, ou en soirée la demi-heure d'après la suivante, jamais après 22 h 30 (null : trop tard).
  */
+export function suggestedTime(date: IsoDate, now: Instant): HourMinute | null {
+  if (date !== instantDate(now)) return date >= addDays(weekStart(date), 5) ? "10:00" : "19:30";
+  const minutes = timeToMinutes(instantTime(now));
+  const t = minutes < 1140 ? 1170 : (Math.floor(minutes / 30) + 2) * 30;
+  return t > 1350 ? null : minutesToTime(t);
+}
+
+/** Créneaux pour une séance exceptionnelle cette semaine : jours libres jusqu'à dimanche. */
 export function addOptions(sessions: Session[], now: Instant): AddOption[] {
   const today = instantDate(now);
   const sunday = addDays(weekStart(today), 6);
-  const minutes = timeToMinutes(instantTime(now));
   const out: AddOption[] = [];
   for (let d = today; d <= sunday; d = addDays(d, 1)) {
     if (sessions.some((s) => s.date === d)) continue;
-    const weekend = d >= addDays(weekStart(today), 5);
-    let t = weekend ? 600 : 1170;
-    if (d === today) {
-      t = minutes < 1140 ? 1170 : (Math.floor(minutes / 30) + 2) * 30;
-      if (t > 1350) continue;
-    }
-    out.push({ date: d, time: minutesToTime(t) });
+    const time = suggestedTime(d, now);
+    if (time) out.push({ date: d, time });
   }
   return out;
 }

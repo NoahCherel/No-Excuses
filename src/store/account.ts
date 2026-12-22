@@ -2,6 +2,7 @@ import { mockSnapshot } from "@/api";
 import { clearCache, readCache } from "@/api/localCache";
 import { demoMode } from "@/api/mode";
 import { currentUserId, deleteAccountRemote, loadAccount, onSignedOut, saveTimezone, signOut, timezone } from "@/api/remote";
+import { exercises as library } from "@/data/library";
 import { localInstant } from "@/domain/dates";
 import { staleMissedCards } from "@/domain/reminders";
 import { applyTime, hydrate, initialConditions, setConditions, toast, useApp } from "./app";
@@ -58,7 +59,9 @@ export async function bootAccount(): Promise<{ state: AccountState; email?: stri
 
 /** Ouvre le compte depuis la copie locale, puis fusionne avec le serveur. */
 function resume(cached: Cached) {
-  hydrate({ ...cached.snapshot, now: localInstant() }, false);
+  // La bibliothèque vient de l'app, pas de la copie : elle a pu changer avec une mise à jour. Ses exercices à lui restent.
+  const exercises = [...library, ...cached.snapshot.exercises.filter((e) => e.own)];
+  hydrate({ ...cached.snapshot, exercises, now: localInstant() }, false);
   open(cached.uid);
   restorePending(cached.pending, useApp.getState());
   void refreshAccount(true);

@@ -82,7 +82,7 @@ describe("mode pause", () => {
     click("Vacances");
     click("Mettre en pause");
     const s = useApp.getState();
-    expect(s.pause).toEqual({ motive: "Vacances", until: "2026-11-23" });
+    expect(s.pause).toMatchObject({ motive: "Vacances", until: "2026-11-23" });
     expect(s.sessions.filter((x) => x.date >= "2026-11-09" && x.status === "prevue")).toHaveLength(0);
     click("Reprendre maintenant");
     expect(useApp.getState().pause).toBeNull();

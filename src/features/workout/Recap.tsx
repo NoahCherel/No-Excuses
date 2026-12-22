@@ -4,7 +4,8 @@ import { BodyMap, ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { PhotoProofBlock } from "@/components/PhotoProofBlock";
 import { Button } from "@/components/ui/button";
 import { capitalize, formatDate, formatDuration } from "@/domain/format";
-import { formatVolume, kg, recap } from "@/domain/content";
+import { recordLine } from "@/coach/lines";
+import { exerciseOf, formatVolume, kg, loadText, recap } from "@/domain/content";
 import type { Feel } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { sessionById, useApp } from "@/store/app";
@@ -25,7 +26,7 @@ export function Recap() {
   const r = recap(s.plan, s.log, library, recordLoads(useApp.getState(), s.id));
   const low = (a: string[]) => a.map((m) => m.toLowerCase()).join(", ");
   const head = r.records[0]
-    ? `${r.records[0].name} : ${kg(r.records[0].weight)}. Tu n'avais jamais mis autant.`
+    ? recordLine(exerciseOf(r.records[0].exerciseId, library), r.records[0].weight)
     : !r.total
       ? "Tenue. Sans contenu, ça compte quand même."
       : r.done === r.total
@@ -76,7 +77,7 @@ export function Recap() {
             <div key={x.exerciseId} className="flex items-center gap-2.5 border-b border-bordure py-2.5">
               <ArrowUp size={18} aria-hidden="true" className="text-accent" />
               <span className="min-w-0 flex-1 font-semibold">{x.name}</span>
-              <span className="affiche text-xl whitespace-nowrap text-accent">{kg(x.weight)}</span>
+              <span className="affiche text-xl whitespace-nowrap text-accent">{loadText(exerciseOf(x.exerciseId, library), x.weight)}</span>
               <span className="text-[13px] whitespace-nowrap text-texte-2">avant : {kg(x.previous)}</span>
             </div>
           ))}

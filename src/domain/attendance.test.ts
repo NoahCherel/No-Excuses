@@ -75,7 +75,10 @@ describe("objectif de la semaine", () => {
   });
 
   it("semaine d'inscription : les séances restantes au programme", () => {
-    expect(weekGoal("2026-03-04", [], ctx({ signupDate: "2026-03-04" })).goal).toBe(2);
+    // Inscrit le mercredi avant l'heure : la séance du soir existe, elle compte.
+    expect(weekGoal("2026-03-04", [mk({ date: "2026-03-04" })], ctx({ signupDate: "2026-03-04" })).goal).toBe(2);
+    // Inscrit après l'heure : la séance du jour n'a jamais existé, l'objectif ne la réclame pas.
+    expect(weekGoal("2026-03-04", [], ctx({ signupDate: "2026-03-04" })).goal).toBe(1);
     expect(weekGoal("2026-03-07", [], ctx({ signupDate: "2026-03-07" })).goal).toBe(0);
   });
 

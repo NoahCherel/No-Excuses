@@ -56,6 +56,17 @@ describe("parcours 6 : changement de planning sans le coach", () => {
     click("Ajouter la séance");
     expect(useApp.getState().sessions.find((s) => s.date === "2026-11-14")).toMatchObject({ extra: true, time: "10:00" });
   });
+
+  it("aujourd'hui, l'heure proposée est à venir ; une heure passée ne s'ajoute pas", () => {
+    renderApp("/seances");
+    act(() => useApp.setState({ now: "2026-11-10T19:40" }));
+    act(() => openSheet({ kind: "addDay", date: "2026-11-10" }));
+    const sheet = screen.getByRole("dialog", { name: "Séance exceptionnelle" });
+    expect(within(sheet).getByText("20 h 30")).toBeInTheDocument();
+    for (let i = 0; i < 2; i++) fireEvent.click(within(sheet).getByRole("button", { name: "30 minutes plus tôt" }));
+    expect(within(sheet).getByRole("button", { name: "Ajouter la séance" })).toBeDisabled();
+    expect(within(sheet).getByText("Cette heure est déjà passée. Choisis plus tard.")).toBeInTheDocument();
+  });
 });
 
 describe("séances types et bibliothèque", () => {

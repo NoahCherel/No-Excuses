@@ -62,7 +62,7 @@ describe("séance en cours", () => {
     const noted = setNote(start(), 0, "  Épaule qui tire  ");
     expect(noted.plan!.items[0]!.note).toBe("Épaule qui tire");
     expect(setNote(noted, 0, "").plan!.items[0]).not.toHaveProperty("note");
-    expect(focusText(noted, 0, exercises)).toBe("Développé couché (dc), exercice 1 sur 6, série 1 sur 4, 8 × 60 kg, note : Épaule qui tire");
+    expect(focusText(noted, 0, exercises)).toBe("Développé couché (dc), exercice 1 sur 6, série 1 sur 4, 8 × 60 kg");
   });
 
   it("modifie une seule série (même déjà faite) et bascule une série en échauffement", () => {
