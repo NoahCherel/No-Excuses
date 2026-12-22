@@ -50,7 +50,9 @@ describe("parcours 1 : premier lancement", () => {
     type("Nom de la salle", "Club Bastille");
     click("Continuer");
     click(/Le Mentor/);
-    expect(screen.getByText(/Tes lundis glissent/)).toBeInTheDocument();
+    // Il n'a encore tenu aucune séance : l'aperçu ne lui invente pas de lundis.
+    expect(screen.getByText(/Pars à .*, ça règle la moitié du problème/)).toBeInTheDocument();
+    expect(screen.queryByText(/lundis/)).not.toBeInTheDocument();
     click("Voir mon engagement");
 
     expect(screen.getByText("« Je m'engage à 2 séances par semaine. Pas de négociation le soir même. »")).toBeInTheDocument();

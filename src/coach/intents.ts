@@ -1,3 +1,4 @@
+import { momentOf } from "@/domain/format";
 import type { Session } from "@/domain/types";
 import { healthSignal } from "./health";
 
@@ -105,7 +106,7 @@ export function quickReplies(c: QuickContext): Suggestion[] {
   if (c.firstDay && c.silent) return [s("Pas de routine", "first"), s("Je visais trop haut", "first"), s("Seul, je lâche", "first")];
   if (c.paused) return [s("Reprendre maintenant", "resume"), s("Où j'en suis ?", "status")];
   const st = c.current?.status;
-  const plan = c.hasPlan ? [s("Je fais quoi ce soir ?", "plan_today")] : [];
+  const plan = c.hasPlan ? [s(`Je fais quoi ${momentOf(c.current?.time ?? "19:30")} ?`, "plan_today")] : [];
   if (st === "prevue") return [s("J'y vais", "go"), s("Je reporte", "report"), s("Je n'irai pas", "nope"), ...plan];
   if (st === "confirmee") return [s("Je suis à la salle", "arrive"), ...plan, ...(c.hasPlan ? [s("Allège ma séance", "lighten"), s("Change un exercice", "edit_plan")] : []), s("Finalement, je reporte", "report")];
   if (st === "en_cours") return [s("Séance terminée", "done")];

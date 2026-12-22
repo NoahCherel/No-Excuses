@@ -5,6 +5,7 @@ import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { adjustmentNotes, dose, estimatedDuration, exerciseOf, exercisesLabel, planState, recap } from "@/domain/content";
+import { plural } from "@/domain/format";
 import { closeSheet, openSheet, sessionById, useApp, type SheetState } from "@/store/app";
 import { proposedPlan, renameSession, templateFromSession } from "@/store/planning";
 import { lastPerf } from "@/domain/progression";
@@ -43,7 +44,7 @@ export function ContentSheet({ sheet }: { sheet: SheetState }) {
     return (
       <Sheet open onClose={closeSheet} title={p.name}>
         <p className="m-0 text-[15px] text-texte-2">
-          {r.done} séries faites sur {r.total}
+          {plural(r.done, "série faite", "séries faites")} sur {r.total}
         </p>
         <Rows rows={r.items.map((x) => ({ k: x.exercise.name, v: x.summary }))} />
         <Button variant="tertiary" onClick={() => templateFromSession(s.id)}>

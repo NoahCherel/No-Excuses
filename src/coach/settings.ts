@@ -1,4 +1,7 @@
-import type { Demand, Frequency, Personality, Tone } from "@/domain/types";
+import { minutesToTime, timeToMinutes } from "@/domain/dates";
+import { formatTime, momentOf } from "@/domain/format";
+import type { Demand, Frequency, HourMinute, Personality, Tone } from "@/domain/types";
+import { weeksWord } from "./lines";
 
 /** Réglages du coach : quatre réglages indépendants, à trois niveaux chacun. */
 
@@ -26,24 +29,41 @@ export const FREQUENCIES: [Frequency, string, string][] = [
   ["soutenue", "Soutenue", "Aussi la veille de chaque séance."],
 ];
 
-/** La même relance de 18 h, selon la personnalité et le ton. */
-export const PREVIEW: Record<Personality, Record<Tone, string>> = {
-  lucide: {
-    pose: "Ta séance est à 19 h 30. Tu confirmes ?",
-    direct: "19 h 30. Tu y vas, oui ou non ?",
-    sansfiltre: "19 h 30. Quatre lundis reportés sur six. Ne m'en fais pas un cinquième.",
-  },
-  sergent: {
-    pose: "19 h 30. Sac prêt, départ à 19 h.",
-    direct: "19 h 30. Tu te lèves. Tu y vas.",
-    sansfiltre: "19 h 30. Pas de discussion. Sac, porte, salle.",
-  },
-  mentor: {
-    pose: "Ta séance est à 19 h 30. Prépare ton sac maintenant, c'est ce qui marche pour toi. Tu confirmes ?",
-    direct: "19 h 30. Tes lundis glissent : 4 sur 6. Pars à 19 h, ça règle la moitié du problème. Tu y vas ?",
-    sansfiltre: "19 h 30. Quatre lundis sur six reportés : c'est devenu une habitude. On la casse ce soir ?",
-  },
-};
+export interface PreviewData {
+  /** Heure habituelle de séance. */
+  time: HourMinute;
+  /** Lundis reportés, sur les derniers lundis. */
+  mondays: { reported: number; total: number };
+}
+
+/** La même relance, selon la personnalité et le ton, avec sa vraie heure. Les lundis ne sont cités que s'ils sont vrais. */
+export function preview(personality: Personality, tone: Tone, { time, mondays }: PreviewData): string {
+  const h = formatTime(time);
+  const leave = formatTime(minutesToTime(timeToMinutes(time) - 30));
+  const slip = mondays.reported >= 2;
+  const n = weeksWord(mondays.reported);
+  const total = weeksWord(mondays.total).toLowerCase();
+  const all: Record<Personality, Record<Tone, string>> = {
+    lucide: {
+      pose: `Ta séance est à ${h}. Tu confirmes ?`,
+      direct: `${h}. Tu y vas, oui ou non ?`,
+      sansfiltre: slip ? `${h}. ${n} lundis reportés sur ${total}. Ne m'en fais pas ${NTH[mondays.reported + 1] ?? "un de plus"}.` : `${h}. Pas de négociation. Sac prêt ou excuse prête ?`,
+    },
+    sergent: {
+      pose: `${h}. Sac prêt, départ à ${leave}.`,
+      direct: `${h}. Tu te lèves. Tu y vas.`,
+      sansfiltre: `${h}. Pas de discussion. Sac, porte, salle.`,
+    },
+    mentor: {
+      pose: `Ta séance est à ${h}. Prépare ton sac maintenant, c'est la moitié du travail. Tu confirmes ?`,
+      direct: slip ? `${h}. Tes lundis glissent : ${mondays.reported} sur ${mondays.total}. Pars à ${leave}, ça règle la moitié du problème. Tu y vas ?` : `${h}. Pars à ${leave}, ça règle la moitié du problème. Tu y vas ?`,
+      sansfiltre: slip ? `${h}. ${n} lundis sur ${total} reportés : c'est devenu une habitude. On la casse ${momentOf(time)} ?` : `${h}. Une séance sautée en appelle une autre. Tu y vas ?`,
+    },
+  };
+  return all[personality][tone];
+}
+
+const NTH: Record<number, string> = { 3: "un troisième", 4: "un quatrième", 5: "un cinquième", 6: "un sixième" };
 
 export const labelOf = <K extends string>(list: [K, string, string][], k: K) => list.find((x) => x[0] === k)?.[1] ?? "";
 

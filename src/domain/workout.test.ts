@@ -121,3 +121,11 @@ describe("séance en cours", () => {
     expect(swappedCardio.plan!.items[0]!.superset).toBeUndefined();
   });
 });
+
+describe("remplacer un exercice d'un superset", () => {
+  it("le superset tient, sauf si le remplaçant est du cardio", () => {
+    const s = mk({ status: "en_cours", plan: { name: "A", accepted: true, items: [{ exerciseId: "dc", sets: 3, reps: 8, weightKg: 60, superset: true }, { exerciseId: "rb", sets: 3, reps: 8, weightKg: 50 }] }, log: [[{ reps: 8, weightKg: 60, done: false }], [{ reps: 8, weightKg: 50, done: false }]] });
+    expect(swapInWorkout(s, 0, "dch", exercises)!.plan!.items[0]!.superset).toBe(true);
+    expect(swapInWorkout(s, 0, exercises.find((e) => e.kind === "cardio")!.id, exercises)!.plan!.items[0]!.superset).toBeUndefined();
+  });
+});

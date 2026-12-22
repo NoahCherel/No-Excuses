@@ -1,5 +1,5 @@
 import { weekday } from "@/domain/dates";
-import { capitalize, DAY_LONG, formatTime } from "@/domain/format";
+import { capitalize, DAY_LONG, formatTime, momentOf, plural } from "@/domain/format";
 import type { ExcuseReason, Session } from "@/domain/types";
 import { weeksWord } from "./lines";
 
@@ -20,6 +20,8 @@ export interface ReplyContext {
   mondays: { reported: number; total: number };
   /** Parmi les 8 dernières excuses. */
   excuses: { total: number; byReason: Partial<Record<ExcuseReason, number>> };
+  /** La séance du même jour, la semaine dernière, a déjà été reportée au lendemain. */
+  tomorrowLastWeek?: boolean;
 }
 
 const dayOf = (s: Pick<Session, "date">) => DAY_LONG[weekday(s.date)]!;
@@ -33,36 +35,38 @@ export const R = {
     weekday(s.date) === 0 && ctx.mondays.reported >= 2
       ? `Encore un lundi : ${ctx.mondays.reported} reports sur tes ${ctx.mondays.total} derniers. Pourquoi, cette fois ?`
       : "Un report demande une raison. Laquelle ?",
-  reportPitch: (reason: ExcuseReason, s: Session, ctx: ReplyContext, target: string, remindAt: string) => {
+  /** `remind` : quand part la prochaine relance (« à 18 h », « la veille à 20 h »), ou null si aucune ne part. */
+  reportPitch: (reason: ExcuseReason, s: Session, ctx: ReplyContext, target: string, remind: string | null) => {
     const n = ctx.excuses.byReason[reason] ?? 0;
-    const tot = Math.max(ctx.excuses.total, 1);
+    // Un seul motif au casier ne dit rien : les chiffres ne sortent qu'à partir de deux excuses.
+    const counts = n > 0 && ctx.excuses.total > 1 ? `${n} de tes ${ctx.excuses.total} dernières excuses` : null;
     let head: string;
-    if (reason === "Fatigue")
-      head =
-        weekday(s.date) === 0
-          ? `Crevé, c'est ${n} de tes ${tot} dernières excuses. Tu as vraiment besoin de repos, ou c'est le lundi qui coince encore ?`
-          : `Fatigue : ${n} de tes ${tot} dernières excuses. Besoin de repos, ou besoin d'une excuse ?`;
-    else if (reason === "Manque de temps") head = `Manque de temps : ${n} de tes ${tot} dernières excuses. Une heure, ça se trouve.`;
-    else head = "Demain, c'était déjà ta réponse lundi dernier. Qu'est-ce qui change cette fois ?";
-    return `${head} Si tu reportes, c'est ${target}, et je te relance à ${formatTime(remindAt)}.`;
+    if (reason === "Fatigue" && weekday(s.date) === 0) head = `${counts ? `Crevé, c'est ${counts}.` : "Crevé, un lundi."} Tu as vraiment besoin de repos, ou c'est le lundi qui coince encore ?`;
+    else if (reason === "Fatigue") head = `${counts ? `Fatigue : ${counts}.` : "Fatigue, donc."} Besoin de repos, ou besoin d'une excuse ?`;
+    else if (reason === "Manque de temps") head = `${counts ? `Manque de temps : ${counts}.` : "Manque de temps, donc."} Une heure, ça se trouve.`;
+    else if (ctx.tomorrowLastWeek) head = `Demain, c'était déjà ta réponse ${dayOf(s)} dernier. Qu'est-ce qui change cette fois ?`;
+    else head = "Demain, c'est facile à dire. Qu'est-ce qui sera différent ?";
+    return `${head} Si tu reportes, c'est ${target}${remind ? `, et je te relance ${remind}` : ""}.`;
   },
-  reported: (target: Session, remindAt: string) =>
-    `C'est noté. ${capitalize(dayOf(target))}, ${formatTime(target.time)}. Je te relance à ${formatTime(remindAt)}. Celle-là, tu la tiens.`,
+  reported: (target: Session, remind: string | null) =>
+    `C'est noté. ${capitalize(dayOf(target))}, ${formatTime(target.time)}. ${remind ? `Je te relance ${remind}. ` : ""}Celle-là, tu la tiens.`,
   askNope: "Dis-moi pourquoi. Une vraie contrainte, ou tu lâches cette séance ?",
-  sick: "Malade, ça ne se discute pas. Tu ne t'entraînes pas ce soir. Je marque la séance comme excusée, ta série ne bouge pas. D'accord ?",
+  sick: (s: Pick<Session, "time">) =>
+    `Malade, ça ne se discute pas. Tu ne t'entraînes pas ${momentOf(s.time)}. Je marque la séance comme excusée, ta série ne bouge pas. D'accord ?`,
   hurt: "Blessé, on arrête là. Pas d'entraînement, et montre ça à un professionnel de santé si ça dure. Je marque la séance comme excusée. D'accord ?",
   unsure: "Douleur, ou juste difficile ? Si ça fait mal, on arrête là.",
   distress: "Là, la séance passe après. Parle à quelqu'un aujourd'hui : un proche, ton médecin, ou le 3114, gratuit, jour et nuit. Je peux tout mettre en pause. Tu veux ?",
   healthNothingToCancel: "Santé d'abord. Rien à annuler aujourd'hui. Repose-toi, et si ça dure, on met l'app en pause.",
   thirdExcused: (rank: number) =>
     `Santé d'abord, toujours. C'est ta ${rank === 3 ? "troisième" : `${rank}e`} séance excusée en 30 jours. Tu me dis ce qui se passe ? Si ça dure, la pause est faite pour ça.`,
-  excused: (streak: number, next: string) => `C'est fait. Repos. Ta série reste à ${streak} semaine${streak > 1 ? "s" : ""}. On reprend ${next}, si ça va.`,
+  excused: (streak: number, next: string | null) =>
+    `C'est fait. Repos. ${streak ? `Ta série reste à ${plural(streak, "semaine", "semaines")}.` : "Ta série ne bouge pas."}${next ? ` On reprend ${next}, si ça va.` : " On reprend quand ça ira."}`,
   kept: "Entendu. Je ne touche à rien. Prends soin de toi d'abord.",
   dropped: (next: string) => `Abandonnée. Au casier : manque de motivation. Prochaine : ${next}. Celle-là, on ne la négocie pas.`,
   arrived: "Tu y es. Je me tais jusqu'à la fin.",
   done: (held: number, goal: number, streak: number) =>
     held >= goal
-      ? `${held} sur ${goal}. ${weeksWord(streak)} semaines tenues. Ce n'est plus un coup de chance. Comment c'était, en un mot ?`
+      ? `${held} sur ${goal}. ${streak >= 2 ? `${weeksWord(streak)} semaines tenues. Ce n'est plus un coup de chance.` : "Semaine tenue."} Comment c'était, en un mot ?`
       : `C'est fait. ${held} sur ${goal} cette semaine. Comment c'était, en un mot ?`,
   feel: (word: string, next: string) => `Noté : ${word}. Prochaine : ${next}.`,
   missedDeclared: (s: Session) => `${capitalize(dayOf(s))} n'a pas eu lieu. On ne le rattrape pas en parlant. Qu'est-ce qui s'est passé ?`,
@@ -109,5 +113,5 @@ export const FEEL_WORD: Record<"f2" | "f3" | "f4", [string, 2 | 3 | 4]> = { f2: 
 export const NOTICE = {
   offline: "Hors ligne. Le coach est indisponible. Tes actions de séance partent au retour du réseau.",
   ia: "Coach indisponible. Répliques de secours actives : réponses rapides et boutons de séance marchent toujours.",
-  limit: "Limite d'usage atteinte. Je reviens demain à 8 h. D'ici là : réponses rapides et boutons de séance.",
+  limit: "Limite d'usage atteinte. Je reviens demain. D'ici là : réponses rapides et boutons de séance.",
 };

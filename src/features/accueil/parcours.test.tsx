@@ -128,3 +128,25 @@ describe("abandon et vraie contrainte", () => {
     expect(monday()).toMatchObject({ status: "abandonnee", reason: "Autre", reasonText: "Réunion tardive" });
   });
 });
+
+describe("chiffres de l'accueil", () => {
+  it("un même pourcentage a la même couleur ici et dans l'historique ; le badge dit sa période", () => {
+    renderApp("/");
+    expect(screen.getByText("83 %", { normalizer: (t) => t.replace(/\s/g, " ") })).toHaveClass("text-tension");
+    expect(screen.getByText("Régulier · 4 sem.")).toBeInTheDocument();
+  });
+
+  it("une seule semaine, une seule séance : au singulier", () => {
+    renderApp("/", "2026-11-16T12:00");
+    act(() =>
+      useApp.setState((s) => ({
+        pauses: [],
+        goals: [{ from: "2026-11-09", goal: 1 }],
+        profile: { ...s.profile, signupDate: "2026-11-09" },
+        sessions: [{ id: "a", date: "2026-11-13", time: "19:30", status: "terminee" as const, proof: "direct" as const }],
+      })),
+    );
+    expect(screen.getByText("Record : 1 semaine")).toBeInTheDocument();
+    expect(screen.getByText("1 tenue sur 1")).toBeInTheDocument();
+  });
+});

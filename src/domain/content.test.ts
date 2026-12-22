@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FIG } from "@/components/exercise/figures";
 import { coachAdjustments, exercises, loadProgression, program, templates } from "@/data/mock";
 import { mk } from "./__fixtures__/session";
-import { adjustmentNotes, defaultItem, exerciseNamed, dose, estimatedDuration, exerciseOf, formatVolume, initialLog, kg, muscleCounts, moveItem, musclesOf, planOf, planState, recap } from "./content";
+import { adjustmentNotes, bumpLoad, defaultItem, exerciseNamed, dose, estimatedDuration, exerciseOf, formatVolume, initialLog, kg, loadText, muscleCounts, moveItem, musclesOf, planOf, planState, recap, searchExercises, typedLoad } from "./content";
 
 const t1 = templates[0]!;
 
@@ -112,5 +112,59 @@ describe("ordre des exercices", () => {
     const same = ["a", "b"];
     expect(moveItem(same, 0, -1)).toBe(same);
     expect(moveItem(same, 1, 1)).toBe(same);
+  });
+});
+
+describe("recherche d'exercices", () => {
+  const names = (q: string) => searchExercises(exercises, q).map((e) => e.name);
+  const ids = (q: string) => searchExercises(exercises, q).map((e) => e.id);
+
+  it("sans accents ni majuscules, et dans n'importe quel ordre", () => {
+    expect(ids("DEVELOPPE couche")[0]).toBe("dc");
+    expect(ids("couché développé")).toContain("dc");
+    expect(names("souleve").every((n) => /soulevé/i.test(n))).toBe(true);
+    expect(names("souleve").length).toBeGreaterThan(1);
+  });
+
+  it("par surnom, même incomplet", () => {
+    expect(ids("bench")[0]).toBe("dc");
+    expect(ids("ben")).toContain("dc");
+    expect(ids("deadlift")).toContain("sdtc");
+    expect(ids("pull up")).toContain("tr");
+    expect(ids("pullup")).toContain("tr");
+  });
+
+  it("par muscle et par matériel, sans confondre dos et abdos", () => {
+    const back = searchExercises(exercises, "dos");
+    expect(back.some((e) => e.muscle === "Dos")).toBe(true);
+    expect(back.some((e) => e.muscle === "Abdos")).toBe(false);
+    expect(searchExercises(exercises, "épaule haltères").every((e) => e.muscle === "Épaules" && e.equipment === "Haltères")).toBe(true);
+    expect(searchExercises(exercises, "fesses").some((e) => e.muscle === "Fessiers")).toBe(true);
+  });
+
+  it("le nom passe avant le muscle ; rien de tapé rend tout, dans l'ordre", () => {
+    expect(names("squat")[0]).toMatch(/^Squat/);
+    expect(searchExercises(exercises, "  ")).toEqual(exercises);
+    expect(searchExercises(exercises, "zzz")).toEqual([]);
+  });
+});
+
+describe("poids du corps", () => {
+  it("ne s'écrit jamais « 0 kg »", () => {
+    expect(loadText({}, 0)).toBe("poids du corps");
+    expect(loadText({ assisted: true }, 0)).toBe("sans aide");
+    expect(loadText({}, 60)).toBe("60 kg");
+  });
+});
+
+describe("régler une charge : mêmes pas et mêmes limites partout", () => {
+  const dc = exerciseOf("dc", exercises);
+  const el = exerciseOf("el", exercises);
+  it("un kilo aux haltères, 2,5 kg ailleurs, entre 0 et 400 kg", () => {
+    expect([bumpLoad(dc, 60, 1), bumpLoad(dc, 60, -1), bumpLoad(el, 8, 1), bumpLoad(el, 8, -1)]).toEqual([62.5, 57.5, 9, 7]);
+    expect([bumpLoad(dc, 0, -1), bumpLoad(dc, 400, 1)]).toEqual([0, 400]);
+  });
+  it("au clavier : au quart de kilo, dans les mêmes limites", () => {
+    expect([typedLoad(61.3), typedLoad(-4), typedLoad(900)]).toEqual([61.25, 0, 400]);
   });
 });

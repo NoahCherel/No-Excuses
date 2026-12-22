@@ -97,7 +97,7 @@ export function planTick(input: TickInput): TickResult {
     return next;
   });
 
-  const ctx = { settings: input.notifications, paused };
+  const ctx = { settings: input.notifications, paused, durationMin: input.durationMin };
 
   // Veille de fin de pause, à 19 h : unique notification autorisée pendant une pause.
   if (paused && input.pauseUntil && day === addDays(input.pauseUntil, -1)) {
@@ -120,7 +120,7 @@ export function planTick(input: TickInput): TickResult {
     for (const r of sentReminders(cur, now, ctx)) {
       const key = `${cur.id}:${r.key}`;
       if (input.sent.has(key) || minutesBetween(r.at, now) > FRESHNESS_MIN) continue;
-      const n = notificationFor(r.key, cur, r.at, effectiveTone);
+      const n = notificationFor(r.key, cur, r.at, effectiveTone, input.durationMin);
       pushes.push({ sessionId: cur.id, key: r.key, title: n.title, body: n.body, url: "/interpellation" });
       thread.push({ kind: "coach", id: reminderId(cur.id, r.key), at: r.at, tag: "Relance", text: `${n.title} ${n.body}` });
     }

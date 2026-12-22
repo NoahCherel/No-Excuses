@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { exerciseOf, exercisesLabel, planState } from "@/domain/content";
+import { capitalize, momentOf } from "@/domain/format";
 import type { Session } from "@/domain/types";
 import { openSheet, useApp } from "@/store/app";
 import { proposedPlan } from "@/store/planning";
@@ -24,7 +25,7 @@ export function PlanRow({ session }: { session: Session | null }) {
       <ExerciseMedia exercise={first} width={46} />
       <span className="min-w-0 flex-1 text-sm">
         <span className="font-semibold">
-          {session.time >= "18:00" ? "Ce soir" : "Aujourd'hui"} : {p.name}
+          {capitalize(momentOf(session.time))} : {p.name}
         </span>
         <span className="text-texte-2">
           {" "}

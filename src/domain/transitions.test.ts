@@ -155,3 +155,10 @@ describe("règles autour des transitions", () => {
     expect(advance(mk({ status: "confirmee" }), "2026-11-11T09:00").status).toBe("manquee");
   });
 });
+
+describe("corriger une manquée", () => {
+  it("garde la note écrite", () => {
+    const r = transition(mk({ status: "manquee", missedAt: "2026-11-09T21:00" }), { type: "corriger_faite", feel: 3, note: "Salle bondée" }, "2026-11-10T09:00");
+    expect(r.ok && r.session.note).toBe("Salle bondée");
+  });
+});

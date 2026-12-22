@@ -1,6 +1,6 @@
 import { CoachText } from "@/components/CoachText";
 import { ArrowUp, Bookmark, CalendarDays, Check, ChevronLeft, CircleAlert, MessagesSquare, Search, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { quickReplies } from "@/coach/intents";
 import { NOTICE } from "@/coach/replies";
@@ -8,6 +8,7 @@ import { Badge } from "@/components/Badge";
 import { statusIcon, statusText } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
+import { plain } from "@/domain/content";
 import { conversations, threadOf, type Conversation } from "@/domain/conversations";
 import { WeekCases } from "@/components/WeekCases";
 import { addDays, instantDate, instantTime, weekStart } from "@/domain/dates";
@@ -15,7 +16,7 @@ import { countOnWeekday, excuseLocker } from "@/domain/excuses";
 import { capitalize, DAY_LONG, formatDate, formatDateYear, formatPercent, formatTime } from "@/domain/format";
 import type { ThreadItem } from "@/domain/types";
 import { cn } from "@/lib/utils";
-import { askConfirm, openSheet, setConditions, useApp } from "@/store/app";
+import { askConfirm, markRead, openSheet, setConditions, useApp } from "@/store/app";
 import { answerProposal, canUndo, chat, deleteConversation, newConversation, openConversation, retry, sendDraft, undoCard } from "@/store/coach";
 import { useStats, type Stats } from "@/store/derived";
 import { useHomeTop } from "../accueil/useHomeTop";
@@ -45,21 +46,15 @@ export function Coach() {
   const firstDay = useApp((s) => s.firstDay);
   const { search, setSearch, query, setQuery } = useCoachUi();
   const scroller = useRef<HTMLDivElement>(null);
-  const q = query.trim().toLowerCase();
+  const q = plain(query.trim());
 
   useEffect(() => {
-    useApp.setState({ unread: false });
+    markRead();
   }, [thread.length]);
 
   const streaming = thread.some((x) => x.kind === "coach" && x.shown !== undefined);
-  useEffect(() => {
-    if (search) return;
-    const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [thread, typing, search]);
-
   const notice = cond.offline ? NOTICE.offline : !cond.ia ? NOTICE.ia : cond.limit ? NOTICE.limit : "";
-  const items = q ? thread.filter((x) => (x.kind === "coach" || x.kind === "me") && x.text.toLowerCase().includes(q)) : thread;
+  const items = q ? thread.filter((x) => (x.kind === "coach" || x.kind === "me") && plain(x.text).includes(q)) : thread;
   const silent = !thread.some((x) => x.kind === "me");
   // Les réponses rapides de séance n'existent que dans le suivi ; une conversation à part garde ses suggestions.
   const chips =
@@ -67,6 +62,13 @@ export function Coach() {
       ? []
       : (suggestions ??
         (conv ? [] : quickReplies({ current: st.current, missedYesterday: st.missedYesterday, paused: !!pause, firstDay, silent, hasPlan: hasPlanFor(st) })));
+  // Les réponses rapides arrivent après le message et réduisent le fil : on redescend, l'heure du dernier message reste visible.
+  const keyboard = useApp((s) => s.keyboard);
+  useLayoutEffect(() => {
+    if (search) return;
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [thread, typing, search, chips.length, keyboard, notice]);
   const title = conv ? (list.find((c) => c.id === conv)?.title ?? "Nouvelle conversation") : "Coach";
   const ask = (text: string) => {
     useApp.setState({ coachDraft: text });
@@ -74,7 +76,7 @@ export function Coach() {
   };
 
   return (
-    <div className="fixed inset-x-0 top-0 bottom-[calc(64px+max(34px,env(safe-area-inset-bottom)))] z-[5] flex flex-col bg-fond pt-[max(54px,env(safe-area-inset-top))] data-[kbd=true]:bottom-0 lg:bottom-0 lg:left-[240px] lg:pt-6 xl:right-[360px]" data-kbd={useApp((s) => s.keyboard)}>
+    <div className="fixed inset-x-0 top-0 bottom-[calc(64px+max(34px,env(safe-area-inset-bottom)))] z-[5] flex flex-col bg-fond pt-[max(54px,env(safe-area-inset-top))] data-[kbd=true]:bottom-0 lg:bottom-0 lg:left-[240px] lg:pt-6 xl:right-[360px]" data-kbd={keyboard}>
       <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col overflow-hidden">
         <div className="flex items-center gap-1 border-b border-bordure pr-3 pb-2 pl-5">
           {conv && (

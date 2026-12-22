@@ -55,6 +55,11 @@ export function formatTime(time: HourMinute): string {
   return r ? `${h} h ${String(r).padStart(2, "0")}` : `${h} h`;
 }
 
+/** Quand se joue une séance du jour : « ce matin », « aujourd'hui » ou « ce soir ». */
+export function momentOf(time: HourMinute): "ce matin" | "aujourd'hui" | "ce soir" {
+  return time >= "18:00" ? "ce soir" : time < "12:00" ? "ce matin" : "aujourd'hui";
+}
+
 /** « 54 min », « 1 h 07 », « 2 h » */
 export function formatDuration(minutes: number): string {
   if (minutes < 60) return `${minutes} min`;
@@ -62,6 +67,9 @@ export function formatDuration(minutes: number): string {
   const r = minutes % 60;
   return r ? `${h} h ${String(r).padStart(2, "0")}` : `${h} h`;
 }
+
+/** « 1 séance », « 3 séances » : zéro et un au singulier. */
+export const plural = (n: number, one: string, many: string): string => `${n} ${n > 1 ? many : one}`;
 
 /** « 83 % » (espace insécable) */
 export function formatPercent(value: number): string {

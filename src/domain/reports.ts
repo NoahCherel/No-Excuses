@@ -78,6 +78,8 @@ export function applyReport(
     time: req.to.time,
     status: "prevue",
     reportedFrom: s.id,
+    // « Hier, tu as dit mardi » : le coach cite le jour où ça s'est décidé.
+    reportedAt: now,
     reportCount: (s.reportCount ?? 0) + 1,
     reason: req.reason,
     reasonText: req.reasonText,

@@ -1,5 +1,6 @@
 import { recordLine } from "@/coach/lines";
 import { exerciseOf, initialLog, isHarder, isRecord, kg, loadText, recap } from "@/domain/content";
+import { plural } from "@/domain/format";
 import { minutesBetween } from "@/domain/dates";
 import { create } from "zustand";
 import type { Session, SetLog, ThreadItem } from "@/domain/types";
@@ -148,7 +149,7 @@ export function finishWorkout(id: string): boolean {
     at: end,
     status: "terminee",
     title: "Séance terminée",
-    detail: `${r.name} · ${r.done} séries sur ${r.total} · ${event.type === "terminer" ? "validée en direct" : "déclarée après coup"}`,
+    detail: `${r.name} · ${plural(r.done, "série", "séries")} sur ${r.total} · ${event.type === "terminer" ? "validée en direct" : "déclarée après coup"}`,
   };
   const rec = r.records[0];
   const text = `${rec ? `${recordLine(exerciseOf(rec.exerciseId, st.exercises), rec.weight)} ` : "C'est fait. "}Comment c'était, en un mot ?`;

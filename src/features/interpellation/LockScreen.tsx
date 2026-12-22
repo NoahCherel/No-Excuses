@@ -31,10 +31,10 @@ export function LockScreen() {
         list.unshift({ ...pauseResumeEveNotification(pause.until), ago: ago(`${day}T19:00`), to: "/", key: "pause-veille" });
       }
     } else {
-      const ctx = { settings, paused: false };
+      const ctx = { settings, paused: false, durationMin: state.profile.durationMin };
       if (c) {
         for (const r of sentReminders(c, now, ctx)) {
-          const n = notificationFor(r.key, c, r.at, tone);
+          const n = notificationFor(r.key, c, r.at, tone, state.profile.durationMin);
           list.unshift({ ...n, ago: ago(r.at), to: "/interpellation", key: r.key });
         }
       }

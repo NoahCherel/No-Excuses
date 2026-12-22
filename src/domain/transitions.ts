@@ -60,7 +60,7 @@ export type SessionEvent =
   | { type: "terminer"; feel?: Feel; note?: string }
   | { type: "declarer_faite"; durationMin?: number; feel?: Feel; note?: string }
   | { type: "declarer_non_faite" }
-  | { type: "corriger_faite"; durationMin?: number; feel?: Feel }
+  | { type: "corriger_faite"; durationMin?: number; feel?: Feel; note?: string }
   | { type: "corriger_excusee"; motive: ConstraintMotive; detail?: string }
   | { type: "donner_raison"; reason: ExcuseReason; reasonText?: string };
 
@@ -172,6 +172,7 @@ export function transition(
         proof: "apres",
         durationMin: event.durationMin ?? timing.durationMin,
         feel: event.feel,
+        note: event.note,
       });
 
     case "corriger_excusee":

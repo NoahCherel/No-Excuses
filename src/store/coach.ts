@@ -8,10 +8,10 @@ import { dose, estimatedDuration, exerciseNamed, exerciseOf, exercisesLabel, exe
 import { currentSession } from "@/domain/today";
 import { addDays, addMinutes, instant, instantDate, instantTime, minutesBetween, weekday } from "@/domain/dates";
 import { excusedReview, excuseEntries } from "@/domain/excuses";
-import { capitalize, DAY_LONG, formatDate, formatDuration, formatTime } from "@/domain/format";
+import { capitalize, DAY_LONG, formatDate, formatDuration, formatTime, plural } from "@/domain/format";
 import { moveProgramDay } from "@/domain/program";
 import { easierLoad, harderLoad, lastPerf } from "@/domain/progression";
-import { applyIntensity } from "@/domain/reminders";
+import { applyIntensity, reminderWhen } from "@/domain/reminders";
 import { focusText } from "@/domain/workout";
 import { statusMeta } from "@/domain/status";
 import type { ConstraintMotive, ExcuseReason, Exercise, Feel, Memory, PlanItem, Session, ThreadItem, Weekday } from "@/domain/types";
@@ -117,11 +117,15 @@ export function replyContext(): ReplyContext {
     goal: st.goal,
     streak: st.streak,
     pct: st.attendance8.rate === null ? null : Math.round(st.attendance8.rate),
-    next: st.next ? `${DAY_LONG[weekday(st.next.date)]}, ${formatTime(st.next.time)}` : (st.nextLong ?? "rien de prévu").toLowerCase(),
-    mondays: st.mondays,
+    next: (st.nextLong ?? "rien de prévu").toLowerCase(),
+    // Sans lundi au programme, le lundi n'est plus un sujet : rien à déplacer.
+    mondays: s.program.some((p) => p.weekday === 0) ? st.mondays : { reported: 0, total: 0 },
     excuses: { total: last8.length, byReason },
   };
 }
+
+/** Le même jour, la semaine dernière, la réponse était déjà « demain ». */
+const saidTomorrow = (s: Session) => get().sessions.some((x) => x.date === addDays(s.date, -7) && x.status === "reportee" && x.reason === "Report au lendemain");
 
 const dayLabel = (s: Session) => formatDate(s.date);
 
@@ -633,10 +637,9 @@ export function runIntent(intent: Intent): void {
       }
       pendingReport = { reason, to: o };
       const target = `${DAY_LONG[weekday(o.date)]} ${formatTime(o.time)}`;
-      const remindAt = instantTime(addMinutes(instant(o.date, o.time), -90));
       push({ kind: "tally" } as ThreadItem);
       // Dans le fil, la confrontation est le message du coach lui-même, sans modale.
-      return coachSay(R.reportPitch(reason, c!, ctx, target, remindAt), {
+      return coachSay(R.reportPitch(reason, c!, { ...ctx, tomorrowLastWeek: saidTomorrow(c!) }, target, reminderWhen({ ...c!, date: o.date, time: o.time }, s.notifications)), {
         after: [{ kind: "contract" } as ThreadItem],
         suggestions: [
           { label: "J'y vais quand même", intent: "go2" },
@@ -654,7 +657,7 @@ export function runIntent(intent: Intent): void {
       if (!created) break;
       pendingReport = null;
       card("reportee", "Séance reportée", `${dayLabel(c!)} vers ${formatDate(p.to.date)}, ${formatTime(p.to.time)} · Raison : ${p.reason}`, before);
-      return coachSay(R.reported(created, instantTime(addMinutes(instant(created.date, created.time), -90))));
+      return coachSay(R.reported(created, reminderWhen(created, get().notifications)));
     }
 
     case "nope":
@@ -671,7 +674,7 @@ export function runIntent(intent: Intent): void {
     case "hurt": {
       if (!open) return coachSay(R.healthNothingToCancel, { health: true });
       pendingMotive = intent === "sick" ? "Maladie" : "Blessure";
-      return coachSay(intent === "sick" ? R.sick : R.hurt, {
+      return coachSay(intent === "sick" ? R.sick(c!) : R.hurt, {
         health: true,
         suggestions: [
           { label: "Oui, marque-la excusée", intent: "excuse_ok" },
@@ -725,7 +728,7 @@ export function runIntent(intent: Intent): void {
       if (done && review.needsDetails) set((x) => ({ sessions: x.sessions.map((y) => (y.id === done.id ? { ...y, flagged: true } : y)) }));
       card("excusee", "Séance excusée", `${dayLabel(c!)} · Motif : ${pendingMotive.toLowerCase()}`, before);
       const after = deriveStats(get());
-      return coachSay(R.excused(after.streak, after.next ? `${DAY_LONG[weekday(after.next.date)]}, ${formatTime(after.next.time)}` : ctx.next));
+      return coachSay(R.excused(after.streak, after.nextLong?.toLowerCase() ?? null));
     }
 
     case "pause":
@@ -808,7 +811,7 @@ export function runIntent(intent: Intent): void {
       const reason: ExcuseReason = intent === "r_fatigue" ? "Fatigue" : intent === "r_temps" ? "Manque de temps" : "Manque de motivation";
       applyQuiet(m.id, { type: "donner_raison", reason });
       const mem = { kind: "memory", text: `${capitalize(formatDate(m.date))} manquée : ${reason.toLowerCase()}` } as ThreadItem;
-      if (weekday(m.date) === 0) {
+      if (weekday(m.date) === 0 && s.program.some((p) => p.weekday === 0)) {
         const mondays = s.sessions
           .filter((x) => weekday(x.date) === 0 && !x.reportedFrom && !x.extra && ["terminee", "reportee", "manquee", "abandonnee"].includes(x.status))
           .sort((a, b) => a.date.localeCompare(b.date))
@@ -824,7 +827,7 @@ export function runIntent(intent: Intent): void {
       return coachSay(R.status(ctx));
 
     case "plan":
-      return coachSay(R.planPitch(ctx), { after: ctx.mondays.reported >= 2 && s.program.some((p) => p.weekday === 0) ? [proposal(0, 1)] : [] });
+      return coachSay(R.planPitch(ctx), { after: ctx.mondays.reported >= 2 ? [proposal(0, 1)] : [] });
 
     case "plan_today":
       return planToday();
@@ -903,7 +906,7 @@ function proposal(from: Weekday, to: Weekday): ThreadItem {
     id: newId("p"),
     at: s.now,
     title: `Déplacer le ${DAY_LONG[from]} au ${DAY_LONG[to]}`,
-    body: `${capitalize(DAY_LONG[to]!)}, ${formatTime(t)}, pour toutes les séances à venir. Objectif inchangé : ${goal} séances par semaine.`,
+    body: `${capitalize(DAY_LONG[to]!)}, ${formatTime(t)}, pour toutes les séances à venir. Objectif inchangé : ${plural(goal, "séance", "séances")} par semaine.`,
     change: { from, to },
   };
 }

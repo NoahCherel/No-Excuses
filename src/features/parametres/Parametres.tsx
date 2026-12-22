@@ -23,7 +23,7 @@ import { clearGymCoords, clearLocalPhotos, readGymCoords, requestPosition, saveG
 import { demoMode } from "@/api/mode";
 import { enablePush, pushSupported } from "@/api/push";
 import { fetchAiUsage } from "@/api/remote";
-import { DEMANDS, FREQUENCIES, labelOf, PAUSE_MOTIVES, PERSONALITIES, PREVIEW, SPORT_GOALS, TONES } from "@/coach/settings";
+import { DEMANDS, FREQUENCIES, labelOf, PAUSE_MOTIVES, PERSONALITIES, preview, SPORT_GOALS, TONES } from "@/coach/settings";
 import { Badge } from "@/components/Badge";
 import { Chips, Note, Options, Rows } from "@/components/Choices";
 import { Contract } from "@/components/HoldToSign";
@@ -32,10 +32,11 @@ import { Stepper } from "@/components/Stepper";
 import { Toggle } from "@/components/Toggle";
 import { Button } from "@/components/ui/button";
 import { brand } from "@/config/brand";
+import { useStats } from "@/store/derived";
 import { addDays, instantDate, minutesToTime, timeToMinutes } from "@/domain/dates";
-import { capitalize, DAY_LONG, DAY_SHORT, formatDate, formatDateYear, formatDuration, formatTime } from "@/domain/format";
+import { capitalize, DAY_LONG, DAY_SHORT, formatDate, formatDateYear, formatDuration, formatTime, plural } from "@/domain/format";
 import { LEVELS } from "@/domain/progression";
-import { applyIntensity, inQuietHours, intensityOf, overDailyMax } from "@/domain/reminders";
+import { applyIntensity, inQuietHours, intensityOf, offsetOf, overDailyMax, shiftStep } from "@/domain/reminders";
 import type { MemoryCategory, NotificationSettings, ReminderStep, Weekday } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { askConfirm, openSheet, setConditions, toast, useApp } from "@/store/app";
@@ -155,7 +156,7 @@ function Root() {
       </Link>
       <section className="flex flex-col gap-0.5">
         <h2 className="libelle m-0">Toi</h2>
-        <Row to="profil" icon={User} title="Profil" sub={`${goal.next ?? goal.now} séances par semaine · ${prog}`} />
+        <Row to="profil" icon={User} title="Profil" sub={`${plural(goal.next ?? goal.now, "séance", "séances")} par semaine · ${prog}`} />
         <Row to="pause" icon={Pause} title="Mode pause" sub={s.pause ? `Jusqu'au ${formatDate(s.pause.until)} · ${s.pause.motive.toLowerCase()}` : "Désactivé"} tone={s.pause ? "text-tension" : undefined} />
       </section>
       <section className="flex flex-col gap-0.5">
@@ -342,7 +343,15 @@ function Profil() {
   );
 }
 
+/** De quoi montrer une relance comme elle partira : son heure habituelle, ses vrais lundis. */
+function usePreviewData() {
+  const time = useApp((s) => s.program[0]?.time ?? "19:30");
+  const { mondays } = useStats();
+  return { time, mondays };
+}
+
 function CoachSection() {
+  const sample = usePreviewData();
   const c = useApp((s) => s.coach);
   const group = <K extends string>(label: string, list: [K, string, string][], value: K, key: keyof typeof c) => (
     <Options
@@ -359,8 +368,8 @@ function CoachSection() {
   return (
     <div className="flex flex-col gap-[22px]">
       <div className="flex flex-col gap-2 rounded-carte bg-surface-2 p-4" aria-live="polite">
-        <span className="libelle">Aperçu · relance de 18 h</span>
-        <span className="affiche text-[28px]">{PREVIEW[c.personality][c.tone]}</span>
+        <span className="libelle">Aperçu · relance de {formatTime(minutesToTime(timeToMinutes(sample.time) - 90))}</span>
+        <span className="affiche text-[28px]">{preview(c.personality, c.tone, sample)}</span>
         <span className="text-[13px] text-texte-2">
           {labelOf(PERSONALITIES, c.personality)} · {labelOf(TONES, c.tone)}
         </span>
@@ -431,7 +440,7 @@ function Memoire() {
           onClick={() =>
             askConfirm({
               title: "Tout réinitialiser ?",
-              body: `J'oublie les ${memories.length} observations. Tes séances et tes excuses restent.`,
+              body: `${memories.length > 1 ? `J'oublie les ${memories.length} observations` : "J'oublie cette observation"}. Tes séances et tes excuses restent.`,
               okLabel: "Tout effacer",
               danger: true,
               onOk: resetMemories,
@@ -445,22 +454,24 @@ function Memoire() {
   );
 }
 
-/** Frise des relances, de T − 2 h à T + 2 h, pour une séance à 19 h 30. */
-function Frise({ n }: { n: NotificationSettings }) {
-  const T = 1170;
+/** Frise des relances, de T − 2 h à T + 2 h (plus loin pour une séance longue), pour une séance à l'heure `time`. */
+function Frise({ n, time, durationMin }: { n: NotificationSettings; time: string; durationMin: number }) {
+  const T = timeToMinutes(time);
   const W0 = T - 120;
-  const X = (m: number) => `${((m - W0) / 240) * 100}%`;
+  const at = (r: ReminderStep) => T + offsetOf(r, durationMin);
+  const span = Math.max(240, 120 + Math.max(...n.scenario.map((r) => offsetOf(r, durationMin))));
+  const X = (m: number) => `${((m - W0) / span) * 100}%`;
   const sc = n.scenario.slice().sort((a, b) => a.offsetMin - b.offsetMin);
   let qs: number | null = null;
   let qe = 0;
-  for (let m = W0; m < W0 + 240; m += 5)
+  for (let m = W0; m < W0 + span; m += 5)
     if (inQuietHours(minutesToTime(m), n.quietFrom, n.quietTo)) {
       if (qs === null) qs = m;
       qe = m + 5;
     }
   const aria = `Frise des relances : ${sc
     .filter((r) => r.enabled)
-    .map((r) => `${r.label} à ${formatTime(minutesToTime(T + r.offsetMin))}`)
+    .map((r) => `${r.label} à ${formatTime(minutesToTime(at(r)))}`)
     .join(", ")}${qs !== null ? `. Plage silencieuse à partir de ${formatTime(minutesToTime(qs))}.` : "."}`;
   return (
     <div role="img" aria-label={aria} className="relative mx-3 h-[78px]">
@@ -478,7 +489,7 @@ function Frise({ n }: { n: NotificationSettings }) {
         T
       </span>
       {sc.map((r, i) => {
-        const q = inQuietHours(minutesToTime(T + r.offsetMin), n.quietFrom, n.quietTo);
+        const q = inQuietHours(minutesToTime(at(r)), n.quietFrom, n.quietTo);
         const live = r.enabled && !q;
         return (
           <span
@@ -487,13 +498,13 @@ function Frise({ n }: { n: NotificationSettings }) {
               "absolute top-[23px] -ml-[11px] flex size-[22px] items-center justify-center rounded-full border-2 text-xs font-bold",
               live ? "border-tension bg-tension text-sur-accent" : r.enabled ? "border-dashed border-texte-2 bg-fond text-texte-2" : "border-dashed border-contour bg-fond text-texte-2",
             )}
-            style={{ left: X(T + r.offsetMin) }}
+            style={{ left: X(at(r)) }}
           >
             {i + 1}
           </span>
         );
       })}
-      {[W0, W0 + 60, T, T + 60, T + 120].map((m, i) => (
+      {[W0, W0 + 60, T, T + 60, W0 + span].map((m, i) => (
         <span key={m} className="absolute top-[60px] text-xs whitespace-nowrap text-texte-2" style={{ left: X(m), transform: i === 0 ? "none" : i === 4 ? "translateX(-100%)" : "translateX(-50%)" }}>
           {formatTime(minutesToTime(m))}
         </span>
@@ -512,7 +523,13 @@ function Notifications() {
   const sc = n.scenario.slice().sort((a, b) => a.offsetMin - b.offsetMin);
   const intensity = intensityOf(n.scenario);
   const shift = (t: string, d: number) => minutesToTime(timeToMinutes(t) + d);
-  const testBody = PREVIEW[coach.personality][n.tone ?? coach.tone];
+  const sample = usePreviewData();
+  const durationMin = useApp((s) => s.profile.durationMin);
+  const program = useApp((s) => s.program);
+  const times = [...new Set(program.map((p) => p.time))].sort();
+  const [picked, setPicked] = useState<string | null>(null);
+  const time = picked && times.includes(picked) ? picked : sample.time;
+  const testBody = preview(coach.personality, n.tone ?? coach.tone, sample);
   return (
     <div className="flex flex-col gap-6">
       <div className="rounded-carte border border-bordure bg-surface-1 px-4 py-2">
@@ -559,13 +576,15 @@ function Notifications() {
       </section>
       <fieldset disabled={off} className={cn("m-0 flex flex-col gap-6 border-0 p-0", off && "opacity-45")}>
         <section className="flex flex-col gap-2.5">
-          <h2 className="libelle m-0">Scénario · séance à 19 h 30</h2>
-          <Frise n={n} />
+          <h2 className="libelle m-0">Scénario · séance à {formatTime(time)}</h2>
+          {times.length > 1 && <Chips small label="Heure de séance" items={times.map((t) => ({ key: t, label: formatTime(t) }))} value={time} onChange={(t) => setPicked(t)} />}
+          <Frise n={n} time={time} durationMin={durationMin} />
           <div className="flex flex-col">
             {sc.map((r, i) => {
-              const at = minutesToTime(1170 + r.offsetMin);
+              const off = offsetOf(r, durationMin);
+              const at = minutesToTime(timeToMinutes(time) + off);
               const q = inQuietHours(at, n.quietFrom, n.quietTo);
-              const rel = r.offsetMin === 0 ? "T" : `${r.offsetMin < 0 ? "T − " : "T + "}${formatDuration(Math.abs(r.offsetMin))}`;
+              const rel = off === 0 ? "T" : `${off < 0 ? "T − " : "T + "}${formatDuration(Math.abs(off))}`;
               return (
                 <div key={r.key} className="flex min-h-[60px] items-center gap-1.5 border-b border-bordure">
                   <button type="button" aria-pressed={r.enabled} aria-label={`${r.label}, ${formatTime(at)}`} onClick={() => setStep(r.key, { enabled: !r.enabled })} className="flex min-h-14 min-w-0 flex-1 items-center gap-2.5 text-left">
@@ -576,15 +595,15 @@ function Notifications() {
                       </span>
                       <span className={cn("text-[13px]", r.enabled && q ? "text-tension" : "text-texte-2")}>
                         {rel}
-                        {!r.enabled ? " · désactivée" : q ? " · plage silencieuse, pas envoyée" : ""}
+                        {!r.enabled ? " · désactivée" : q ? ` · plage silencieuse${r.key === "rappel" ? " : envoyé la veille à 20 h" : ", pas envoyée"}` : ""}
                       </span>
                     </span>
                   </button>
-                  <button type="button" className="chip w-11 p-0" aria-label={`${r.label} : 15 minutes plus tôt`} onClick={() => setStep(r.key, { offsetMin: Math.max(-120, r.offsetMin - 15) })}>
+                  <button type="button" className="chip w-11 p-0" aria-label={`${r.label} : 15 minutes plus tôt`} onClick={() => setStep(r.key, { offsetMin: shiftStep(r, -15, durationMin) })}>
                     −
                   </button>
                   <span className="affiche w-[62px] text-center text-xl">{formatTime(at)}</span>
-                  <button type="button" className="chip w-11 p-0" aria-label={`${r.label} : 15 minutes plus tard`} onClick={() => setStep(r.key, { offsetMin: Math.min(120, r.offsetMin + 15) })}>
+                  <button type="button" className="chip w-11 p-0" aria-label={`${r.label} : 15 minutes plus tard`} onClick={() => setStep(r.key, { offsetMin: shiftStep(r, 15, durationMin) })}>
                     +
                   </button>
                 </div>
@@ -636,7 +655,7 @@ function Notifications() {
               </div>
             </div>
           ))}
-          <span className="text-[13px] text-texte-2">Une relance qui tombe dedans ne part pas. Elle apparaît hachurée sur la frise.</span>
+          <span className="text-[13px] text-texte-2">Une relance qui tombe dedans ne part pas. Pour une séance du matin, le rappel part la veille à 20 h.</span>
         </div>
         <div className="flex flex-col gap-2">
           <span className="libelle">Jours sans notification</span>

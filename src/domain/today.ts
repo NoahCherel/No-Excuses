@@ -90,16 +90,16 @@ export function homeMode(i: HomeInput): HomeMode {
   return "repos";
 }
 
-/** Phase de relance d'une séance Prévue : 0 calme, 1 rappel, 2 confirmation, 3 relance, 4 dernière vérification, 5 au-delà. */
+/** Phase de relance d'une séance Prévue : 0 calme, 1 rappel, 2 confirmation, 3 relance, 4 dernière vérification, 5 manquée (T + durée + 30 min). */
 export type ReminderPhase = 0 | 1 | 2 | 3 | 4 | 5;
 
-export function reminderPhase(s: Pick<Session, "date" | "time">, now: Instant): ReminderPhase {
+export function reminderPhase(s: Pick<Session, "date" | "time">, now: Instant, durationMin = 60): ReminderPhase {
   const r = minutesBetween(instant(s.date, s.time), now);
   if (r < -90) return 0;
   if (r < -30) return 1;
   if (r < 0) return 2;
-  if (r < 60) return 3;
-  if (r < 90) return 4;
+  if (r < Math.min(60, durationMin)) return 3;
+  if (r < durationMin + 30) return 4;
   return 5;
 }
 
@@ -132,9 +132,9 @@ export function addOptions(sessions: Session[], now: Instant): AddOption[] {
   return out;
 }
 
-/** Limite de correction d'une manquée : T + durée + 30 min + 24 h. */
+/** Limite de correction d'une manquée : 24 h après qu'elle a été notée (T + durée + 30 min quand personne n'a répondu). */
 export function correctionDeadline(s: Session, durationMin: number): Instant {
-  return addMinutes(instant(s.date, s.time), durationMin + 30 + 1440);
+  return addMinutes(s.missedAt ?? addMinutes(instant(s.date, s.time), durationMin + 30), 1440);
 }
 
 /**

@@ -4,7 +4,7 @@ import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { Stepper } from "@/components/Stepper";
 import { Button } from "@/components/ui/button";
-import { exerciseOf, kg, loadStep, loadText } from "@/domain/content";
+import { bumpLoad, exerciseOf, kg, loadText, typedLoad } from "@/domain/content";
 import { minutesBetween } from "@/domain/dates";
 import type { SetLog } from "@/domain/types";
 import { cn } from "@/lib/utils";
@@ -175,7 +175,6 @@ export function Workout() {
   const restSec = restOf(e.id, rests);
   const previous = lastPerf(sessions, library, e.id, s.id);
   const before = lastSets(sessions, e.id, s.id);
-  const step = loadStep(e);
   const move = (dir: -1 | 1) => {
     if (editWorkout(s.id, (x) => moveExerciseInWorkout(x, i, dir))) goTo(i + dir);
   };
@@ -373,11 +372,11 @@ export function Workout() {
                     compact
                     size={22}
                     label={e.assisted ? "Aide" : "Charge"}
-                    value={activeSet.weightKg ? kg(activeSet.weightKg) : "Corps"}
+                    value={activeSet.weightKg ? kg(activeSet.weightKg) : e.assisted ? "Aucune" : "Corps"}
                     raw={activeSet.weightKg ?? 0}
-                    onType={(n) => update({ weightKg: Math.min(300, Math.max(0, Math.round(n * 4) / 4)) })}
-                    onMinus={() => update({ weightKg: Math.max(0, (activeSet.weightKg ?? 0) - step) })}
-                    onPlus={() => update({ weightKg: Math.min(300, (activeSet.weightKg ?? 0) + step) })}
+                    onType={(n) => update({ weightKg: typedLoad(n) })}
+                    onMinus={() => update({ weightKg: bumpLoad(e, activeSet.weightKg ?? 0, -1) })}
+                    onPlus={() => update({ weightKg: bumpLoad(e, activeSet.weightKg ?? 0, 1) })}
                   />
                   </div>
                 </>

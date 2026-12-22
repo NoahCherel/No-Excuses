@@ -30,7 +30,7 @@ export function milestoneOf(before: Session[], after: Session[], ctx: CalendarCo
   const streakAfter = currentStreak(after, ctx, now).weeks;
   const recordBefore = bestStreak(before, ctx, now).weeks;
 
-  if (wAfter.achieved && !wBefore.achieved && streakAfter > recordBefore) return { kind: "record", weeks: streakAfter };
+  if (wAfter.achieved && !wBefore.achieved && streakAfter > Math.max(1, recordBefore)) return { kind: "record", weeks: streakAfter };
   if (wAfter.achieved && !wBefore.achieved) return { kind: "objectif", held: wAfter.held, goal: wAfter.goal, streak: streakAfter };
   const step = COUNT_STEPS.find((n) => heldBefore < n && heldAfter >= n);
   if (step) return { kind: "palier", count: step };

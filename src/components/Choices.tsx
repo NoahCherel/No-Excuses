@@ -6,6 +6,7 @@ export interface OptionItem {
   title: string;
   detail?: string;
   selected?: boolean;
+  disabled?: boolean;
   onSelect: () => void;
   media?: ReactNode;
 }
@@ -19,7 +20,8 @@ export function Options({ label, items }: { label?: string; items: OptionItem[] 
         <button
           key={o.key}
           type="button"
-          className="opt flex-row items-center justify-start gap-3"
+          className="opt flex-row items-center justify-start gap-3 disabled:opacity-45"
+          disabled={o.disabled}
           aria-pressed={o.selected === undefined ? undefined : o.selected}
           onClick={o.onSelect}
         >

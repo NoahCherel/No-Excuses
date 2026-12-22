@@ -166,3 +166,13 @@ describe("passage du serveur", () => {
     expect(raw.pushes[0]!.title).toBe("19 h 30. Pas de négociation.");
   });
 });
+
+describe("séance de plus d'une heure", () => {
+  it("le bilan part à l'heure où la séance devient À valider, et l'heure limite annoncée est la vraie", () => {
+    const base = { durationMin: 90, notifications: { ...structuredClone(notificationSettings), quietFrom: "23:30" } };
+    const s = mk({ id: "lun", status: "confirmee", answeredAt: "2026-11-09T18:30" });
+    expect(planTick(input({ ...base, now: "2026-11-09T21:32", sessions: [s] })).pushes.map((p) => p.key)).toEqual(["bilan"]);
+    const last = planTick(input({ ...base, now: "2026-11-09T20:31", sent: new Set(["lun:rappel", "lun:confirmation", "lun:relance"]) }));
+    expect(last.pushes[0]!.body).toBe("Sans réponse à 21 h 30, je note cette séance comme manquée.");
+  });
+});

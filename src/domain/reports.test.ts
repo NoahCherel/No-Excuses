@@ -131,3 +131,10 @@ describe("contenu d'une séance reportée", () => {
     expect(r.ok && r.created.plan).toEqual(plan);
   });
 });
+
+describe("mémoire du report", () => {
+  it("la séance recréée retient le jour où tu l'as décidé", () => {
+    const r = applyReport(mk(), { to: TUE, reason: "Fatigue" }, NOW, [], "new");
+    expect(r.ok && r.created.reportedAt).toBe(NOW);
+  });
+});

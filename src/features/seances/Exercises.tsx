@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Chips } from "@/components/Choices";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { Button } from "@/components/ui/button";
-import { EQUIPMENTS, exercisesLabel, MUSCLES } from "@/domain/content";
+import { EQUIPMENTS, exercisesLabel, MUSCLES, searchExercises } from "@/domain/content";
 import type { Exercise } from "@/domain/types";
 import { openSheet, useApp } from "@/store/app";
 
@@ -12,8 +12,7 @@ export function ExerciseLibrary() {
   const [q, setQ] = useState("");
   const [muscle, setMuscle] = useState<Exercise["muscle"] | null>(null);
   const [equipment, setEquipment] = useState<Exercise["equipment"] | null>(null);
-  const query = q.trim().toLowerCase();
-  const list = library.filter((e) => (!muscle || e.muscle === muscle) && (!equipment || e.equipment === equipment) && (!query || e.name.toLowerCase().includes(query)));
+  const list = searchExercises(library, q).filter((e) => (!muscle || e.muscle === muscle) && (!equipment || e.equipment === equipment));
   return (
     <div className="flex flex-col gap-3.5">
       <input className="field" type="search" aria-label="Chercher un exercice" placeholder="Chercher un exercice" value={q} onChange={(e) => setQ(e.target.value)} />

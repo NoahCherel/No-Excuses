@@ -110,3 +110,20 @@ describe("compte", () => {
     expect(useApp.getState().conditions.expired).toBe(false);
   });
 });
+
+describe("frise des relances", () => {
+  it("suit la vraie heure de séance, et dit que le rappel du matin part la veille", () => {
+    renderApp("/parametres/notifications");
+    act(() => useApp.setState((s) => ({ program: s.program.map((p) => ({ ...p, time: "07:00" })) })));
+    expect(screen.getByRole("heading", { name: "Scénario · séance à 7 h" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rappel, 5 h 30" })).toHaveTextContent("plage silencieuse : envoyé la veille à 20 h");
+    expect(screen.queryByText("19 h 30")).not.toBeInTheDocument();
+  });
+
+  it("deux heures dans la semaine : on choisit laquelle regarder", () => {
+    renderApp("/parametres/notifications");
+    act(() => useApp.setState((s) => ({ program: s.program.map((p, i) => (i === 2 ? { ...p, time: "12:00" } : p)) })));
+    fireEvent.click(screen.getByRole("button", { name: "12 h" }));
+    expect(screen.getByRole("heading", { name: "Scénario · séance à 12 h" })).toBeInTheDocument();
+  });
+});

@@ -5,9 +5,9 @@ import { Field } from "@/components/Field";
 import { Stepper } from "@/components/Stepper";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
-import { EQUIPMENTS, exerciseOf, exercisesLabel, kg, moveItem, MUSCLES } from "@/domain/content";
+import { bumpLoad, EQUIPMENTS, exerciseOf, exercisesLabel, kg, loadText, moveItem, MUSCLES, searchExercises, typedLoad } from "@/domain/content";
 import { addDays, instant, instantDate, minutesBetween, minutesToTime, timeToMinutes, weekday, weekStart } from "@/domain/dates";
-import { capitalize, DAY_LONG, endDot, formatDate, formatDuration, formatTime } from "@/domain/format";
+import { capitalize, DAY_LONG, endDot, formatDate, formatDuration, formatTime, plural } from "@/domain/format";
 import { lastPerf } from "@/domain/progression";
 import { statusMeta } from "@/domain/status";
 import { suggestedTime } from "@/domain/today";
@@ -252,7 +252,7 @@ export function ProgramSheet() {
         <Note>Aucun jour coché : plus de programme, plus de séances.</Note>
       ) : n !== goal ? (
         <Note>
-          Programme : {n} jours. Objectif : {goal} séances. Je te demanderai lequel ajuster.
+          Programme : {plural(n, "jour", "jours")}. Objectif : {plural(goal, "séance", "séances")}. Je te demanderai lequel ajuster.
         </Note>
       ) : null}
       <Button onClick={() => saveProgram(days, dur, tpls)}>Enregistrer le programme</Button>
@@ -270,7 +270,7 @@ export function MismatchSheet() {
   return (
     <Sheet open onClose={closeSheet} title="Programme et objectif ne collent plus.">
       <p className="m-0 text-[15px] text-texte-2">
-        Programme : {n} jours. Objectif : {g} séances par semaine. Lequel j'ajuste ?
+        Programme : {plural(n, "jour", "jours")}. Objectif : {plural(g, "séance", "séances")} par semaine. Lequel j'ajuste ?
       </p>
       <Options
         label="Ton choix"
@@ -372,11 +372,11 @@ export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
                 />
                 <Stepper
                   label={e.assisted ? "Aide" : "Charge"}
-                  value={it.weightKg ? kg(it.weightKg) : "Poids du corps"}
+                  value={it.weightKg ? kg(it.weightKg) : capitalize(loadText(e, 0))}
                   raw={it.weightKg ?? 0}
-                  onType={(n) => up({ weightKg: Math.min(300, Math.max(0, Math.round(n * 4) / 4)) })}
-                  onMinus={() => up({ weightKg: Math.max(0, (it.weightKg ?? 0) - 2.5) })}
-                  onPlus={() => up({ weightKg: Math.min(300, (it.weightKg ?? 0) + 2.5) })}
+                  onType={(n) => up({ weightKg: typedLoad(n) })}
+                  onMinus={() => up({ weightKg: bumpLoad(e, it.weightKg ?? 0, -1) })}
+                  onPlus={() => up({ weightKg: bumpLoad(e, it.weightKg ?? 0, 1) })}
                 />
               </>
             )}
@@ -425,8 +425,8 @@ export function ExercisePickSheet({ sheet }: { sheet: SheetState }) {
   const library = useApp((s) => s.exercises);
   const [muscle, setMuscle] = useState<Exercise["muscle"] | null>(null);
   const [q, setQ] = useState("");
-  const query = q.trim().toLowerCase();
-  const list = library.filter((e) => (!muscle || e.muscle === muscle) && (!query || e.name.toLowerCase().includes(query)));
+  const list = searchExercises(library, q).filter((e) => !muscle || e.muscle === muscle);
+  const inIt = new Set(itemsOf(target).map((i) => i.exerciseId));
   const back = () => (target.kind === "session" ? openSheet({ kind: "contenu", id: target.id }) : closeSheet());
   return (
     <Sheet open onClose={closeSheet} title="Ajouter un exercice">
@@ -437,7 +437,8 @@ export function ExercisePickSheet({ sheet }: { sheet: SheetState }) {
         items={list.map((e) => ({
           key: e.id,
           title: e.name,
-          detail: `${e.muscle} · ${e.equipment}`,
+          detail: `${e.muscle} · ${e.equipment}${inIt.has(e.id) ? " · Déjà dans la séance" : ""}`,
+          disabled: inIt.has(e.id),
           media: <ExerciseMedia exercise={e} width={60} />,
           onSelect: () => {
             addExerciseTo(target, e);

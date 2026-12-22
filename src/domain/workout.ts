@@ -161,7 +161,10 @@ export function swapInWorkout(s: Session, i: number, exerciseId: string, library
   const from = exerciseOf(s.plan.items[i]!.exerciseId, library);
   const to = exerciseOf(exerciseId, library);
   const base = startItem(to, factor);
-  const item = to.kind === "force" && from.kind === "force" ? { ...base, sets: s.plan.items[i]!.sets, reps: s.plan.items[i]!.reps } : base;
+  const old = s.plan.items[i]!;
+  // Le superset avec l'exercice suivant tient, sauf avec du cardio.
+  const linked = old.superset && to.kind !== "cardio" ? { superset: true } : {};
+  const item = { ...base, ...(to.kind === "force" && from.kind === "force" ? { sets: old.sets, reps: old.reps } : {}), ...linked };
   const log: SetLog[] =
     to.kind === "cardio"
       ? [{ minutes: item.minutes ?? 15, done: false }]

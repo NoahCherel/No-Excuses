@@ -8,10 +8,10 @@ import { Button } from "@/components/ui/button";
 import { exerciseOf, hardestOf, kg, loadText, muscleCounts, MUSCLES } from "@/domain/content";
 import { addDays, instantDate, isoWeek, weekday, weekStart } from "@/domain/dates";
 import { statusMeta } from "@/domain/status";
-import { capitalize, DAY_LONG, endDot, formatDate, formatDayMonth, formatDecimal, formatPercent, formatTime, MONTH_LONG } from "@/domain/format";
-import { heldOnPlannedDay } from "@/domain/attendance";
+import { capitalize, DAY_LONG, endDot, formatDate, formatDayMonth, formatDecimal, formatPercent, formatTime, MONTH_LONG, plural } from "@/domain/format";
+import { heldOnPlannedDay, weekSummary } from "@/domain/attendance";
 import { bestEstimated1RM, loadTrend } from "@/domain/progression";
-import { kpis, loadSeries, lockerVerdict, monthlyAttendance, periodLocker, periodSessions, periodWeeks, rateTone, rollingAttendance, sessionLine, type ListFilter, type Period } from "@/domain/history";
+import { kpis, loadSeries, lockerVerdict, monthlyAttendance, periodLocker, periodSessions, periodWeeks, rateTone, recapWeek, rollingAttendance, sessionLine, type ListFilter, type Period } from "@/domain/history";
 import type { Session } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { calendarOf, openSheet, setConditions, useApp } from "@/store/app";
@@ -37,8 +37,6 @@ function Nav({ label, onPrev, onNext, read, prevOff, nextOff }: { label: string;
   );
 }
 
-const plural = (n: number, a: string, b: string) => `${n} ${n > 1 ? b : a}`;
-
 const TABS = [
   ["assiduite", "Assiduité"],
   ["excuses", "Excuses"],
@@ -60,6 +58,9 @@ export function Historique() {
   const [tab, setTab] = useState<Tab>("assiduite");
   const cal = calendarOf(state);
   const weeks = useMemo(() => periodWeeks(state.sessions, cal, state.now, period), [state.sessions, state.now, period, cal.program, cal.pauses]);
+
+  // La même semaine que l'écran du bilan.
+  const recap = weekSummary(recapWeek(instantDate(state.now), cal.signupDate), state.sessions, cal, state.now);
 
   if (cond.loading)
     return (
@@ -121,7 +122,7 @@ export function Historique() {
                   <span className="flex flex-1 flex-col gap-1">
                     <span className="libelle">Bilan du dimanche</span>
                     <span className="affiche text-[28px]">
-                      Semaine {weeks.at(-1)!.label.slice(1)} : {weeks.at(-1)!.held} sur {weeks.at(-1)!.goal}.
+                      Semaine {isoWeek(recap.weekStart)} : {recap.goal ? `${recap.held} sur ${recap.goal}` : "repos"}.
                     </span>
                     <span className="text-[13px] text-texte-2">Quatre panneaux, un verdict, un engagement.</span>
                   </span>
@@ -176,20 +177,20 @@ function Indicators({ weeks }: { weeks: Weeks }) {
           <span className={cn("affiche text-[88px]", pct === null ? "" : TONE_TEXT[rateTone(pct)])}>{pct === null ? "—" : formatPercent(pct)}</span>
         </div>
         <span className="max-w-[150px] pb-2.5 text-right text-[13px] text-texte-2">
-          {k.held} tenues sur {k.counted} comptabilisées. {k.to >= instantDate(useApp.getState().now) ? "Semaine en cours." : `Semaines complètes, jusqu'au ${endDot(formatDate(k.to))}`}
+          {plural(k.held, "tenue", "tenues")} sur {plural(k.counted, "comptabilisée", "comptabilisées")}. {k.to >= instantDate(useApp.getState().now) ? "Semaine en cours." : `Semaines complètes, jusqu'au ${endDot(formatDate(k.to))}`}
         </span>
       </div>
       <dl className="m-0 grid grid-cols-2 gap-x-5">
         {rows.map(([l, v, c]) => (
           <div key={l} className="flex items-baseline justify-between gap-2 border-b border-bordure py-[9px]">
             <dt className="text-sm text-texte-2">{l}</dt>
-            <dd className={cn("affiche m-0 text-2xl", c)}>{v}</dd>
+            <dd className={cn("affiche m-0 text-2xl whitespace-nowrap", c)}>{v}</dd>
           </div>
         ))}
       </dl>
       <span className="text-[13px] text-texte-2">
-        Depuis l'inscription : {plural(allHeld, "séance", "séances")} en {plural(all.length, "semaine", "semaines")}. Meilleure série : {st.record.weeks} semaines
-        {st.record.from && st.record.to ? `, du ${formatDayMonth(st.record.from)} au ${formatDayMonth(st.record.to)}` : ""}.
+        Depuis l'inscription : {plural(allHeld, "séance", "séances")} en {plural(all.length, "semaine", "semaines")}. Meilleure série : {plural(st.record.weeks, "semaine", "semaines")}
+        {st.record.from && st.record.to ? `, du ${formatDayMonth(st.record.from)} au ${endDot(formatDayMonth(st.record.to))}` : "."}
       </span>
     </section>
   );
@@ -197,8 +198,9 @@ function Indicators({ weeks }: { weeks: Weeks }) {
 
 function Bars({ weeks }: { weeks: Weeks }) {
   const [sel, setSel] = useState(weeks.length - 1);
-  const goal = Math.max(...weeks.map((w) => w.goal), 3);
-  const scale = 30;
+  // L'objectif en vigueur sur la période, et une échelle qui tient dans la hauteur du graphique.
+  const goal = Math.max(...weeks.map((w) => w.goal), 1);
+  const scale = Math.min(30, Math.floor(108 / Math.max(goal, ...weeks.map((w) => w.held + w.failed + w.excused))));
   const w = weeks[sel]!;
   const read = `${w.label} · ${formatDate(w.weekStart)} : ${
     w.paused ? "pause" : `${plural(w.held, "tenue", "tenues")}, ${plural(w.failed, "ratée", "ratées")}${w.excused ? `, ${plural(w.excused, "excusée", "excusées")}` : ""}`
@@ -207,7 +209,7 @@ function Bars({ weeks }: { weeks: Weeks }) {
   return (
     <section className="flex flex-col gap-2.5">
       <h2 className="libelle m-0">Séances par semaine</h2>
-      <div role="group" aria-label={`Séances par semaine, objectif ${goal}. ${total} tenues sur ${weeks.length} semaines.`} className="relative h-[122px]">
+      <div role="group" aria-label={`Séances par semaine, objectif ${goal}. ${total} tenues sur ${plural(weeks.length, "semaine", "semaines")}.`} className="relative h-[122px]">
         <div className="absolute inset-x-0 border-t border-dashed border-texte" style={{ bottom: goal * scale }} />
         <span className="absolute right-0 text-xs" style={{ bottom: goal * scale + 4 }}>
           objectif {goal}
@@ -245,22 +247,36 @@ function LineChart({ points, aria, height = 120, bands = true, highlight }: { po
   const W = 350;
   const n = points.length;
   const xy = points.map((p, i) => ({ x: n === 1 ? W / 2 : Math.round(12 + (i * (W - 24)) / (n - 1)), y: p.y }));
+  /** L'étiquette d'un repère passe à gauche quand la courbe traverse sa place à droite, et pas à gauche. */
+  const side = (top: number) => {
+    const crossed = (list: typeof xy) => list.some((p) => p.y > top - 4 && p.y < top + 20);
+    return crossed(xy.filter((p) => p.x > W * 0.68)) && !crossed(xy.filter((p) => p.x < W * 0.32)) ? "left-0" : "right-0";
+  };
   return (
     <div className="relative w-full" style={{ height }}>
       {bands && (
         <>
           <div className="absolute inset-x-0 top-[31px] border-t border-bordure" />
-          <span className="absolute top-[14px] right-0 text-xs text-texte-2">85 % · régulier</span>
+          <span className={cn("absolute top-[14px] text-xs text-texte-2", side(14))}>85 % · régulier</span>
           <div className="absolute inset-x-0 top-[67px] border-t border-bordure" />
-          <span className="absolute top-[70px] right-0 text-xs text-texte-2">60 % · fragile</span>
+          <span className={cn("absolute top-[70px] text-xs text-texte-2", side(70))}>60 % · fragile</span>
         </>
       )}
-      <svg width="100%" height={height} viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" role="img" aria-label={aria} className="absolute inset-0">
+      <svg width="100%" height={height} viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" role="img" aria-label={aria} className="absolute inset-0 overflow-visible">
         <polyline points={xy.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="var(--texte)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-        {xy.map((p, i) => (
-          <circle key={i} cx={p.x} cy={p.y} r={i === highlight ? 6 : n > 14 ? 2 : 3.5} stroke="var(--fond)" strokeWidth={1.5} fill={points[i]!.tone === "texte" ? "var(--texte)" : TONE_FILL[points[i]!.tone]} />
-        ))}
       </svg>
+      {/* Hors du dessin, qui s'étire avec la largeur : les points restent ronds sur ordinateur. */}
+      {xy.map((p, i) => {
+        const d = i === highlight ? 12 : n > 14 ? 5 : 8;
+        return (
+          <span
+            key={i}
+            aria-hidden="true"
+            className="absolute rounded-full outline-[1.5px] outline-fond"
+            style={{ left: `${(p.x / W) * 100}%`, top: p.y, width: d, height: d, marginLeft: -d / 2, marginTop: -d / 2, background: points[i]!.tone === "texte" ? "var(--texte)" : TONE_FILL[points[i]!.tone] }}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -523,9 +539,11 @@ function Progression() {
   const loads = weeklyLoads(state);
   // Les exercices joués hors de toute séance type (ajoutés, remplacés) ont leur propre choix : « Autres ».
   const inTemplates = new Set(state.templates.flatMap((x) => x.items.map((i) => i.exerciseId)));
-  const others = Object.keys(loads).filter((x) => !inTemplates.has(x));
+  const others = Object.keys(loads).filter((x) => !inTemplates.has(x) && loads[x]!.some((w) => w > 0));
+  // Au poids du corps, il n'y a pas de charge à suivre : pas de courbe plate à zéro.
+  const hasLoad = (x: string) => !!loads[x] && loadSeries(x, loads, state.sessions, monday, exerciseOf(x, state.exercises).assisted).some((w) => w > 0);
   const t = tpl === OTHERS ? null : (state.templates.find((x) => x.id === tpl) ?? state.templates[0]);
-  const ids = (t ? t.items.map((i) => i.exerciseId) : others).filter((id, k, a) => loads[id] && a.indexOf(id) === k);
+  const ids = (t ? t.items.map((i) => i.exerciseId) : others).filter((id, k, a) => a.indexOf(id) === k && hasLoad(id));
   const id = ex && ids.includes(ex) ? ex : ids[0];
   const e = id ? exerciseOf(id, state.exercises) : null;
   const series = id ? loadSeries(id, loads, state.sessions, monday, e?.assisted) : [];
@@ -558,7 +576,7 @@ function Progression() {
               <span className="font-semibold">{e.name}</span>
               <span className="affiche text-[40px] text-accent">{loadText(e, series.at(-1)!)}</span>
               <span className="text-[13px] text-texte-2">
-                {capitalize(trend!.text)} depuis S{first} · {e.assisted ? "le moins d'aide" : "meilleure charge"} : {kg(hardestOf(e, series))}
+                {capitalize(trend!.text)} depuis S{first} · {e.assisted ? "le moins d'aide" : "meilleure charge"} : <span className="whitespace-nowrap">{loadText(e, hardestOf(e, series))}</span>
                 {oneRm ? ` · 1RM estimé : ${kg(oneRm)}` : ""}
               </span>
             </div>
@@ -568,11 +586,11 @@ function Progression() {
             bands={false}
             highlight={i}
             points={series.map((v, k) => ({ y: Math.round(88 - ((v - min) / Math.max(1, max - min)) * 76), tone: k === series.length - 1 ? "accent" : "texte" }))}
-            aria={`Charge sur ${e.name} : de ${kg(series[0]!)} à ${kg(series.at(-1)!)}.`}
+            aria={`Charge sur ${e.name} : de ${loadText(e, series[0]!)} à ${loadText(e, series.at(-1)!)}.`}
           />
           <Nav
             label="Semaine"
-            read={`S${first + i} : ${kg(series[i]!)}${i === (loads[id!]?.length ?? 8) ? " · cette semaine" : ""}`}
+            read={`S${first + i} : ${loadText(e, series[i]!)}${i === (loads[id!]?.length ?? 8) ? " · cette semaine" : ""}`}
             onPrev={() => setSel(Math.max(0, i - 1))}
             onNext={() => setSel(Math.min(series.length - 1, i + 1))}
             prevOff={i === 0}
@@ -596,7 +614,7 @@ function Progression() {
                 >
                   <ExerciseMedia exercise={xe} width={46} />
                   <span className="min-w-0 flex-1 text-[15px] font-semibold">{xe.name}</span>
-                  <span className="affiche text-xl whitespace-nowrap">{kg(s.at(-1)!)}</span>
+                  <span className="affiche text-xl whitespace-nowrap">{s.at(-1) ? kg(s.at(-1)!) : loadText(xe, 0)}</span>
                   <span className={cn("w-[62px] text-right text-[13px] whitespace-nowrap", d.better ? "text-accent" : "text-texte-2")}>{d.text}</span>
                 </button>
               );

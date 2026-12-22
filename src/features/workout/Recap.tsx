@@ -3,7 +3,8 @@ import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { BodyMap, ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { PhotoProofBlock } from "@/components/PhotoProofBlock";
 import { Button } from "@/components/ui/button";
-import { capitalize, formatDate, formatDuration } from "@/domain/format";
+import { instantDate } from "@/domain/dates";
+import { capitalize, formatDate, formatDuration, momentOf } from "@/domain/format";
 import { recordLine } from "@/coach/lines";
 import { exerciseOf, formatVolume, kg, loadText, recap } from "@/domain/content";
 import type { Feel } from "@/domain/types";
@@ -52,13 +53,14 @@ export function Recap() {
           {r.name}. {st.held} sur {st.goal} cette semaine.
         </p>
       </div>
-      <dl className="m-0 flex gap-3 border-y border-bordure py-3">
+      <dl className="m-0 flex justify-between gap-5 border-y border-bordure py-3">
         {[
           ["Durée", s.durationMin ? formatDuration(s.durationMin) : "—"],
           ["Séries", `${r.done} sur ${r.total}`],
-          ["Volume", formatVolume(r.volume)],
+          // Au poids du corps, il n'y a pas de volume à compter.
+          ...(r.volume ? [["Volume", formatVolume(r.volume)]] : []),
         ].map(([l, v]) => (
-          <div key={l} className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div key={l} className="flex flex-col gap-0.5">
             <dt className="libelle">{l}</dt>
             <dd className="affiche m-0 text-[28px] whitespace-nowrap">{v}</dd>
           </div>
@@ -78,7 +80,7 @@ export function Recap() {
               <ArrowUp size={18} aria-hidden="true" className="text-accent" />
               <span className="min-w-0 flex-1 font-semibold">{x.name}</span>
               <span className="affiche text-xl whitespace-nowrap text-accent">{loadText(exerciseOf(x.exerciseId, library), x.weight)}</span>
-              <span className="text-[13px] whitespace-nowrap text-texte-2">avant : {kg(x.previous)}</span>
+              <span className="text-[13px] whitespace-nowrap text-texte-2">avant : {x.previous ? kg(x.previous) : loadText(exerciseOf(x.exerciseId, library), 0)}</span>
             </div>
           ))}
         </div>
@@ -87,7 +89,7 @@ export function Recap() {
         <BodyMap counts={r.counts} label={`Muscles travaillés : ${low(r.order) || "aucun"}.`} />
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
           <div className="flex flex-col gap-0.5">
-            <span className="libelle">Ce soir, surtout</span>
+            <span className="libelle">{s.date === instantDate(now) ? capitalize(momentOf(s.time)) : "Cette séance"}, surtout</span>
             <span className="affiche text-[28px] text-accent">{r.order.length ? r.order.slice(0, 2).join(", ") : "Rien de noté"}</span>
           </div>
           <div className="flex flex-col gap-0.5">

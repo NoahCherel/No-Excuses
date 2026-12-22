@@ -232,6 +232,7 @@ export function renameSession(id: string, name: string) {
 }
 
 export function addExerciseTo(t: ItemsTarget, e: Exercise) {
+  if (itemsOf(t).some((i) => i.exerciseId === e.id)) return toast(`${e.name} : déjà dans la séance. Ajoute-lui une série.`);
   putItems(t, [...itemsOf(t), startItem(e, loadFactor(get().templates, get().exercises))]);
   toast(`${e.name} : ajouté.`);
 }
@@ -311,5 +312,5 @@ export function installReadyProgram(id: string) {
     sessions: s.sessions.map((x) => (x.status === "prevue" && !x.plan && !x.extra && !x.reportedFrom && x.date >= today && byDay.has(weekday(x.date)) ? { ...x, templateId: byDay.get(weekday(x.date)) } : x)),
     sheet: null,
   });
-  toast(s.program.length ? `${p.name} : en place sur tes ${s.program.length} jours.` : `${p.name} : séances types ajoutées.`);
+  toast(s.program.length ? `${p.name} : en place sur ${s.program.length > 1 ? `tes ${s.program.length} jours` : "ton jour de séance"}.` : `${p.name} : séances types ajoutées.`);
 }

@@ -1,4 +1,4 @@
-import { dose, EQUIPMENTS, exerciseOf, kg, loadText, MUSCLES } from "./content";
+import { dose, EQUIPMENTS, exerciseOf, kg, loadText, MAX_LOAD, MUSCLES } from "./content";
 import { instant, minutesBetween } from "./dates";
 import { DAY_LONG, formatDate, formatTime } from "./format";
 import { calibrateTemplates, easierLoad, loadFactor, startItem } from "./progression";
@@ -207,7 +207,7 @@ function doseOf(a: Dose): Dose | string {
     out.reps = Math.round(a.reps);
   }
   if (a.weightKg != null) {
-    if (!inRange(a.weightKg, 0, 400)) return "une charge entre 0 et 400 kg";
+    if (!inRange(a.weightKg, 0, MAX_LOAD)) return `une charge entre 0 et ${MAX_LOAD} kg`;
     out.weightKg = Math.round(a.weightKg * 2) / 2;
   }
   if (a.seconds != null) {
@@ -504,9 +504,9 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
       }
       case "calibrate": {
         const e = known(a.exercise) ? exerciseOf(a.exercise, library) : null;
-        const next = e && inRange(a.weightKg, 1, 400) ? calibrateTemplates(st.templates, library, e.id, a.weightKg) : null;
+        const next = e && inRange(a.weightKg, 1, MAX_LOAD) ? calibrateTemplates(st.templates, library, e.id, a.weightKg) : null;
         if (!e) out.rejected.push("Je ne connais pas cet exercice.");
-        else if (!inRange(a.weightKg, 1, 400)) out.rejected.push("Hors limites : il faut une charge entre 1 et 400 kg.");
+        else if (!inRange(a.weightKg, 1, MAX_LOAD)) out.rejected.push("Hors limites : il faut une charge entre 1 et 400 kg.");
         else if (!next) out.rejected.push(`Je n'ai pas de repère pour recaler à partir de ${e.name}. Donne-moi une charge sur un exercice de tes séances types.`);
         else {
           const lines: string[] = [];
@@ -518,7 +518,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
               const old = before.items[j]!;
               if (it.weightKg === old.weightKg) return;
               touched = true;
-              lines.push(`${name(it.exerciseId)} : ${kg(old.weightKg ?? 0)} → ${loadText(exerciseOf(it.exerciseId, library), it.weightKg ?? 0)}`);
+              lines.push(`${name(it.exerciseId)} : ${old.weightKg ? kg(old.weightKg) : loadText(exerciseOf(it.exerciseId, library), 0)} → ${loadText(exerciseOf(it.exerciseId, library), it.weightKg ?? 0)}`);
             });
             if (touched) changed.push({ id: t.id, items: t.items });
           });

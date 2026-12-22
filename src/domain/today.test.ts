@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mk } from "./__fixtures__/session";
-import { addOptions, currentSession, doneDays, homeMode, nextSession, reminderPhase, stillFirstDay, suggestedTime, yesterdayMissed, type HomeInput } from "./today";
+import { addOptions, correctionDeadline, currentSession, doneDays, homeMode, nextSession, reminderPhase, stillFirstDay, suggestedTime, yesterdayMissed, type HomeInput } from "./today";
 import type { Session } from "./types";
 
 const base = (p: Partial<HomeInput> = {}): HomeInput => ({
@@ -146,5 +146,21 @@ describe("heure proposée pour une séance ajoutée", () => {
   it("aujourd'hui : jamais une heure déjà passée", () => {
     expect(suggestedTime("2026-11-09", "2026-11-09T19:40")).toBe("20:30");
     expect(suggestedTime("2026-11-09", "2026-11-09T22:40")).toBeNull();
+  });
+});
+
+describe("phase de relance selon la durée", () => {
+  it("dernière vérification jusqu'à l'heure où la séance passe manquée", () => {
+    const at = (t: string, min?: number) => reminderPhase(mk(), `2026-11-09T${t}`, min);
+    expect([at("21:20", 120), at("22:00", 120)]).toEqual([4, 5]);
+    expect([at("19:55", 30), at("20:05", 30), at("20:30", 30)]).toEqual([3, 4, 5]);
+  });
+});
+
+describe("limite de correction", () => {
+  it("24 h après la manquée, la même que celle qui s'applique vraiment", () => {
+    expect(correctionDeadline(mk({ status: "manquee", missedAt: "2026-11-09T21:00" }), 60)).toBe("2026-11-10T21:00");
+    // Déclarée non faite le lendemain midi : le délai repart de là.
+    expect(correctionDeadline(mk({ status: "manquee", missedAt: "2026-11-10T12:00" }), 60)).toBe("2026-11-11T12:00");
   });
 });

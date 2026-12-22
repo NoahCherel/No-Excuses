@@ -89,3 +89,11 @@ describe("progression des charges", () => {
     expect(loadSeries("tra", { tra: [30, 27.5] }, [done], "2026-11-09", true).at(-1)).toBe(20);
   });
 });
+
+describe("courbe sans séance jouée", () => {
+  it("aucune séance sur 4 semaines : pas de point, et surtout pas 100 %", () => {
+    const cal = { ...calendar, signupDate: "2026-10-05", pauses: [] };
+    const list = [mk({ id: "c", date: "2026-11-02", status: "terminee" })];
+    expect(rollingAttendance(list, cal, DEMO_NOW, periodWeeks(list, cal, DEMO_NOW, "8"))).toEqual([{ label: "S45", pct: 100 }]);
+  });
+});
