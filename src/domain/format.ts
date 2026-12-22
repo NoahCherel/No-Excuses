@@ -71,6 +71,9 @@ export function formatDuration(minutes: number): string {
 /** « 1 séance », « 3 séances » : zéro et un au singulier. */
 export const plural = (n: number, one: string, many: string): string => `${n} ${n > 1 ? many : one}`;
 
+/** « Développé couché, Squat et Rowing barre » */
+export const listOf = (names: string[]): string => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} et ${names.at(-1)}`);
+
 /** « 83 % » (espace insécable) */
 export function formatPercent(value: number): string {
   return `${Math.round(value)}${NBSP}%`;

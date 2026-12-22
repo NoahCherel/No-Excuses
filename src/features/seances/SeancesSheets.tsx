@@ -8,6 +8,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { bumpLoad, EQUIPMENTS, exerciseOf, exercisesLabel, kg, loadText, moveItem, MUSCLES, searchExercises, typedLoad } from "@/domain/content";
 import { addDays, instant, instantDate, minutesBetween, minutesToTime, timeToMinutes, weekday, weekStart } from "@/domain/dates";
 import { capitalize, DAY_LONG, endDot, formatDate, formatDuration, formatTime, plural } from "@/domain/format";
+import { goalNext, goalText, redose } from "@/domain/goals";
 import { lastPerf } from "@/domain/progression";
 import { statusMeta } from "@/domain/status";
 import { suggestedTime } from "@/domain/today";
@@ -31,6 +32,8 @@ import {
   weekView,
   type ItemsTarget,
 } from "@/store/planning";
+import { libraryOf } from "@/store/derived";
+import { ExerciseProgress, StepChips } from "./ExerciseProgress";
 import { templateSummary } from "./Templates";
 
 const step30 = (t: HourMinute, d: number) => minutesToTime(Math.max(360, Math.min(1380, timeToMinutes(t) + d)));
@@ -305,7 +308,7 @@ export function MismatchSheet() {
 export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
   const target = sheet.target as ItemsTarget;
   const index = sheet.index as number;
-  const library = useApp((s) => s.exercises);
+  const library = useApp(libraryOf);
   useApp((s) => s.templates);
   const sessions = useApp((s) => s.sessions);
   const items = itemsOf(target);
@@ -316,7 +319,7 @@ export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
   const up = (p: Partial<PlanItem>) =>
     putItems(
       target,
-      items.map((v, j) => (j === index ? { ...v, ...p, ...(p.weightKg !== undefined ? { previousWeightKg: undefined, why: undefined } : {}) } : v)),
+      items.map((v, j) => (j === index ? redose(v, p) : v)),
     );
   const reorder = (dir: -1 | 1) => {
     putItems(target, moveItem(items, index, dir));
@@ -391,6 +394,12 @@ export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
           />
         )}
       </div>
+      {e.kind === "force" && <StepChips exercise={e} weightKg={it.weightKg ?? 0} />}
+      {it.goal && it.why && (
+        <Note>
+          Objectif : {goalText(e, it)}. {it.why}. {goalNext(it)}
+        </Note>
+      )}
       {last && <Note>Dernière fois : {last.text}, {endDot(formatDate(last.date))}</Note>}
       <Note>{e.tip}</Note>
       {items.length > 1 && (
@@ -457,9 +466,9 @@ export function ExercisePickSheet({ sheet }: { sheet: SheetState }) {
   );
 }
 
-/** Fiche d'un exercice : démonstration, carte du corps, consigne en étapes. */
+/** Fiche d'un exercice : démonstration, carte du corps, consigne en étapes, records et séances. */
 export function ExerciseSheet({ sheet }: { sheet: SheetState }) {
-  const library = useApp((s) => s.exercises);
+  const library = useApp(libraryOf);
   const templates = useApp((s) => s.templates);
   const e = exerciseOf(sheet.exerciseId as string, library);
   const inTemplates = templates.filter((t) => t.items.some((i) => i.exerciseId === e.id)).map((t) => t.name);
@@ -503,6 +512,8 @@ export function ExerciseSheet({ sheet }: { sheet: SheetState }) {
           ))}
         </ol>
       </div>
+      <ExerciseProgress exercise={e} />
+      {e.kind === "force" && <StepChips exercise={e} weightKg={Infinity} />}
       <Rows rows={[{ k: "Dans tes séances types", v: inTemplates.length ? inTemplates.join(", ") : "Aucune" }]} />
       <Button onClick={() => openSheet({ kind: "exoToTpl", exerciseId: e.id })}>Ajouter à une séance type</Button>
       {e.own && (

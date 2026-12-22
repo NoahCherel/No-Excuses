@@ -2,9 +2,10 @@ import { Check } from "lucide-react";
 import { Badge } from "@/components/Badge";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { Button } from "@/components/ui/button";
-import { dose, estimatedDuration, exerciseOf, exercisesLabel, kg, planState } from "@/domain/content";
+import { dose, estimatedDuration, exerciseOf, exercisesLabel, planState } from "@/domain/content";
+import { goalTag } from "@/domain/goals";
 import { openSheet, sessionById, useApp } from "@/store/app";
-import { proposedPlan } from "@/store/planning";
+import { lightenSession, proposedPlan, stalledIn } from "@/store/planning";
 import { acceptPlan, canPlan } from "@/store/workout";
 
 /** Carte « Séance du jour » dans le fil : Accepter, Ajuster, ou choisir une autre séance. */
@@ -23,12 +24,12 @@ export function PlanCard({ sessionId }: { sessionId: string }) {
         <div className="flex flex-col">
           {p.items.map((i, k) => {
             const e = exerciseOf(i.exerciseId, library);
-            const delta = i.previousWeightKg != null && i.weightKg != null ? i.weightKg - i.previousWeightKg : 0;
+            const tag = goalTag(e, i);
             return (
               <div key={k} className="flex items-center gap-2 border-t border-bordure py-1.5">
                 <ExerciseMedia exercise={e} width={42} />
                 <span className="min-w-0 flex-1 text-sm">{e.name}</span>
-                {delta !== 0 && <span className="text-[13px] font-bold whitespace-nowrap text-accent">{`${delta > 0 ? "+" : "−"} ${kg(Math.abs(delta))}`}</span>}
+                {tag && <span className="text-[13px] font-bold whitespace-nowrap text-accent">{tag}</span>}
                 <span className="text-[13px] whitespace-nowrap text-texte-2">{dose(i, e)}</span>
               </div>
             );
@@ -45,6 +46,11 @@ export function PlanCard({ sessionId }: { sessionId: string }) {
               Ajuster
             </Button>
           </div>
+          {stalledIn(s).length > 0 && (
+            <Button variant="secondary" className="min-h-12" onClick={() => lightenSession(sessionId)}>
+              Alléger cette séance
+            </Button>
+          )}
           <Button variant="tertiary" className="min-h-11" onClick={() => openSheet({ kind: "pickTpl", id: sessionId })}>
             Choisir une autre séance
           </Button>

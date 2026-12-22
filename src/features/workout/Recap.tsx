@@ -1,4 +1,4 @@
-import { ArrowUp, X } from "lucide-react";
+import { ArrowUp, Check, X } from "lucide-react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { BodyMap, ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { PhotoProofBlock } from "@/components/PhotoProofBlock";
@@ -11,6 +11,7 @@ import type { Feel } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { sessionById, useApp } from "@/store/app";
 import { recordLoads, useStats } from "@/store/derived";
+import { nextGoals } from "@/store/planning";
 import { isLocked } from "@/domain/transitions";
 import { FeelPicker } from "../sheets/SessionSheets";
 
@@ -25,6 +26,7 @@ export function Recap() {
   const st = useStats();
   if (!s?.plan || !s.log) return <Navigate to="/" replace />;
   const r = recap(s.plan, s.log, library, recordLoads(useApp.getState(), s.id));
+  const coming = nextGoals(s);
   const low = (a: string[]) => a.map((m) => m.toLowerCase()).join(", ");
   const head = r.records[0]
     ? recordLine(exerciseOf(r.records[0].exerciseId, library), r.records[0].weight)
@@ -48,9 +50,10 @@ export function Recap() {
         </button>
       </div>
       <div className="flex flex-col gap-2">
-        <h1 className="affiche m-0 text-[46px] text-accent [text-wrap:balance]">{head}</h1>
+        <h1 className="affiche m-0 text-[46px] text-accent [text-wrap:balance]">{head.replace(" :", "\u00a0:")}</h1>
         <p className="m-0 text-texte-2">
           {r.name}. {st.held} sur {st.goal} cette semaine.
+          {r.goals.total > 0 && r.done > 0 ? ` Objectifs atteints : ${r.goals.reached} sur ${r.goals.total}.` : ""}
         </p>
       </div>
       <dl className="m-0 flex justify-between gap-5 border-y border-bordure py-3">
@@ -106,7 +109,13 @@ export function Recap() {
             <span className="flex min-w-0 flex-1 flex-col gap-px">
               <span className="font-semibold">{x.exercise.name}</span>
               <span className={cn("text-[13px]", x.skipped ? "text-tension" : "text-texte-2")}>{x.summary}</span>
+              {coming[k] && <span className="text-[13px] text-texte-2">{`Prochaine fois : ${coming[k]}`}</span>}
             </span>
+            {x.reached && (
+              <span role="img" aria-label="Objectif atteint" className="flex-none text-accent">
+                <Check size={20} aria-hidden="true" />
+              </span>
+            )}
           </div>
         ))}
       </div>

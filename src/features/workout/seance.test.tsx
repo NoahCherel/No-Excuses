@@ -62,6 +62,8 @@ describe("mode séance : régler en cours de route", () => {
 
   it("dit que c'est la première fois quand rien n'a encore été saisi sur l'exercice", () => {
     enter();
+    click("Passer cet exercice");
+    expect(title()).toHaveTextContent("Rowing barre");
     expect(screen.getByText(/Première fois sur cet exercice/)).toBeInTheDocument();
   });
 

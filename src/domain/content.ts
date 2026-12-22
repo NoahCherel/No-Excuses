@@ -7,9 +7,9 @@ import type { Exercise, Muscle, PlanItem, ProgramDay, Session, SessionPlan, SetL
 export const MUSCLES: Muscle[] = ["Pectoraux", "Dos", "Épaules", "Biceps", "Triceps", "Quadriceps", "Ischios", "Fessiers", "Mollets", "Abdos", "Cardio"];
 export const EQUIPMENTS: Exercise["equipment"][] = ["Barre", "Haltères", "Machine", "Poulie", "Poids du corps", "Cardio"];
 
-/** « 62,5 kg » */
+/** « 62,5 kg », « 61,25 kg » : au quart de kilo, comme les plus petits disques. */
 export function kg(w: number): string {
-  return `${(Math.round(w * 10) / 10).toString().replace(".", ",")} kg`;
+  return `${(Math.round(w * 100) / 100).toString().replace(".", ",")} kg`;
 }
 
 type Load = Pick<Exercise, "assisted">;
@@ -77,14 +77,14 @@ export interface ProposedPlan extends SessionPlan {
 }
 
 /**
- * Séance proposée pour un jour : la séance type rattachée, avec les ajustements de charge justifiés du coach
- * quand il est disponible. Sans IA, la séance type s'affiche telle quelle.
+ * Séance proposée pour un jour : la séance type rattachée, avec l'objectif du jour de chaque exercice (`adjust`).
+ * L'objectif se calcule sur l'appareil : sans IA, la séance s'appelle « séance type », les objectifs restent.
  */
 export function planOf(
   s: Session,
   program: ProgramDay[],
   templates: Template[],
-  adjustments: Record<string, { weightKg: number; why: string }>,
+  adjust: (it: PlanItem) => PlanItem,
   coachAvailable: boolean,
 ): ProposedPlan | null {
   if (s.plan) return { ...s.plan, source: s.plan.source ?? "type" };
@@ -97,10 +97,7 @@ export function planOf(
     name: tpl.name,
     accepted: false,
     source: coachAvailable ? "coach" : "type",
-    items: tpl.items.map((it) => {
-      const a = coachAvailable ? adjustments[it.exerciseId] : undefined;
-      return a && it.weightKg != null && a.weightKg !== it.weightKg ? { ...it, weightKg: a.weightKg, previousWeightKg: it.weightKg, why: a.why } : { ...it };
-    }),
+    items: tpl.items.map(adjust),
   };
 }
 
@@ -150,13 +147,25 @@ export function isRecord(e: Load, weight: number, before: number[] = []): boolea
   return known.length > 0 && isHarder(e, weight, hardestOf(e, known));
 }
 
+/** L'objectif est atteint quand toutes les séries prévues y sont, à la charge visée ou plus dur. L'échauffement ne compte pas. */
+export function goalReached(e: Exercise, it: PlanItem, log: SetLog[]): boolean {
+  const g = it.goal;
+  if (!g) return false;
+  const ok = log.filter(
+    (q) => q.done && !q.warmup && (g.seconds != null ? (q.seconds ?? 0) >= g.seconds : (q.reps ?? 0) >= (g.reps ?? 0) && !isHarder(e, g.weightKg ?? 0, q.weightKg ?? 0)),
+  );
+  return ok.length >= g.sets;
+}
+
 export interface Recap {
   name: string;
   done: number;
   total: number;
   volume: number;
   records: { exerciseId: string; name: string; weight: number; previous: number }[];
-  items: { exercise: Exercise; summary: string; skipped: boolean }[];
+  /** `reached` : objectif du jour atteint ou non ; absent quand l'exercice n'en avait pas. */
+  items: { exercise: Exercise; summary: string; skipped: boolean; reached?: boolean }[];
+  goals: { reached: number; total: number };
   counts: Record<string, number>;
   /** Muscles du plus au moins travaillé, hors cardio. */
   order: string[];
@@ -172,8 +181,9 @@ export function recap(p: SessionPlan, log: SetLog[][], library: Exercise[], best
     const e = exerciseOf(it.exerciseId, library);
     const l = log[i] ?? [];
     const d = l.filter((q) => q.done);
-    done += d.length;
-    total += l.length;
+    // L'échauffement prépare les séries, il n'en est pas une.
+    done += d.filter((q) => !q.warmup).length;
+    total += l.filter((q) => !q.warmup).length;
     let summary = "Passé";
     if (d.length) {
       if (e.kind === "cardio") summary = `${d[0]!.minutes} min · ${(it.intensity ?? "Modéré").toLowerCase()}`;
@@ -192,13 +202,14 @@ export function recap(p: SessionPlan, log: SetLog[][], library: Exercise[], best
         }
       }
     }
-    return { exercise: e, summary, skipped: !d.length };
+    return { exercise: e, summary, skipped: !d.length, ...(it.goal ? { reached: goalReached(e, it, l) } : {}) };
   });
   const counts = muscleCounts(p.items, library, log);
   const order = Object.keys(counts)
     .filter((m) => m !== "Cardio")
     .sort((a, b) => counts[b]! - counts[a]!);
-  return { name: p.name, done, total, volume, records, items, counts, order };
+  const judged = items.filter((x) => x.reached !== undefined);
+  return { name: p.name, done, total, volume, records, items, goals: { reached: judged.filter((x) => x.reached).length, total: judged.length }, counts, order };
 }
 
 /** « 1 450 kg » */
@@ -310,13 +321,18 @@ export function moveItem<T>(items: T[], index: number, dir: -1 | 1): T[] {
   return out;
 }
 
-/** Pas des boutons − / + pour la charge : 1 kg aux haltères (paires courantes), 2,5 kg ailleurs. */
-export const loadStep = (e: Exercise) => (e.equipment === "Haltères" ? 1 : 2.5);
+/**
+ * Pas d'une charge, partout le même : boutons − / +, progression, allègement, échauffement.
+ * Celui réglé pour l'exercice ; sinon 1 kg aux haltères et sous 10 kg aux machines et poulies, 2,5 kg ailleurs.
+ */
+export const loadStep = (e: Exercise, w: number): number => e.step ?? (e.equipment === "Haltères" || (w < 10 && (e.equipment === "Machine" || e.equipment === "Poulie")) ? 1 : 2.5);
+/** Pas proposés au réglage. */
+export const STEP_CHOICES = [1, 1.25, 2, 2.5, 5, 10];
 
 /** Au-delà, c'est une faute de frappe : la même limite à la main et par le coach. */
 export const MAX_LOAD = 400;
 const boundLoad = (w: number) => Math.min(MAX_LOAD, Math.max(0, w));
 /** Bouton « + » ou « − » d'une charge. */
-export const bumpLoad = (e: Exercise, w: number, dir: 1 | -1): number => boundLoad(w + dir * loadStep(e));
+export const bumpLoad = (e: Exercise, w: number, dir: 1 | -1): number => boundLoad(w + dir * loadStep(e, dir < 0 ? w - 0.01 : w));
 /** Charge tapée au clavier, au quart de kilo. */
 export const typedLoad = (n: number): number => boundLoad(Math.round(n * 4) / 4);

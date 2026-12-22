@@ -8,6 +8,7 @@ import { dose, estimatedDuration, exerciseNamed, exerciseOf, exercisesLabel, exe
 import { currentSession } from "@/domain/today";
 import { addDays, addMinutes, instant, instantDate, instantTime, minutesBetween, weekday } from "@/domain/dates";
 import { excusedReview, excuseEntries } from "@/domain/excuses";
+import { goalText, STALL_AFTER, stalledFor } from "@/domain/goals";
 import { capitalize, DAY_LONG, formatDate, formatDuration, formatTime, plural } from "@/domain/format";
 import { moveProgramDay } from "@/domain/program";
 import { easierLoad, harderLoad, lastPerf } from "@/domain/progression";
@@ -29,8 +30,8 @@ import {
   useApp,
   type Undo,
 } from "./app";
-import { deriveStats } from "./derived";
-import { currentLevel, installReadyProgram, proposedPlan, reportChoices, updateTemplate } from "./planning";
+import { deriveStats, exerciseHistory, libraryOf } from "./derived";
+import { currentLevel, installReadyProgram, proposedPlan, reportChoices, stalledIn, updateTemplate } from "./planning";
 import { resumeNow } from "./settings";
 import { canPlan, setRestOf, useWorkoutUi } from "./workout";
 
@@ -279,6 +280,10 @@ const itemsText = (items: PlanItem[]) => {
 /** Tractions assistées : le coach doit savoir que la charge soulage. */
 const aid = (e: { assisted?: boolean }) => (e.assisted ? " | sa charge est une aide : moins il y en a, plus c'est dur" : "");
 
+/** Où en est la progression d'un exercice : objectif du jour et raison (des chiffres seulement), stagnation. */
+const progressText = (e: Exercise, it: PlanItem | undefined, stalled: number) =>
+  `${it?.goal && it.why ? ` | objectif ${goalText(e, it)} (${it.why})` : ""}${stalled >= STALL_AFTER ? ` | stagne depuis ${stalled} séances` : ""}`;
+
 /** Texte écrit par la personne (nom de séance, objectif, engagement) : remplacé s'il parle de santé. */
 const safe = (text: string, instead = "") => (mentionsHealth(text) ? instead : text);
 
@@ -288,8 +293,9 @@ const shared = (e: Exercise): Exercise => (e.own ? { ...e, name: safe(e.name, "E
 /** Ce que le coach doit connaître pour proposer un changement : séances, programme, historique récent et exercices. */
 export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "sessions" | "templates" | "exercises" | "program" | "programTemplates" | "programs" | "workout" | "profile" | "recent" | "settings"> {
   const st = get();
-  const s = { ...st, exercises: st.exercises.map(shared) };
+  const s = { ...st, exercises: libraryOf(st).map(shared) };
   const day = instantDate(s.now);
+  const history = exerciseHistory(st);
   const f = workoutFocus();
   const playing = f && s.sessions.find((x) => x.id === f.sessionId);
 
@@ -309,7 +315,7 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "s
       exercises: relevant.map((e) => {
         const last = lastPerf(s.sessions, s.exercises, e.id, playing.id);
         const detailed = curIds.has(e.id) || mentioned.has(e.id);
-        return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${aid(e)}${detailed && e.secondary.length ? ` | sec: ${e.secondary.join(", ")}` : ""}${last ? ` | dernière fois ${last.text}` : ""}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}`;
+        return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${aid(e)}${detailed && e.secondary.length ? ` | sec: ${e.secondary.join(", ")}` : ""}${last ? ` | dernière fois ${last.text}` : ""}${progressText(e, playing.plan!.items.find((i) => i.exerciseId === e.id), stalledFor(e, history))}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}`;
       }),
     };
   }
@@ -345,6 +351,9 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "s
   ].join(" ");
   const mentioned = new Set(exercisesMentioned(recentText, s.exercises).map((e) => e.id));
   const mine = new Set([...s.templates.flatMap((t) => t.items), ...upcoming.flatMap((x) => proposedPlan(x)?.items ?? [])].map((i) => i.exerciseId));
+  // L'objectif de la prochaine séance où l'exercice est prévu.
+  const goals = new Map<string, PlanItem>();
+  for (const x of upcoming) for (const i of canPlan(x.status, !!x.log) ? (proposedPlan(x)?.items ?? []) : []) if (i.goal && !goals.has(i.exerciseId)) goals.set(i.exerciseId, i);
   const tplName = (id?: string) => {
     const t = id ? s.templates.find((x) => x.id === id) : undefined;
     return t ? ` -> ${t.id} (${safe(t.name, "Séance")})` : "";
@@ -369,7 +378,7 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "s
     exercises: s.exercises.map((e) => {
       const detailed = mine.has(e.id) || mentioned.has(e.id);
       const last = detailed ? lastPerf(s.sessions, s.exercises, e.id) : null;
-      return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${aid(e)}${last ? ` | dernière fois ${last.text}` : ""}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}${detailed && e.secondary.length ? ` | sec : ${e.secondary.join(", ")}` : ""}${detailed && e.refKg ? ` | ref ${kg(e.refKg)}` : ""}`;
+      return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${aid(e)}${last ? ` | dernière fois ${last.text}` : ""}${progressText(e, goals.get(e.id), stalledFor(e, history))}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}${detailed && e.secondary.length ? ` | sec : ${e.secondary.join(", ")}` : ""}${detailed && e.refKg ? ` | ref ${kg(e.refKg)}` : ""}`;
     }),
   };
 }
@@ -412,7 +421,7 @@ export function applyReply(reply: CoachReply): void {
       sessions: s.sessions,
       templates: s.templates,
       program: s.program,
-      exercises: s.exercises,
+      exercises: libraryOf(s),
       memoryIds: s.memories.map((m) => m.id),
       programs: PROGRAMS,
       workout: workoutFocus() ?? undefined,
@@ -841,7 +850,7 @@ export function runIntent(intent: Intent): void {
       // Sans IA : l'exercice nommé dans la question, sinon celui à l'écran pendant la séance.
       const asked = intent === "explain" ? exerciseNamed(lastMine(), s.exercises) : null;
       if (!it && !asked) return coachSay(intent === "explain" ? R.explainNowhere : R.harderNowhere);
-      const e = asked ?? exerciseOf(it!.exerciseId, s.exercises);
+      const e = asked ?? exerciseOf(it!.exerciseId, libraryOf(s));
       if (intent === "explain") return coachSay(R.explainHere(e.name, e.tip || "Mouvement contrôlé, amplitude complète.", [e.muscle, ...e.secondary].join(", ").toLowerCase()));
       if (!it) return coachSay(R.harderNowhere);
       const w = it.weightKg ?? 0;
@@ -853,7 +862,7 @@ export function runIntent(intent: Intent): void {
       const it = f && s.sessions.find((x) => x.id === f.sessionId)?.plan?.items[f.index];
       if (it) {
         const w = it.weightKg ?? 0;
-        const e = exerciseOf(it.exerciseId, s.exercises);
+        const e = exerciseOf(it.exerciseId, libraryOf(s));
         return applyReply({ text: "Allégé sur les séries qui restent. Le mouvement d'abord.", actions: [w ? { type: "w_set", weightKg: easierLoad(e, w, 10) } : { type: "w_set", reps: Math.max(1, (it.reps ?? 10) - 2) }] });
       }
       const target = editableSession();
@@ -887,11 +896,19 @@ function planToday() {
   if (!c || !canPlan(c.status, !!c.log)) return coachSay("Rien à préparer aujourd'hui. Ta séance du jour est déjà réglée.");
   const p = proposedPlan(c);
   if (!p) return coachSay("Pas de séance type pour ce jour. Choisis-en une dans Séances, ou viens comme tu es : ça comptera.");
-  const adj = p.items.find((i) => i.why);
+  // Un cran de charge s'annonce avant une répétition de plus.
+  const adj = p.items.find((i) => i.goal?.kind === "charge") ?? p.items.find((i) => i.goal?.kind === "reps" || i.goal?.kind === "duree");
   const e = adj && exerciseOf(adj.exerciseId, st.exercises);
+  const stalled = stalledIn(c);
   coachSay(
     `${p.name}. ${exercisesLabel(p.items.length)}, environ ${estimatedDuration(p.items, st.exercises)}. ${
-      adj && e ? `${e.name} ${withLoad(e, adj.weightKg!)} : ${adj.why}.` : "Rien de neuf : la même, proprement."
+      stalled.length
+        ? `${stalled.length} exercices stagnent : je te propose de l'alléger. Tu en dis quoi ?`
+        : adj && e
+          ? adj.goal!.kind === "charge"
+            ? `${e.name} ${withLoad(e, adj.weightKg!)} : ${adj.why}.`
+            : `${e.name}, objectif ${goalText(e, adj)} : ${adj.why}.`
+          : "Rien de neuf : la même, proprement."
     }`,
     { after: [{ kind: "plan", sessionId: c.id } as ThreadItem] },
   );

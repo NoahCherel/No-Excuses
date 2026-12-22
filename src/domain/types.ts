@@ -97,6 +97,20 @@ export type Muscle =
 export type Equipment = "Barre" | "Haltères" | "Machine" | "Poulie" | "Poids du corps" | "Cardio";
 export type Intensity = "Léger" | "Modéré" | "Soutenu";
 
+/** Objectif du jour d'un exercice, fixé d'après les dernières séances (`domain/goals.ts`). */
+export interface Goal {
+  /** Première fois, une répétition ou des secondes de plus, un cran de charge, même dose à confirmer ou à retenter, un cran de moins. */
+  kind: "depart" | "reps" | "duree" | "charge" | "tenir" | "reprise" | "moins";
+  /** Répétitions (ou secondes) de la séance type : le bas de la fourchette. */
+  base: number;
+  sets: number;
+  reps?: number;
+  /** Haut de la fourchette : atteint partout, la charge monte. */
+  repsMax?: number;
+  weightKg?: number;
+  seconds?: number;
+}
+
 export interface PlanItem {
   exerciseId: string;
   sets?: number;
@@ -107,6 +121,7 @@ export interface PlanItem {
   intensity?: Intensity;
   previousWeightKg?: number;
   why?: string;
+  goal?: Goal;
   /** Note laissée pendant la séance, relue par le coach. */
   note?: string;
   /** Enchaîné en superset avec l'exercice suivant (sans repos entre A1 et A2). */
@@ -120,6 +135,8 @@ export interface SessionPlan {
   accepted?: boolean;
   /** Proposée par le coach, séance type telle quelle, choisie par moi, ou proposition ajustée. */
   source?: "coach" | "type" | "moi" | "coach+";
+  /** Séance allégée : elle ne compte ni comme un recul, ni comme la base de la suite. */
+  light?: boolean;
 }
 
 export interface Template {
@@ -145,6 +162,8 @@ export interface Exercise {
   refKg?: number;
   /** La charge est une aide (tractions assistées) : moins il y en a, plus c'est dur. */
   assisted?: boolean;
+  /** Pas de charge réglé par la personne (réglages du coach, `steps`). Sinon : celui du matériel. */
+  step?: number;
   tip: string;
   own?: boolean;
   media?: ExerciseMediaRef;
@@ -198,6 +217,8 @@ export interface CoachSettings {
   tone: Tone;
   demand: Demand;
   frequency: Frequency;
+  /** Pas de charge par exercice, en kg, quand le matériel de la salle n'est pas celui par défaut. */
+  steps?: Record<string, number>;
 }
 
 export type ReminderKey = "rappel" | "confirmation" | "relance" | "insist" | "derniere" | "bilan";

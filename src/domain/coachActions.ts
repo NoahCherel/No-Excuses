@@ -1,6 +1,7 @@
 import { dose, EQUIPMENTS, exerciseOf, kg, loadText, MAX_LOAD, MUSCLES } from "./content";
 import { instant, minutesBetween } from "./dates";
 import { DAY_LONG, formatDate, formatTime } from "./format";
+import { redose } from "./goals";
 import { calibrateTemplates, easierLoad, loadFactor, startItem } from "./progression";
 import { addExerciseInWorkout, addSet, removeExerciseInWorkout, removeSet, setNote, setOne, setRemaining, swapInWorkout, toggleSuperset, toggleWarmup } from "./workout";
 import type { Demand, Exercise, Frequency, HourMinute, Instant, IsoDate, NotificationSettings, Personality, PlanItem, ProgramDay, Session, SessionPlan, Template, Tone, Weekday } from "./types";
@@ -230,7 +231,8 @@ function fit(e: Exercise, d: Dose): Dose {
 
 /** Séance allégée : une série de moins quand il y en a plus de trois, sinon 10 % de charge en moins ; cardio raccourci. */
 export function lighten(items: PlanItem[], library: Exercise[]): PlanItem[] {
-  return items.map((it) => {
+  return items.map((x) => {
+    const { goal: _g, why: _w, previousWeightKg: _p, ...it } = x;
     const e = exerciseOf(it.exerciseId, library);
     if (e.kind === "cardio") return { ...it, minutes: Math.max(5, Math.round(((it.minutes ?? 15) * 0.8) / 5) * 5) };
     const sets = it.sets ?? 3;
@@ -778,6 +780,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
               if (before !== dose(it, e)) w.lines.push(`${e.name} : ${before} → ${dose(it, e)}`);
             });
             w.items = next;
+            w.plan = { ...w.plan, light: true };
           }
         } else if (c.type === "use_template") {
           const created = out.durable.find(
@@ -790,7 +793,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
             const tplName = created ? created.name : t!.name;
             const tplItems = (created ? created.items : t!.items).map((i) => ({ ...i }));
             w.lines.push(`${w.plan.name} → ${tplName}`);
-            w.plan = { ...w.plan, templateId: t?.id, name: tplName };
+            w.plan = { ...w.plan, templateId: t?.id, name: tplName, light: undefined };
             w.items = tplItems;
           }
         } else if (!known(c.exercise)) out.rejected.push("Je ne connais pas cet exercice. Ajoute-le dans Séances, puis redemande.");
@@ -828,7 +831,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
             const d = doseOf(c as Dose);
             if (typeof d === "string") out.rejected.push(`Hors limites : il faut ${d}.`);
             else {
-              const next = { ...w.items[k]!, ...fit(e, d) };
+              const next = redose(w.items[k]!, fit(e, d));
               const before = dose(w.items[k]!, e);
               if (before !== dose(next, e)) w.lines.push(`${e.name} : ${before} → ${dose(next, e)}`);
               w.items = w.items.map((i, j) => (j === k ? next : i));

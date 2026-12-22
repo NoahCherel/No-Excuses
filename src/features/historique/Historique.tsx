@@ -596,6 +596,9 @@ function Progression() {
             prevOff={i === 0}
             nextOff={i === series.length - 1}
           />
+          <Button variant="secondary" onClick={() => openSheet({ kind: "exo", exerciseId: e.id })}>
+            Records et séances
+          </Button>
           <div className="flex flex-col">
             {ids.map((x) => {
               const xe = exerciseOf(x, state.exercises);

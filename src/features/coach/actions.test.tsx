@@ -84,7 +84,7 @@ describe("le coach modifie une séance", () => {
     expect(c.sessions![0]).toMatch(/^s-2026-11-09 \| lundi 2026-11-09 19 h 30 \| Prévue \| Haut du corps : dc 4 × 8 · /);
     expect(c.sessions).toHaveLength(3);
     expect(c.templates).toHaveLength(3);
-    expect(c.exercises![0]).toMatch(/^dc \| Développé couché \| Pectoraux \| Barre \| conseil : /);
+    expect(c.exercises![0]).toMatch(/^dc \| Développé couché \| Pectoraux \| Barre( \| objectif [^|]+)? \| conseil : /);
     expect(c.program).toBe("0 lundi 19 h 30 ; 2 mercredi 19 h 30 ; 4 vendredi 19 h 30");
   });
 

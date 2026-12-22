@@ -372,3 +372,20 @@ describe("séance allégée : chaque charge baisse vraiment", () => {
     expect(lighten(items, exercises).map((i) => i.weightKg)).toEqual([7.5, 3, 32.5]);
   });
 });
+
+describe("séance allégée", () => {
+  it("est marquée allégée, et perd les objectifs du jour", () => {
+    const goal = { kind: "reps", base: 8, sets: 4, reps: 9, repsMax: 10, weightKg: 60 } as const;
+    const plan = { name: "Haut", items: [{ exerciseId: "dc", sets: 4, reps: 9, weightKg: 60, why: "4 × 8 tenues", goal }] };
+    const s = mk({ id: "soir", date: "2026-11-09", plan });
+    const p = planActions([{ type: "lighten", session: "soir" }], { now: "2026-11-09T18:12", sessions: [s], templates: [], program: [], exercises, memoryIds: [], programs: [] }, (x) => x.plan ?? null).changes[0]!.session.plan!;
+    expect(p.light).toBe(true);
+    expect(p.items[0]).toEqual({ exerciseId: "dc", sets: 3, reps: 9, weightKg: 60 });
+  });
+  it("une dose changée par le coach n'est plus l'objectif calculé", () => {
+    const goal = { kind: "charge", base: 8, sets: 4, reps: 8, repsMax: 10, weightKg: 62.5 } as const;
+    const s = mk({ id: "soir", date: "2026-11-09", plan: { name: "Haut", items: [{ exerciseId: "dc", sets: 4, reps: 8, weightKg: 62.5, previousWeightKg: 60, why: "tenu", goal }] } });
+    const p = planActions([{ type: "set_item", session: "soir", exercise: "dc", weightKg: 55 }], { now: "2026-11-09T18:12", sessions: [s], templates: [], program: [], exercises, memoryIds: [], programs: [] }, (x) => x.plan ?? null).changes[0]!.session.plan!;
+    expect(p.items[0]).toEqual({ exerciseId: "dc", sets: 4, reps: 8, weightKg: 55 });
+  });
+});

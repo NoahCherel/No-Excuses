@@ -1,4 +1,4 @@
-import { exerciseOf } from "./content";
+import { exerciseOf, loadStep } from "./content";
 import { startItem } from "./progression";
 import type { Exercise, PlanItem, Session, SetLog } from "./types";
 
@@ -20,14 +20,14 @@ const withExercise = (s: Playing, i: number, item: PlanItem, log: SetLog[]): Ses
   log: s.log.map((x, k) => (k === i ? log : x)),
 });
 
-/** Change les séries qui restent à faire d'un exercice (charge, répétitions, durée). Les séries faites ne bougent pas. */
+/** Change les séries qui restent à faire d'un exercice (charge, répétitions, durée). Les séries faites et l'échauffement ne bougent pas. */
 export function setRemaining(s: Session, i: number, patch: Partial<Pick<SetLog, "reps" | "weightKg" | "seconds" | "minutes">>): Session {
   if (!playing(s, i)) return s;
   return withExercise(
     s,
     i,
     { ...s.plan.items[i]!, ...patch },
-    s.log[i]!.map((q) => (q.done ? q : { ...q, ...patch })),
+    s.log[i]!.map((q) => (q.done || q.warmup ? q : { ...q, ...patch })),
   );
 }
 
@@ -44,6 +44,45 @@ export function toggleWarmup(s: Session, i: number, setIdx: number, library: Exe
   if (exerciseOf(s.plan.items[i]!.exerciseId, library).kind !== "force") return null;
   const cur = s.log[i]![setIdx]!;
   return setOne(s, i, setIdx, { warmup: cur.warmup ? undefined : true });
+}
+
+const working = (log: SetLog[]) => log.filter((q) => !q.warmup);
+
+/** « Série 2 », « Échauffement 1 » : l'échauffement a sa propre numérotation. */
+export function setName(log: SetLog[], k: number): string {
+  const warm = !!log[k]?.warmup;
+  return `${warm ? "Échauffement" : "Série"} ${log.slice(0, k + 1).filter((q) => !!q.warmup === warm).length}`;
+}
+
+const BAR_KG = 20;
+
+/**
+ * Échauffement vers une charge de travail : jusqu'à trois paliers (50, 70 puis 85 %), de moins en moins de répétitions.
+ * Les charges existent vraiment (pas de l'exercice, jamais sous la barre à vide). Vide quand il n'y a rien à monter.
+ */
+export function warmupSets(e: Exercise, w: number): SetLog[] {
+  if (e.kind !== "force" || e.assisted || !w) return [];
+  // Une charge aux haltères se compte par main.
+  const heavy = e.equipment === "Haltères" ? w * 2 : w;
+  const steps: [number, number][] = heavy >= 60 ? [[0.5, 8], [0.7, 5], [0.85, 3]] : heavy >= 30 ? [[0.5, 8], [0.75, 4]] : [[0.6, 10]];
+  const out: SetLog[] = [];
+  for (const [pct, reps] of steps) {
+    const step = loadStep(e, w * pct);
+    const load = Math.max(e.equipment === "Barre" ? BAR_KG : step, Math.floor((w * pct) / step + 1e-6) * step);
+    if (load < w && load > (out.at(-1)?.weightKg ?? 0)) out.push({ reps, weightKg: load, warmup: true, done: false });
+  }
+  return out;
+}
+
+/** Ajoute l'échauffement calculé devant les séries, ou retire celui qui reste à faire. Rien une fois les séries commencées. */
+export function toggleWarmups(s: Session, i: number, library: Exercise[]): Session | null {
+  if (!playing(s, i)) return null;
+  const it = s.plan.items[i]!;
+  const log = s.log[i]!;
+  if (log.some((q) => q.warmup && !q.done)) return withExercise(s, i, it, log.filter((q) => !q.warmup || q.done));
+  if (log.some((q) => q.done)) return null;
+  const sets = warmupSets(exerciseOf(it.exerciseId, library), working(log)[0]?.weightKg ?? 0);
+  return sets.length ? withExercise(s, i, it, [...sets, ...log]) : null;
 }
 
 /** Lie ou délie l'exercice i en superset avec i + 1 (hors cardio, sans chaîne de 3). */
@@ -134,9 +173,9 @@ export function moveExerciseInWorkout(s: Session, i: number, dir: -1 | 1): Sessi
 export function addSet(s: Session, i: number, library: Exercise[]): Session | null {
   if (!playing(s, i)) return null;
   const log = s.log[i]!;
-  if (exerciseOf(s.plan.items[i]!.exerciseId, library).kind === "cardio" || log.length >= MAX_SETS) return null;
+  if (exerciseOf(s.plan.items[i]!.exerciseId, library).kind === "cardio" || working(log).length >= MAX_SETS) return null;
   const last = log.at(-1)!;
-  return withExercise(s, i, { ...s.plan.items[i]!, sets: log.length + 1 }, [...log, { ...last, done: false, warmup: undefined }]);
+  return withExercise(s, i, { ...s.plan.items[i]!, sets: working(log).length + 1 }, [...log, { ...last, done: false, warmup: undefined }]);
 }
 
 /** Retire la dernière série pas encore faite. Il en reste toujours au moins une. */
@@ -144,12 +183,12 @@ export function removeSet(s: Session, i: number): Session | null {
   if (!playing(s, i)) return null;
   const log = s.log[i]!;
   let k = log.length - 1;
-  while (k >= 0 && log[k]!.done) k--;
-  if (k < 0 || log.length <= 1) return null;
+  while (k >= 0 && (log[k]!.done || log[k]!.warmup)) k--;
+  if (k < 0 || working(log).length <= 1) return null;
   return withExercise(
     s,
     i,
-    { ...s.plan.items[i]!, sets: log.length - 1 },
+    { ...s.plan.items[i]!, sets: working(log).length - 1 },
     log.filter((_, j) => j !== k),
   );
 }

@@ -97,6 +97,8 @@ const ACTION_RULES = [
   "- Dans \"text\", écris toujours le nom des exercices et des séances, jamais leur identifiant.",
   "- N'annonce jamais un changement sans l'action qui le fait. S'il manque une information (quelle séance, quel exercice), pose la question et ne renvoie aucune action.",
   "- Reporter, abandonner, terminer : toujours par l'action intent, jamais en réglant toi-même. Tu ne peux ni excuser une séance, ni changer l'objectif hebdomadaire (il se signe), ni supprimer le compte. À moins de 24 h, déplacer une séance est un report.",
+  "- Progression : l'app fixe l'objectif de chaque exercice (d'abord des répétitions dans la fourchette, puis un cran de charge). Appuie-toi dessus et explique-le ; ne propose pas plus dur de toi-même.",
+  "- Un exercice noté « stagne » n'avance plus depuis trois séances : propose d'alléger la séance (lighten), sans jamais l'imposer.",
   "- N'augmente jamais une charge de plus de 10 % d'un coup, et jamais quand il parle de douleur ou de fatigue.",
   "Réponses longues : quand il demande d'expliquer un exercice, une technique, un échauffement, d'analyser ses séances récentes ou de détailler un programme, réponds avec précision et mets la réponse en forme. Ajoute \"long\":true dans le JSON, et écris \"text\" ainsi :",
   "- une première ligne courte qui répond ;",

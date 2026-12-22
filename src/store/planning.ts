@@ -1,7 +1,9 @@
 import { demoMode } from "@/api/mode";
 import { coachAdjustments } from "@/data/mock";
-import { realAdjustments } from "./derived";
-import { planOf } from "@/domain/content";
+import { exerciseHistory, libraryOf } from "./derived";
+import { lighten } from "@/domain/coachActions";
+import { exerciseOf, planOf } from "@/domain/content";
+import { adjustWith, goalText, shouldLighten, stalledExercises, withGoal } from "@/domain/goals";
 import { addDays, instantDate, weekday, weekStart } from "@/domain/dates";
 import { DAY_LONG, formatDate, formatTime } from "@/domain/format";
 import { PROGRAMS } from "@/data/programs";
@@ -140,7 +142,9 @@ export function templateFromSession(sessionId: string) {
   const x = get().sessions.find((y) => y.id === sessionId);
   const p = x && proposedPlan(x);
   if (!p?.items.length) return;
-  const t = { id: newId("t"), name: p.name.slice(0, 40), items: p.items.map(({ previousWeightKg: _p, why: _w, note: _n, ...i }) => ({ ...i })) };
+  // La séance type garde la dose de départ : l'objectif du jour, lui, change à chaque séance.
+  const items = p.items.map(({ previousWeightKg: _p, why: _w, note: _n, goal, ...i }) => ({ ...i, ...(goal ? (goal.seconds != null ? { seconds: goal.base } : { reps: goal.base }) : {}) }));
+  const t = { id: newId("t"), name: p.name.slice(0, 40), items };
   set((s) => ({ templates: [...s.templates, t] }));
   toast(`Séance type créée : ${t.name}.`);
 }
@@ -202,11 +206,49 @@ export function itemsOf(t: ItemsTarget): PlanItem[] {
 
 export function proposedPlan(x: Session) {
   const s = get();
-  // Démo : les ajustements fictifs du coach. Vrai compte : la progression calculée sur les séances saisies.
-  if (!demoMode) return planOf(x, s.program, s.templates, realAdjustments(s), true);
+  const history = exerciseHistory(s);
+  const goal = (it: PlanItem) => withGoal(it, history, libraryOf(s));
+  if (!demoMode) return planOf(x, s.program, s.templates, goal, true);
+  // Démo : ses séances n'ont pas de saisie, les ajustements fictifs du coach en tiennent lieu jusqu'à la première.
   const coach = s.conditions.ia && !s.conditions.offline && !s.conditions.limit;
-  return planOf(x, s.program, s.templates, coachAdjustments, coach);
+  const mock = adjustWith(coach ? coachAdjustments : {});
+  return planOf(x, s.program, s.templates, (it) => (history[it.exerciseId] ? goal(it) : mock(it)), coach);
 }
+
+/** Exercices d'une séance à venir qui n'avancent plus, quand l'alléger aiderait. Vide sinon, ou si elle l'est déjà. */
+export function stalledIn(x: Session): string[] {
+  const s = get();
+  const p = canPlan(x.status, !!x.log) ? proposedPlan(x) : null;
+  if (!p || p.light) return [];
+  const stalled = stalledExercises(p.items, exerciseHistory(s), libraryOf(s));
+  return shouldLighten(p.items, stalled) ? stalled.map((id) => exerciseOf(id, s.exercises).name) : [];
+}
+
+/** Allège une séance à venir : proposé quand des exercices stagnent, toujours annulable. Le programme ne change pas. */
+export function lightenSession(id: string) {
+  const s = get();
+  const x = s.sessions.find((y) => y.id === id);
+  const p = x && proposedPlan(x);
+  if (!p?.items.length) return;
+  const plan: SessionPlan = { ...p, items: lighten(p.items, libraryOf(s)), accepted: true, light: true, source: p.source === "coach" || p.source === "coach+" ? "coach+" : "moi" };
+  commit({ sessions: s.sessions.map((y) => (y.id === id ? { ...y, plan } : y)) }, "Séance allégée. La suivante repart de tes charges.", snapshotUndo());
+}
+
+/** Ce que vaudra la prochaine séance pour chaque exercice qu'on vient de jouer. Rien si on l'a rejoué depuis, ou pour une séance allégée. */
+export function nextGoals(x: Session): (string | null)[] {
+  const s = get();
+  const library = libraryOf(s);
+  const history = exerciseHistory(s);
+  return (x.plan?.items ?? []).map((it) => {
+    const e = exerciseOf(it.exerciseId, library);
+    if (x.plan!.light || history[e.id]?.at(-1)?.date !== x.date) return null;
+    const base = { ...it, reps: e.kind === "force" ? (it.goal?.base ?? it.reps) : it.reps, seconds: e.kind === "temps" ? (it.goal?.base ?? it.seconds) : it.seconds };
+    return goalText(e, withGoal(base, history, library));
+  });
+}
+
+/** Pas de charge d'un exercice, selon le matériel de la salle. Il suit le compte, avec les réglages du coach. */
+export const setStep = (exerciseId: string, step: number) => set((s) => ({ coach: { ...s.coach, steps: { ...s.coach.steps, [exerciseId]: step } } }));
 
 /**
  * Modifier le contenu d'une séance la marque « ajustée » (proposition du coach) ou « choisie par toi ».

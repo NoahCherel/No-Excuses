@@ -376,6 +376,7 @@ export function FeelPicker({ value, onChange, label = "Ressenti sur 5" }: { valu
           </button>
         ))}
       </div>
+      <span className="text-[13px] text-texte-2">1 : très dur · 5 : très facile. Tenue et facile, la charge monte plus vite.</span>
     </div>
   );
 }
