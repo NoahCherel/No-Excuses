@@ -1,6 +1,6 @@
 import { exerciseOf, hardestOf, isHarder, kg, loadStep, loadText, withLoad } from "./content";
 import { listOf, plural } from "./format";
-import { easierLoad, estimated1RM, harderLoad, playedSessions, repsRange, type History, type Perf } from "./progression";
+import { easierLoad, estimated1RM, harderLoad, has1RM, playedSessions, repsRange, type History, type Perf } from "./progression";
 import type { Exercise, Goal, IsoDate, PlanItem, Session, SetLog } from "./types";
 
 /**
@@ -223,7 +223,7 @@ export function exerciseStats(sessions: Session[], library: Exercise[], exercise
   if (heavy.w || e.assisted) records.push({ label: e.assisted ? "Aide la plus basse" : "Charge", value: heavy.w ? kg(heavy.w) : "aucune", detail: repsLabel(heavy.reps), date: heavy.date });
   const long = first((a, b) => a.reps > b.reps || (a.reps === b.reps && isHarder(e, a.w, b.w)));
   records.push({ label: "Répétitions", value: String(long.reps), detail: withLoad(e, long.w), date: long.date });
-  if (!e.assisted && heavy.w) {
+  if (has1RM(e) && heavy.w) {
     const max = first((a, b) => estimated1RM(a.w, a.reps) > estimated1RM(b.w, b.reps));
     records.push({ label: "1RM estimé", value: kg(estimated1RM(max.w, max.reps)), detail: `${max.reps} × ${kg(max.w)}`, date: max.date });
   }

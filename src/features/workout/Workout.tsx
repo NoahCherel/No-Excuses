@@ -4,7 +4,7 @@ import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { Stepper } from "@/components/Stepper";
 import { Button } from "@/components/ui/button";
-import { bumpLoad, exerciseOf, goalReached, kg, loadStep, STEP_CHOICES, typedLoad } from "@/domain/content";
+import { bumpLoad, exerciseOf, goalReached, kg, loadStep, stepChoices, takesLoad, typedLoad } from "@/domain/content";
 import { minutesBetween } from "@/domain/dates";
 import { goalNext, goalTag, goalText } from "@/domain/goals";
 import type { Exercise, PlanItem, SetLog } from "@/domain/types";
@@ -24,7 +24,7 @@ const clock = (sec: number) => `${Math.floor(sec / 60)}:${pad(sec % 60)}`;
 /** Saisie au clavier : un nombre entier dans ses bornes. */
 const clampInt = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
 /** Une série telle qu'elle s'affiche : « 8 × 60 kg », « 45 s », « 15 min ». */
-const setText = (q: SetLog, kind: string) => (kind === "cardio" ? `${q.minutes} min` : kind === "temps" ? `${q.seconds} s` : `${q.reps} × ${q.weightKg ? kg(q.weightKg) : "corps"}`);
+const setText = (q: SetLog, e: Exercise) => (e.kind === "cardio" ? `${q.minutes} min` : e.kind === "temps" ? `${q.seconds} s` : !takesLoad(e) ? `${q.reps} rép.` : `${q.reps} × ${q.weightKg ? kg(q.weightKg) : "corps"}`);
 
 /** Le temps de se mettre en place avant une série chronométrée, en secondes. */
 const PREP = 5;
@@ -260,7 +260,8 @@ export function Workout() {
   const heldFor = hold ? Math.floor((Date.now() - hold.start) / 1000) : 0;
   const warmLeft = L.some((q) => q.warmup && !q.done);
   const warmable = e.kind === "force" && !correcting && !!toggleWarmups(s, i, library);
-  const step = activeSet && e.kind === "force" ? loadStep(e, activeSet.weightKg ?? 0) : null;
+  const step = activeSet && takesLoad(e) ? loadStep(e, activeSet.weightKg ?? 0) : null;
+  const steps = stepChoices(e);
   const nextIfDone = q0 ? nextAfterSet(s, i, j) : null;
   const primaryLabel = q0
     ? nextIfDone?.finished
@@ -336,7 +337,7 @@ export function Workout() {
           </span>
           {partnerNext && <span className="text-[13px] font-semibold text-accent">Superset avec {partnerNext.name} · sans repos entre les deux</span>}
           {partnerPrev && <span className="text-[13px] font-semibold text-accent">Superset après {partnerPrev.name}</span>}
-          {before && before.sets.some((q) => setText(q, e.kind) !== setText(before.sets[0]!, e.kind)) && <span className="text-[13px] text-texte-2">Préc. : {before.sets.map((q) => setText(q, e.kind)).join(" · ")}</span>}
+          {before && before.sets.some((q) => setText(q, e) !== setText(before.sets[0]!, e)) && <span className="text-[13px] text-texte-2">Préc. : {before.sets.map((q) => setText(q, e)).join(" · ")}</span>}
           {before?.note && <span className="text-[13px] text-texte-2">Note de la dernière fois : {before.note}</span>}
           {it.note && <span className="text-[13px] text-tension">Note : {it.note}</span>}
         </div>
@@ -363,7 +364,7 @@ export function Workout() {
                 )}
               >
                 <span className="affiche text-[17px]">{q.warmup ? "Éch." : setName(L, b).split(" ")[1]}</span>
-                <span>{setText(q, e.kind)}</span>
+                <span>{setText(q, e)}</span>
               </button>
             );
           })}
@@ -447,18 +448,20 @@ export function Workout() {
                     onPlus={() => update({ reps: Math.min(30, (activeSet.reps ?? 10) + 1) })}
                   />
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <Stepper
-                    compact
-                    size={22}
-                    label={e.assisted ? "Aide" : "Charge"}
-                    value={activeSet.weightKg ? kg(activeSet.weightKg) : e.assisted ? "Aucune" : "Corps"}
-                    raw={activeSet.weightKg ?? 0}
-                    onType={(n) => update({ weightKg: typedLoad(n) })}
-                    onMinus={() => update({ weightKg: bumpLoad(e, activeSet.weightKg ?? 0, -1) })}
-                    onPlus={() => update({ weightKg: bumpLoad(e, activeSet.weightKg ?? 0, 1) })}
-                  />
-                  </div>
+                  {takesLoad(e) && (
+                    <div className="min-w-0 flex-1">
+                      <Stepper
+                        compact
+                        size={22}
+                        label={e.assisted ? "Aide" : "Charge"}
+                        value={activeSet.weightKg ? kg(activeSet.weightKg) : e.assisted ? "Aucune" : "Corps"}
+                        raw={activeSet.weightKg ?? 0}
+                        onType={(n) => update({ weightKg: typedLoad(n) })}
+                        onMinus={() => update({ weightKg: bumpLoad(e, activeSet.weightKg ?? 0, -1) })}
+                        onPlus={() => update({ weightKg: bumpLoad(e, activeSet.weightKg ?? 0, 1) })}
+                      />
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -571,7 +574,7 @@ export function Workout() {
               type="button"
               className="chip gap-1"
               aria-label={`Pas de charge : ${kg(step)}. Toucher pour changer.`}
-              onClick={() => setStep(e.id, STEP_CHOICES[(STEP_CHOICES.indexOf(step) + 1) % STEP_CHOICES.length]!)}
+              onClick={() => setStep(e.id, steps[(steps.indexOf(step) + 1) % steps.length]!)}
             >
               <Weight size={16} aria-hidden="true" />
               <span>Pas {kg(step)}</span>

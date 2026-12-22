@@ -49,7 +49,7 @@ La plupart des apps de sport mesurent des performances. No Excuses vérifie autr
 - Personnalité, ton et exigence réglables ; mémoire des habitudes consultable et corrigeable.
 
 **Le contenu des séances**
-- Bibliothèque de plus de 160 exercices illustrés et animés, séances types, sept programmes prêts selon l'objectif et le niveau.
+- Bibliothèque de plus de 300 exercices illustrés et animés, séances types, sept programmes prêts selon l'objectif et le niveau.
 - Mode séance : un exercice à la fois, séries préremplies, minuteur de repos, échauffement, supersets, calcul des disques par côté, coach en direct.
 - Progression des charges calculée sur les séances réellement saisies, 1RM estimé, carte des muscles travaillés.
 

@@ -1,4 +1,4 @@
-import { exerciseOf, loadStep } from "./content";
+import { exerciseOf, loadStep, loadText } from "./content";
 import { startItem } from "./progression";
 import type { Exercise, PlanItem, Session, SetLog } from "./types";
 
@@ -58,10 +58,10 @@ const BAR_KG = 20;
 
 /**
  * Échauffement vers une charge de travail : jusqu'à trois paliers (50, 70 puis 85 %), de moins en moins de répétitions.
- * Les charges existent vraiment (pas de l'exercice, jamais sous la barre à vide). Vide quand il n'y a rien à monter.
+ * Les charges existent vraiment (pas de l'exercice, jamais sous la barre à vide). Vide quand il n'y a rien à monter, ou pour un lest (on s'échauffe sans).
  */
 export function warmupSets(e: Exercise, w: number): SetLog[] {
-  if (e.kind !== "force" || e.assisted || !w) return [];
+  if (e.kind !== "force" || e.assisted || !w || e.equipment === "Poids du corps") return [];
   // Une charge aux haltères se compte par main.
   const heavy = e.equipment === "Haltères" ? w * 2 : w;
   const steps: [number, number][] = heavy >= 60 ? [[0.5, 8], [0.7, 5], [0.85, 3]] : heavy >= 30 ? [[0.5, 8], [0.75, 4]] : [[0.6, 10]];
@@ -243,6 +243,6 @@ export function focusText(s: Session, i: number, library: Exercise[]): string {
   const log = s.log[i]!;
   const j = log.findIndex((q) => !q.done);
   const q = log[j < 0 ? log.length - 1 : j]!;
-  const dose = e.kind === "cardio" ? `${q.minutes} min` : e.kind === "temps" ? `${q.seconds} s` : `${q.reps} × ${q.weightKg ? `${q.weightKg} kg${e.assisted ? " d'aide" : ""}` : "poids du corps"}`;
+  const dose = e.kind === "cardio" ? `${q.minutes} min` : e.kind === "temps" ? `${q.seconds} s` : `${q.reps} × ${q.weightKg ? `${q.weightKg} kg${e.assisted ? " d'aide" : ""}` : loadText(e, 0)}`;
   return `${e.name} (${e.id}), exercice ${i + 1} sur ${s.plan.items.length}, ${j < 0 ? "toutes les séries faites" : `série ${j + 1} sur ${log.length}`}, ${dose}`;
 }

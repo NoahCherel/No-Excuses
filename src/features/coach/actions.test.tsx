@@ -137,13 +137,13 @@ describe("le coach modifie une séance", () => {
         text: "C'est réglé. Tu y vas ?",
         actions: [
           { type: "set_setting", key: "tone", value: "pose" },
-          { type: "create_exercise", id: "n1", name: "Curl Zottman", muscle: "Biceps", equipment: "Haltères" },
+          { type: "create_exercise", id: "n1", name: "Curl à la serviette", muscle: "Biceps", equipment: "Haltères" },
           { type: "add_exercise", session: "s-2026-11-09", exercise: "n1" },
         ],
       }),
     );
     expect(useApp.getState().coach.tone).toBe("pose");
-    expect(useApp.getState().exercises.at(-1)).toMatchObject({ name: "Curl Zottman", own: true });
+    expect(useApp.getState().exercises.at(-1)).toMatchObject({ name: "Curl à la serviette", own: true });
     expect(monday().plan!.items.at(-1)!.exerciseId).toBe(useApp.getState().exercises.at(-1)!.id);
     expect(screen.getByText("Réglé : Ton : posé")).toBeInTheDocument();
   });
@@ -216,5 +216,20 @@ describe("le coach oublie une observation", () => {
     expect([...useApp.getState().thread].reverse().find((x) => x.kind === "action")).toMatchObject({ title: "Mémoire mise à jour", detail: "1 observation retirée" });
     fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
     expect(useApp.getState().memories.map((m) => m.id)).toEqual(before);
+  });
+});
+
+describe("la bibliothèque envoyée au coach", () => {
+  it("tout y est, tes exercices et ceux dont tu parles d'abord, et la demande reste légère", () => {
+    renderApp("/coach");
+    act(() => useApp.setState((s) => ({ exercises: [...s.exercises, { ...s.exercises[0]!, id: "perso-9", name: "Tirage maison", own: true }] })));
+    const c = actionContext("comment faire un hip thrust à la Smith ?");
+    const ids = c.exercises!.map((l) => l.split(" | ")[0]!);
+    expect(ids).toHaveLength(useApp.getState().exercises.length);
+    expect(ids.length).toBeLessThanOrEqual(400);
+    const mine = new Set(useApp.getState().templates.flatMap((t) => t.items.map((i) => i.exerciseId)));
+    const head = ids.slice(0, mine.size + 4);
+    for (const id of [...mine, "htsm", "perso-9"]) expect(head, id).toContain(id);
+    expect(JSON.stringify(c).length).toBeLessThan(60_000);
   });
 });

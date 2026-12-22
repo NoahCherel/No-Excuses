@@ -4,21 +4,24 @@ import type { Exercise, Muscle, PlanItem, ProgramDay, Session, SessionPlan, SetL
 
 /** Contenu des séances : séances types, séance proposée par le coach, saisie et récapitulatif. */
 
-export const MUSCLES: Muscle[] = ["Pectoraux", "Dos", "Épaules", "Biceps", "Triceps", "Quadriceps", "Ischios", "Fessiers", "Mollets", "Abdos", "Cardio"];
-export const EQUIPMENTS: Exercise["equipment"][] = ["Barre", "Haltères", "Machine", "Poulie", "Poids du corps", "Cardio"];
+export const MUSCLES: Muscle[] = ["Pectoraux", "Dos", "Trapèzes", "Lombaires", "Épaules", "Biceps", "Triceps", "Avant-bras", "Quadriceps", "Ischios", "Fessiers", "Adducteurs", "Mollets", "Abdos", "Cardio"];
+/** Petits groupes, déjà travaillés par les grands mouvements : un oubli n'y mérite pas de reproche. */
+export const SMALL_MUSCLES: Muscle[] = ["Trapèzes", "Lombaires", "Avant-bras", "Adducteurs"];
+export const EQUIPMENTS: Exercise["equipment"][] = ["Barre", "Haltères", "Machine", "Poulie", "Kettlebell", "Élastique", "Poids du corps", "Cardio"];
 
 /** « 62,5 kg », « 61,25 kg » : au quart de kilo, comme les plus petits disques. */
 export function kg(w: number): string {
   return `${(Math.round(w * 100) / 100).toString().replace(".", ",")} kg`;
 }
 
-type Load = Pick<Exercise, "assisted">;
+type Load = Pick<Exercise, "assisted"> & Partial<Pick<Exercise, "equipment">>;
+const band = (e: Load) => e.equipment === "Élastique";
 
-/** « 62,5 kg », « 30 kg d'aide » quand la charge soulage, « poids du corps » ou « sans aide » à zéro. */
-export const loadText = (e: Load, w: number): string => (w ? (e.assisted ? `${kg(w)} d'aide` : kg(w)) : e.assisted ? "sans aide" : "poids du corps");
+/** « 62,5 kg », « 30 kg d'aide » quand la charge soulage, « poids du corps », « à l'élastique » ou « sans aide » à zéro. */
+export const loadText = (e: Load, w: number): string => (w ? (e.assisted ? `${kg(w)} d'aide` : kg(w)) : e.assisted ? "sans aide" : band(e) ? "à l'élastique" : "poids du corps");
 
 /** « à 60 kg », « avec 30 kg d'aide », « au poids du corps », « sans aide » */
-export const withLoad = (e: Load, w: number): string => (w ? (e.assisted ? `avec ${loadText(e, w)}` : `à ${kg(w)}`) : e.assisted ? "sans aide" : "au poids du corps");
+export const withLoad = (e: Load, w: number): string => (w ? (e.assisted ? `avec ${loadText(e, w)}` : `à ${kg(w)}`) : e.assisted ? "sans aide" : band(e) ? "à l'élastique" : "au poids du corps");
 
 /** Vrai si `a` est plus dur que `b` : plus lourd, ou avec moins d'aide. */
 export const isHarder = (e: Load, a: number, b: number): boolean => (e.assisted ? a < b : a > b);
@@ -63,11 +66,17 @@ export function musclesOf(items: PlanItem[], library: Exercise[]): string {
   return out.length ? capitalize(out.join(", ").toLowerCase()) : "Aucun muscle";
 }
 
+/** Une charge se règle-t-elle ? À l'élastique, non : on compte les répétitions. */
+export const takesLoad = (e: Exercise): boolean => e.kind === "force" && !band(e);
+
+/** Matériel où l'on part sans charge, ou avec celle de l'exercice (lest, kettlebell), pas avec 20 kg. */
+const OWN_LOAD: Exercise["equipment"][] = ["Poids du corps", "Élastique", "Kettlebell"];
+
 /** Exercice ajouté à une séance : 3 × 10 à 20 kg (au poids du corps : sans charge), 3 × 45 s, ou 15 min modéré. */
 export function defaultItem(e: Exercise): PlanItem {
   if (e.kind === "cardio") return { exerciseId: e.id, minutes: 15, intensity: "Modéré" };
   if (e.kind === "temps") return { exerciseId: e.id, sets: 3, seconds: 45 };
-  return { exerciseId: e.id, sets: 3, reps: 10, weightKg: e.equipment === "Poids du corps" ? 0 : 20 };
+  return { exerciseId: e.id, sets: 3, reps: 10, weightKg: OWN_LOAD.includes(e.equipment) ? (e.refKg ?? 0) : 20 };
 }
 
 export type PlanSource = NonNullable<SessionPlan["source"]>;
@@ -225,7 +234,7 @@ export const plain = (t: string) =>
     .replace(/[\u0300-\u036f]/g, "");
 
 /** Surnoms, abréviations et noms anglais courants en salle, par exercice de la bibliothèque. */
-const NICKNAMES: Record<string, string[]> = {
+export const NICKNAMES: Record<string, string[]> = {
   dc: ["bench press", "bench", "dc"],
   dib: ["incline bench", "di", "developpe incline"],
   sdtc: ["deadlift", "souleve de terre", "sdt"],
@@ -249,6 +258,81 @@ const NICKNAMES: Record<string, string[]> = {
   pal: ["pallof"],
   sled: ["sled", "traineau"],
   box: ["box jump"],
+  trl: ["weighted pull up", "traction lestee"],
+  mup: ["muscle up"],
+  rse: ["seal row"],
+  ren: ["renegade row", "renegade"],
+  hir: ["high row"],
+  shr: ["haussement d epaules", "shrug"],
+  sus: ["dead hang"],
+  rhy: ["reverse hyper", "reverse hyperextension"],
+  lomb: ["hyperextension", "back extension"],
+  zpr: ["z press"],
+  hsp: ["handstand push up", "hspu", "poirier"],
+  pike: ["pike push up"],
+  ouel: ["band pull apart", "pull apart"],
+  dso: ["floor press"],
+  hex: ["hex press", "squeeze press"],
+  pomar: ["archer push up"],
+  cpb: ["preacher curl", "larry scott"],
+  cph: ["high cable curl"],
+  dipl: ["weighted dips"],
+  exc: ["bodyweight skull crusher"],
+  fpo: ["wrist curl"],
+  epo: ["reverse wrist curl"],
+  prs: ["pronation supination"],
+  rou: ["wrist roller"],
+  pin: ["plate pinch", "pinch"],
+  fw: ["farmer walk", "farmer s walk"],
+  val: ["suitcase carry"],
+  sqbx: ["box squat"],
+  sqov: ["overhead squat"],
+  sqsp: ["spanish squat"],
+  sqpis: ["pistol"],
+  sqsa: ["jump squat"],
+  fela: ["lateral lunge", "side lunge"],
+  stp: ["step up", "step ups"],
+  stpd: ["step down"],
+  ghr: ["ghr", "ghd", "glute ham"],
+  lcg: ["sliding leg curl"],
+  kbq: ["donkey kick"],
+  clam: ["clamshell", "coquillage"],
+  mlat: ["monster walk", "lateral band walk"],
+  frog: ["frog pumps"],
+  cos: ["cossack", "cossack squat"],
+  cop: ["copenhagen", "copenhagen plank"],
+  add: ["adductor"],
+  abd: ["abductor"],
+  moan: ["donkey calf raise"],
+  mo: ["calf raise"],
+  tib: ["tibialis raise", "tibialis"],
+  crv: ["bicycle crunch"],
+  crin: ["reverse crunch"],
+  vup: ["v up", "v ups"],
+  ttb: ["toes to bar", "t2b"],
+  ess: ["windshield wipers"],
+  tou: ["shoulder taps"],
+  cmd: ["plank up down", "planche commando"],
+  flat: ["side bend"],
+  our: ["bear crawl"],
+  epj: ["clean and jerk", "clean jerk"],
+  epp: ["power clean"],
+  arr: ["snatch"],
+  jete: ["split jerk", "jerk"],
+  tir: ["clean pull"],
+  arh: ["dumbbell snatch"],
+  kbs: ["swing"],
+  kbcl: ["kettlebell clean"],
+  kbsn: ["kettlebell snatch"],
+  rgo: ["gorilla row"],
+  tgu: ["turkish get up", "tgu"],
+  moul: ["windmill"],
+  mbm: ["wall ball", "wall balls"],
+  mbs: ["slam ball", "slam balls"],
+  gen: ["high knees"],
+  pat: ["skater jumps", "skaters"],
+  cou: ["footing", "jogging", "running"],
+  boxe: ["punching bag", "boxe"],
 };
 const ALIASES: [RegExp, string][] = Object.entries(NICKNAMES).map(([id, names]) => [new RegExp(`\\b(${names.join("|").replace(/ /g, "[\\s-]?")})\\b`), id]);
 
@@ -256,6 +340,9 @@ const ALIASES: [RegExp, string][] = Object.entries(NICKNAMES).map(([id, names]) 
 const MUSCLE_WORDS: Partial<Record<Muscle, string>> = {
   Pectoraux: "poitrine torse",
   Dos: "dorsaux",
+  Lombaires: "bas dos",
+  "Avant-bras": "poignets prise grip",
+  Adducteurs: "cuisses jambes interieur",
   Épaules: "deltoides",
   Quadriceps: "cuisses jambes",
   Ischios: "cuisses jambes",
@@ -273,7 +360,8 @@ const singular = (w: string) => (w.length > 3 ? w.replace(/[sx]$/, "") : w);
  * Le nom passe avant le surnom, puis le muscle et le matériel. Rien de tapé : toute la liste.
  */
 export function searchExercises(library: Exercise[], query: string): Exercise[] {
-  const words = tokens(query).map(singular);
+  // « haussement d'épaules », « rowing à l'haltère » : la lettre élidée ne cherche rien.
+  const words = tokens(query).filter((w) => w !== "d" && w !== "l").map(singular);
   if (!words.length) return library;
   const starts = (list: string[], w: string) => list.some((x) => x.startsWith(w));
   const ranked: { e: Exercise; rank: number }[] = [];
@@ -283,7 +371,7 @@ export function searchExercises(library: Exercise[], query: string): Exercise[] 
     const rest = tokens(`${e.muscle} ${MUSCLE_WORDS[e.muscle] ?? ""} ${e.equipment}`);
     if (!words.every((w) => starts(name, w) || starts(nick, w) || starts(rest, w))) continue;
     const inName = words.every((w) => starts(name, w));
-    ranked.push({ e, rank: inName ? (name[0]!.startsWith(words[0]!) ? 0 : 1) : words.every((w) => starts(name, w) || starts(nick, w)) ? 2 : 3 });
+    ranked.push({ e, rank: inName ? (name[0]!.startsWith(words[0]!) ? 0 : 1) : words.every((w) => starts(name, w) || starts(nick, w)) ? 2 : words.every((w) => starts(name, w) || starts(rest, w)) ? 3 : 4 });
   }
   return ranked.sort((a, b) => a.rank - b.rank).map((x) => x.e);
 }
@@ -323,11 +411,11 @@ export function moveItem<T>(items: T[], index: number, dir: -1 | 1): T[] {
 
 /**
  * Pas d'une charge, partout le même : boutons − / +, progression, allègement, échauffement.
- * Celui réglé pour l'exercice ; sinon 1 kg aux haltères et sous 10 kg aux machines et poulies, 2,5 kg ailleurs.
+ * Celui réglé pour l'exercice ; sinon 1 kg aux haltères et sous 10 kg aux machines et poulies, 4 kg aux kettlebells, 2,5 kg ailleurs.
  */
-export const loadStep = (e: Exercise, w: number): number => e.step ?? (e.equipment === "Haltères" || (w < 10 && (e.equipment === "Machine" || e.equipment === "Poulie")) ? 1 : 2.5);
-/** Pas proposés au réglage. */
-export const STEP_CHOICES = [1, 1.25, 2, 2.5, 5, 10];
+export const loadStep = (e: Exercise, w: number): number => e.step ?? (e.equipment === "Kettlebell" ? 4 : e.equipment === "Haltères" || (w < 10 && (e.equipment === "Machine" || e.equipment === "Poulie")) ? 1 : 2.5);
+/** Pas proposés au réglage : les kettlebells vont par 2, 4 ou 8 kg, le reste suit les disques et les haltères. */
+export const stepChoices = (e: Exercise): number[] => (e.equipment === "Kettlebell" ? [1, 2, 4, 8] : [1, 1.25, 2, 2.5, 5, 10]);
 
 /** Au-delà, c'est une faute de frappe : la même limite à la main et par le coach. */
 export const MAX_LOAD = 400;

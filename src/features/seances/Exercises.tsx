@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Chips } from "@/components/Choices";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
+import { useChunks } from "@/components/MoreList";
 import { Button } from "@/components/ui/button";
 import { EQUIPMENTS, exercisesLabel, MUSCLES, searchExercises } from "@/domain/content";
 import type { Exercise } from "@/domain/types";
@@ -13,11 +14,13 @@ export function ExerciseLibrary() {
   const [muscle, setMuscle] = useState<Exercise["muscle"] | null>(null);
   const [equipment, setEquipment] = useState<Exercise["equipment"] | null>(null);
   const list = searchExercises(library, q).filter((e) => (!muscle || e.muscle === muscle) && (!equipment || e.equipment === equipment));
+  const { shown, more } = useChunks(list, `${q}|${muscle}|${equipment}`);
   return (
     <div className="flex flex-col gap-3.5">
       <input className="field" type="search" aria-label="Chercher un exercice" placeholder="Chercher un exercice" value={q} onChange={(e) => setQ(e.target.value)} />
       <Chips
         small
+        line
         label="Muscle"
         items={[{ key: null, label: "Tous" }, ...MUSCLES.map((m) => ({ key: m, label: m }))]}
         value={muscle}
@@ -25,6 +28,7 @@ export function ExerciseLibrary() {
       />
       <Chips
         small
+        line
         label="Matériel"
         items={[{ key: null, label: "Tous" }, ...EQUIPMENTS.map((m) => ({ key: m, label: m }))]}
         value={equipment}
@@ -35,7 +39,7 @@ export function ExerciseLibrary() {
       </span>
       {!list.length && <span className="py-2">Rien à ce nom, avec ces filtres. Crée-le : il sera à toi.</span>}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        {list.map((e) => (
+        {shown.map((e) => (
           <button
             key={e.id}
             type="button"
@@ -56,6 +60,7 @@ export function ExerciseLibrary() {
           </button>
         ))}
       </div>
+      {more}
       <Button variant="secondary" onClick={() => openSheet({ kind: "exoNew", name: q.trim(), muscle: muscle ?? "Pectoraux", equipment: equipment ?? "Haltères" })}>
         Créer un exercice
       </Button>

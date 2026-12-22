@@ -85,16 +85,20 @@ export interface ProgramDay {
 export type Muscle =
   | "Pectoraux"
   | "Dos"
+  | "Trapèzes"
+  | "Lombaires"
   | "Épaules"
   | "Biceps"
   | "Triceps"
+  | "Avant-bras"
   | "Quadriceps"
   | "Ischios"
   | "Fessiers"
+  | "Adducteurs"
   | "Mollets"
   | "Abdos"
   | "Cardio";
-export type Equipment = "Barre" | "Haltères" | "Machine" | "Poulie" | "Poids du corps" | "Cardio";
+export type Equipment = "Barre" | "Haltères" | "Machine" | "Poulie" | "Kettlebell" | "Élastique" | "Poids du corps" | "Cardio";
 export type Intensity = "Léger" | "Modéré" | "Soutenu";
 
 /** Objectif du jour d'un exercice, fixé d'après les dernières séances (`domain/goals.ts`). */

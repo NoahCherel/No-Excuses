@@ -160,14 +160,14 @@ describe("actions du coach", () => {
 
   it("crée un exercice et l'utilise dans le même message", () => {
     const r = run([
-      { type: "create_exercise", id: "n1", name: "Curl Zottman", muscle: "Biceps", equipment: "Haltères" },
+      { type: "create_exercise", id: "n1", name: "Curl à la serviette", muscle: "Biceps", equipment: "Haltères" },
       { type: "add_exercise", session: "soir", exercise: "n1", sets: 3, reps: 15, weightKg: 15 },
       { type: "create_exercise", id: "n2", name: "Truc", muscle: "Genou", equipment: "Poulie" },
     ]);
     expect(r.exercises).toHaveLength(1);
-    expect(r.exercises[0]).toMatchObject({ name: "Curl Zottman", muscle: "Biceps", equipment: "Haltères", own: true, kind: "force" });
+    expect(r.exercises[0]).toMatchObject({ name: "Curl à la serviette", muscle: "Biceps", equipment: "Haltères", own: true, kind: "force" });
     expect(r.changes[0]!.session.plan!.items.at(-1)).toMatchObject({ exerciseId: r.exercises[0]!.id, sets: 3, reps: 15, weightKg: 15 });
-    expect(r.changes[0]!.lines).toEqual(["Ajouté : Curl Zottman, 3 × 15 · 15 kg"]);
+    expect(r.changes[0]!.lines).toEqual(["Ajouté : Curl à la serviette, 3 × 15 · 15 kg"]);
     expect(r.rejected).toEqual(["Truc : il me faut son muscle principal et son matériel."]);
   });
 

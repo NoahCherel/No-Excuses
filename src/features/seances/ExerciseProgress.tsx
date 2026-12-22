@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Chips, Note } from "@/components/Choices";
-import { kg, loadStep, STEP_CHOICES } from "@/domain/content";
+import { kg, loadStep, stepChoices } from "@/domain/content";
 import { capitalize, formatDate } from "@/domain/format";
 import { exerciseStats, goalText, stallOf, withGoal } from "@/domain/goals";
 import type { Exercise } from "@/domain/types";
@@ -10,7 +10,7 @@ import { setStep } from "@/store/planning";
 
 /** Pas de charge d'un exercice : celui des haltères ou de la machine de ta salle. */
 export function StepChips({ exercise, weightKg }: { exercise: Exercise; weightKg: number }) {
-  return <Chips small label="Pas de charge" items={STEP_CHOICES.map((n) => ({ key: n, label: kg(n) }))} value={loadStep(exercise, weightKg)} onChange={(n) => setStep(exercise.id, n)} />;
+  return <Chips small label="Pas de charge" items={stepChoices(exercise).map((n) => ({ key: n, label: kg(n) }))} value={loadStep(exercise, weightKg)} onChange={(n) => setStep(exercise.id, n)} />;
 }
 
 /** Ce qui a été fait sur un exercice : records, dernières séances, et ce qui vient. */

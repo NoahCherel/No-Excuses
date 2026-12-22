@@ -353,6 +353,7 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "s
   ].join(" ");
   const mentioned = new Set(exercisesMentioned(recentText, s.exercises).map((e) => e.id));
   const mine = new Set([...s.templates.flatMap((t) => t.items), ...upcoming.flatMap((x) => proposedPlan(x)?.items ?? [])].map((i) => i.exerciseId));
+  const rank = (e: Exercise) => (mentioned.has(e.id) || mine.has(e.id) ? 0 : e.own ? 1 : 2);
   // L'objectif de la prochaine séance où l'exercice est prévu.
   const goals = new Map<string, PlanItem>();
   for (const x of upcoming) for (const i of canPlan(x.status, !!x.log) ? (proposedPlan(x)?.items ?? []) : []) if (i.goal && !goals.has(i.exerciseId)) goals.set(i.exerciseId, i);
@@ -377,7 +378,8 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "s
       .join(" ; ") || undefined,
     templates: s.templates.map((t) => `${t.id} | ${safe(t.name, "Séance")} : ${itemsText(t.items)}`),
     programs: PROGRAMS.map((x) => `${x.id} | ${x.name} | ${x.days.join(", ")} séances par semaine | ${x.pitch}`),
-    exercises: s.exercises.map((e) => {
+    // Ses exercices et ceux dont il parle d'abord, puis ceux qu'il a créés : si la liste devait être coupée, ce serait par la fin.
+    exercises: [...s.exercises].sort((a, b) => rank(a) - rank(b)).map((e) => {
       const detailed = mine.has(e.id) || mentioned.has(e.id);
       const last = detailed ? lastPerf(s.sessions, s.exercises, e.id) : null;
       return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${aid(e)}${last ? ` | dernière fois ${last.text}` : ""}${progressText(e, goals.get(e.id), history)}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}${detailed && e.secondary.length ? ` | sec : ${e.secondary.join(", ")}` : ""}${detailed && e.refKg ? ` | ref ${kg(e.refKg)}` : ""}`;

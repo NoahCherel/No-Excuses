@@ -3,7 +3,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { mk } from "@/domain/__fixtures__/session";
 import type { PlanItem, Session, SetLog } from "@/domain/types";
-import { applyTime, openSheet, useApp } from "@/store/app";
+import { applyTime, closeSheet, openSheet, useApp } from "@/store/app";
 import { actionContext, chat, coachTiming } from "@/store/coach";
 import { nextGoals, proposedPlan, templateFromSession } from "@/store/planning";
 import { useWorkoutUi } from "@/store/workout";
@@ -197,5 +197,23 @@ describe("ce qui reste quand la séance change", () => {
     open("/coach", lastWeek);
     act(() => chat("Je fais quoi ce soir ?", "plan_today"));
     await screen.findByText(/Rowing barre à 52,5 kg : 4 × 10 tenues à 50 kg la dernière fois\./);
+  });
+});
+
+describe("à l'élastique, en séance", () => {
+  it("des répétitions, et aucun réglage de charge", () => {
+    open("/", []);
+    act(() => useApp.setState((s) => ({ sessions: s.sessions.map((x) => (x.id === "s-2026-11-09" ? { ...x, status: "confirmee", plan: { name: "Bras", items: [{ exerciseId: "cel", sets: 3, reps: 12, weightKg: 0 }], accepted: true } } : x)) })));
+    act(() => openSheet({ kind: "itemEdit", target: { kind: "session", id: "s-2026-11-09" }, index: 0 }));
+    expect(screen.queryByRole("button", { name: "Charge : plus" })).toBeNull();
+    expect(screen.queryByText("Pas de charge")).toBeNull();
+    act(() => closeSheet());
+    act(() => applyTime("2026-11-09T19:32"));
+    click("J'arrive à la salle");
+    expect(screen.getByRole("button", { name: /^Série 1, à faire/ })).toHaveTextContent("12 rép.");
+    expect(screen.queryByRole("button", { name: "Charge : plus" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pas de charge/ })).toBeNull();
+    click("Répétitions : plus");
+    expect(monday().log![0]![0]!.reps).toBe(13);
   });
 });

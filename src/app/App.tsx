@@ -5,25 +5,15 @@ import { Monogram } from "@/components/Monogram";
 import { brand } from "@/config/brand";
 import { DemoPanel, DemoPill, demoEnabled } from "@/demo/DemoPanel";
 import { Accueil } from "@/features/accueil/Accueil";
-import { Coach } from "@/features/coach/Coach";
-import { Seances } from "@/features/seances/Seances";
-import { BilanHebdo } from "@/features/historique/BilanHebdo";
-import { Historique } from "@/features/historique/Historique";
-import { Parametres } from "@/features/parametres/Parametres";
-import { Connexion, Installation, Onboarding, Relances, Signature } from "@/features/entree/Entree";
 import { isStandalone } from "@/features/entree/state";
 import { DeletedScreen, SessionGate } from "./Gates";
 import { MomentHost } from "./MomentHost";
-import { Recap } from "@/features/workout/Recap";
-import { Workout } from "@/features/workout/Workout";
-import { Interpellation } from "@/features/interpellation/Interpellation";
-import { LockScreen } from "@/features/interpellation/LockScreen";
-import { SheetHost } from "@/features/sheets/SessionSheets";
 import { demoMode } from "@/api/mode";
 import { tickReal, tickSecond, useApp } from "@/store/app";
 import { bootAccount, refreshAccount } from "@/store/account";
 import { useEntree } from "@/features/entree/state";
 import { Layout } from "./Layout";
+import { BilanHebdo, Coach, Connexion, Historique, Installation, Interpellation, LockScreen, Onboarding, Parametres, preloadPages, Recap, Relances, Seances, SheetHost, Signature, Workout } from "./pages";
 import { BannerHost, ConfirmHost, ConfrontationHost, ToastHost } from "./Overlays";
 
 /** Horloge : simulée en démo (une minute par minute réelle), réelle sur un vrai compte. */
@@ -115,8 +105,19 @@ export function App() {
   );
 }
 
+/** Les feuilles modales : leur code n'est demandé qu'à la première ouverture (ou d'avance, après l'accueil). */
+function Sheets() {
+  const open = useApp((s) => !!s.sheet);
+  return open ? <SheetHost /> : null;
+}
+
 /** Routes et couches communes (feuilles, modales, bandeau, confirmations). Réutilisé par les tests de parcours. */
 export function AppShell() {
+  useEffect(() => {
+    // Hors connexion ou en échec : chaque écran réessaiera quand on l'ouvrira.
+    const t = setTimeout(() => void preloadPages().catch(() => {}), 1200);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <>
       <ScrollTop />
@@ -145,7 +146,7 @@ export function AppShell() {
         <Route path="entree/relances" element={<Relances />} />
         <Route path="*" element={<Accueil />} />
       </Routes>
-      <SheetHost />
+      <Sheets />
       <ConfrontationHost />
       <ConfirmHost />
       <BannerHost />

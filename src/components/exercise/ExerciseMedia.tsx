@@ -12,6 +12,7 @@ type Pose = Record<string, [number, number]>;
 function pose(str: string): Pose {
   const o: Pose = {};
   str.split(" ").forEach((q, i) => {
+    if (q === "-") return;
     const [x, y] = q.split(",").map(Number) as [number, number];
     o[JN[i]!] = [x, y];
   });
@@ -52,6 +53,7 @@ function build(e: Pick<Exercise, "id" | "muscle">): Built {
       part("leg2", ["P", "K2", "F2"], "L", true),
       part("arm2", ["S", "E2", "W2"], "A", true),
       part("leg", ["P", "K", "F"], "L"),
+      ...(A.T ? [part("foot", ["F", "T"], "L")] : []),
       part("torso", ["S", "P"], "T"),
       part("arm", ["S", "E", "W"], "A"),
     ],

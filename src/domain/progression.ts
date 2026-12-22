@@ -142,6 +142,9 @@ export function loadTrend(e: Exercise, series: number[]): { text: string; better
   return { text: a === b ? "stable" : `${b > a ? "+" : "−"} ${kg(Math.abs(b - a))}`, better: isHarder(e, b, a) };
 }
 
+/** Un 1RM a-t-il un sens ? Pas pour une aide, ni pour un lest : le poids du corps soulevé avec n'est pas connu. */
+export const has1RM = (e: Exercise): boolean => e.kind === "force" && !e.assisted && e.equipment !== "Poids du corps";
+
 /** 1RM théorique (formule d'Epley), arrondi au pas standard. */
 export function estimated1RM(weightKg: number, reps: number): number {
   if (weightKg <= 0 || reps <= 0) return 0;
@@ -155,7 +158,7 @@ export function bestEstimated1RM(sessions: Session[], library: Exercise[], exerc
   for (const s of playedSessions(sessions)) {
     s.plan!.items.forEach((it, k) => {
       const e = exerciseOf(it.exerciseId, library);
-      if (it.exerciseId !== exerciseId || e.kind !== "force" || e.assisted) return;
+      if (it.exerciseId !== exerciseId || !has1RM(e)) return;
       for (const q of s.log![k] ?? []) {
         if (!q.done || q.warmup || !q.weightKg || !q.reps) continue;
         const est = estimated1RM(q.weightKg, q.reps);
@@ -206,7 +209,13 @@ const FACTOR: Record<Level, number> = { debutant: 0.5, intermediaire: 1, confirm
 const refOf = (library: Exercise[]) => new Map(library.filter((e) => e.refKg).map((e) => [e.id, e]));
 
 /** Charge de référence au niveau voulu : un débutant soulève moins, ou reçoit plus d'aide. */
-const atLevel = (e: Exercise, factor: number) => roundLoad(e.assisted ? e.refKg! / factor : e.refKg! * factor);
+function atLevel(e: Exercise, factor: number): number {
+  const w = e.assisted ? e.refKg! / factor : e.refKg! * factor;
+  if (e.equipment !== "Kettlebell") return roundLoad(w);
+  // Une kettlebell ne se règle pas : le poids le plus proche qui existe.
+  const step = loadStep(e, w);
+  return Math.max(step, Math.round(w / step) * step);
+}
 /** Le niveau que dit une charge, par rapport à la référence. */
 const levelOf = (e: Exercise, w: number) => (e.assisted ? e.refKg! / w : w / e.refKg!);
 

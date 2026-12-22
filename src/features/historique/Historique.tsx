@@ -5,7 +5,7 @@ import { Chips } from "@/components/Choices";
 import { BodyMap, ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { StatusBadge, StatusIconGlyph } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { exerciseOf, hardestOf, kg, loadText, muscleCounts, MUSCLES } from "@/domain/content";
+import { exerciseOf, hardestOf, kg, loadText, muscleCounts, MUSCLES, SMALL_MUSCLES } from "@/domain/content";
 import { addDays, instantDate, isoWeek, weekday, weekStart } from "@/domain/dates";
 import { statusMeta } from "@/domain/status";
 import { capitalize, DAY_LONG, endDot, formatDate, formatDayMonth, formatDecimal, formatPercent, formatTime, MONTH_LONG, plural } from "@/domain/format";
@@ -485,7 +485,7 @@ function Muscles() {
   const rows = MUSCLES.filter((m) => m !== "Cardio")
     .map((m) => ({ m, n: counts[m] ?? 0 }))
     .sort((a, b) => b.n - a.n);
-  const forgot = rows.filter((r) => !r.n).map((r) => r.m.toLowerCase());
+  const forgot = rows.filter((r) => !r.n && !SMALL_MUSCLES.includes(r.m)).map((r) => r.m.toLowerCase());
   const line =
     mode === "cur" && !thisWeek.length
       ? "Rien encore cette semaine. Ta prochaine séance ouvre le compteur."

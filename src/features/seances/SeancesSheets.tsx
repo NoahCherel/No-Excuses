@@ -2,10 +2,11 @@ import { useState } from "react";
 import { Chips, Note, Options, Rows } from "@/components/Choices";
 import { BodyMap, ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { Field } from "@/components/Field";
+import { useChunks } from "@/components/MoreList";
 import { Stepper } from "@/components/Stepper";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
-import { bumpLoad, EQUIPMENTS, exerciseOf, exercisesLabel, kg, loadText, moveItem, MUSCLES, searchExercises, typedLoad } from "@/domain/content";
+import { bumpLoad, EQUIPMENTS, exerciseOf, exercisesLabel, kg, loadText, moveItem, MUSCLES, searchExercises, takesLoad, typedLoad } from "@/domain/content";
 import { addDays, instant, instantDate, minutesBetween, minutesToTime, timeToMinutes, weekday, weekStart } from "@/domain/dates";
 import { capitalize, DAY_LONG, endDot, formatDate, formatDuration, formatTime, plural } from "@/domain/format";
 import { goalNext, goalText, redose } from "@/domain/goals";
@@ -373,14 +374,16 @@ export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
                   onMinus={() => up({ reps: Math.max(1, (it.reps ?? 10) - 1) })}
                   onPlus={() => up({ reps: Math.min(30, (it.reps ?? 10) + 1) })}
                 />
-                <Stepper
-                  label={e.assisted ? "Aide" : "Charge"}
-                  value={it.weightKg ? kg(it.weightKg) : capitalize(loadText(e, 0))}
-                  raw={it.weightKg ?? 0}
-                  onType={(n) => up({ weightKg: typedLoad(n) })}
-                  onMinus={() => up({ weightKg: bumpLoad(e, it.weightKg ?? 0, -1) })}
-                  onPlus={() => up({ weightKg: bumpLoad(e, it.weightKg ?? 0, 1) })}
-                />
+                {takesLoad(e) && (
+                  <Stepper
+                    label={e.assisted ? "Aide" : "Charge"}
+                    value={it.weightKg ? kg(it.weightKg) : capitalize(loadText(e, 0))}
+                    raw={it.weightKg ?? 0}
+                    onType={(n) => up({ weightKg: typedLoad(n) })}
+                    onMinus={() => up({ weightKg: bumpLoad(e, it.weightKg ?? 0, -1) })}
+                    onPlus={() => up({ weightKg: bumpLoad(e, it.weightKg ?? 0, 1) })}
+                  />
+                )}
               </>
             )}
           </>
@@ -394,7 +397,7 @@ export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
           />
         )}
       </div>
-      {e.kind === "force" && <StepChips exercise={e} weightKg={it.weightKg ?? 0} />}
+      {takesLoad(e) && <StepChips exercise={e} weightKg={it.weightKg ?? 0} />}
       {it.goal && it.why && (
         <Note>
           Objectif : {goalText(e, it)}. {it.why}. {goalNext(it)}
@@ -435,15 +438,16 @@ export function ExercisePickSheet({ sheet }: { sheet: SheetState }) {
   const [muscle, setMuscle] = useState<Exercise["muscle"] | null>(null);
   const [q, setQ] = useState("");
   const list = searchExercises(library, q).filter((e) => !muscle || e.muscle === muscle);
+  const { shown, more } = useChunks(list, `${q}|${muscle}`);
   const inIt = new Set(itemsOf(target).map((i) => i.exerciseId));
   const back = () => (target.kind === "session" ? openSheet({ kind: "contenu", id: target.id }) : closeSheet());
   return (
     <Sheet open onClose={closeSheet} title="Ajouter un exercice">
       <input className="field" type="search" aria-label="Chercher un exercice" placeholder="Chercher un exercice" value={q} onChange={(e) => setQ(e.target.value)} />
-      <Chips small label="Muscle" items={[{ key: null, label: "Tous" }, ...MUSCLES.map((m) => ({ key: m, label: m }))]} value={muscle} onChange={(v) => setMuscle(v as Exercise["muscle"] | null)} />
+      <Chips small line label="Muscle" items={[{ key: null, label: "Tous" }, ...MUSCLES.map((m) => ({ key: m, label: m }))]} value={muscle} onChange={(v) => setMuscle(v as Exercise["muscle"] | null)} />
       <Options
         label={exercisesLabel(list.length)}
-        items={list.map((e) => ({
+        items={shown.map((e) => ({
           key: e.id,
           title: e.name,
           detail: `${e.muscle} · ${e.equipment}${inIt.has(e.id) ? " · Déjà dans la séance" : ""}`,
@@ -455,6 +459,7 @@ export function ExercisePickSheet({ sheet }: { sheet: SheetState }) {
           },
         }))}
       />
+      {more}
       {!list.length && <span className="py-2">Rien à ce nom. Crée-le : il sera à toi.</span>}
       <Button variant="secondary" onClick={() => openSheet({ kind: "exoNew", name: q.trim(), muscle: muscle ?? "Pectoraux", equipment: "Haltères" })}>
         Créer un exercice
@@ -513,7 +518,7 @@ export function ExerciseSheet({ sheet }: { sheet: SheetState }) {
         </ol>
       </div>
       <ExerciseProgress exercise={e} />
-      {e.kind === "force" && <StepChips exercise={e} weightKg={Infinity} />}
+      {takesLoad(e) && <StepChips exercise={e} weightKg={Infinity} />}
       <Rows rows={[{ k: "Dans tes séances types", v: inTemplates.length ? inTemplates.join(", ") : "Aucune" }]} />
       <Button onClick={() => openSheet({ kind: "exoToTpl", exerciseId: e.id })}>Ajouter à une séance type</Button>
       {e.own && (
