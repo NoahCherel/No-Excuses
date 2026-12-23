@@ -142,10 +142,10 @@ type Shot = { id: string; date: IsoDate; pose: Pose };
 /** Photos d'une pose, de la plus ancienne à la plus récente. */
 export const photosOf = <T extends Shot>(list: T[], pose: Pose): T[] => list.filter((p) => p.pose === pose).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
 
-/** La première et la dernière de la même pose. Il en faut deux. */
+/** La première et la dernière de la même pose. Il en faut deux, prises des jours différents. */
 export function beforeAfter<T extends Shot>(list: T[], pose: Pose): { before: T; after: T } | null {
   const same = photosOf(list, pose);
-  return same.length > 1 ? { before: same[0]!, after: same.at(-1)! } : null;
+  return same.length > 1 && same[0]!.date < same.at(-1)!.date ? { before: same[0]!, after: same.at(-1)! } : null;
 }
 
 /** « 5 semaines », « 8 mois » : le temps entre deux photos. */

@@ -69,11 +69,13 @@ function loaded(e: Exercise, item: PlanItem, all: Perf[]): Change {
     weightKg,
     why,
     ...(weightKg !== w ? { previousWeightKg: w } : {}),
-    goal: { kind, base: lo, sets, reps, ...(w ? { repsMax: hi } : {}), weightKg },
+    goal: { kind, base: lo, sets, reps, ...(w || weightKg ? { repsMax: hi } : {}), weightKg },
   });
 
   // Au poids du corps, il n'y a que les répétitions à faire monter.
   if (!w) {
+    // Un lest ajouté dans la séance type : une fois la dose tenue sans, la suite part de lui.
+    if (item.weightKg && !e.assisted && complete(last, lo)) return go("charge", lo, item.weightKg, `${held} ${LAST}`);
     if (complete(last, lo)) {
       const reps = Math.max(low, Math.min(MAX_REPS, low + 1));
       return go(reps > low ? "reps" : "tenir", reps, 0, `${held} ${LAST}`);

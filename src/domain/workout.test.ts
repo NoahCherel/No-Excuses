@@ -170,3 +170,13 @@ describe("échauffement calculé", () => {
     expect([0, 2, 3, 6].map((k) => setName(log, k))).toEqual(["Échauffement 1", "Échauffement 3", "Série 1", "Série 4"]);
   });
 });
+
+describe("où il en est, dit au coach", () => {
+  it("l'échauffement et les séries se comptent à part, comme à l'écran", () => {
+    const warm = toggleWarmups(start(), 0, exercises)!;
+    const n = warm.log![0]!.filter((q) => q.warmup).length;
+    expect(focusText(warm, 0, exercises)).toContain(`échauffement 1 sur ${n}, `);
+    const ready: Session = { ...warm, log: warm.log!.map((l, i) => (i ? l : l.map((q) => (q.warmup ? { ...q, done: true } : q)))) };
+    expect(focusText(ready, 0, exercises)).toContain("série 1 sur 4, 8 × 60 kg");
+  });
+});

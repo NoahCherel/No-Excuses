@@ -116,3 +116,28 @@ describe("séance du matin", () => {
     expect(st().banner).toBeNull();
   });
 });
+
+describe("pause prolongée ou refaite", () => {
+  it("les séances déjà de côté restent de côté, une seule période court", () => {
+    const extra = { id: "x-1", date: "2026-11-12", time: "12:00", status: "prevue", extra: true } as const;
+    useApp.setState((s) => ({ sessions: [...s.sessions, extra] }));
+    startPause("Vacances", 14);
+    startPause("Maladie", 7);
+    const open = st().pauses.filter((p) => p.to >= "2026-11-09");
+    expect(open).toEqual([{ from: "2026-11-09", to: "2026-11-15", motive: "Maladie" }]);
+    expect(st().pause!.suspended!.some((x) => x.id === "x-1")).toBe(true);
+    resumeNow(true);
+    expect(st().sessions.filter((x) => x.id === "x-1")).toHaveLength(1);
+    expect(st().pauses.filter((p) => p.to >= "2026-11-09")).toEqual([]);
+  });
+
+  it("une pause raccourcie rend les séances qui n'y sont plus", () => {
+    const extra = { id: "x-2", date: "2026-11-19", time: "12:00", status: "prevue", extra: true } as const;
+    useApp.setState((s) => ({ sessions: [...s.sessions, extra] }));
+    startPause("Vacances", 14);
+    expect(st().sessions.some((x) => x.id === "x-2")).toBe(false);
+    startPause("Vacances", 3);
+    expect(st().sessions.some((x) => x.id === "x-2")).toBe(true);
+    expect(st().pause!.suspended!.some((x) => x.id === "x-2")).toBe(false);
+  });
+});

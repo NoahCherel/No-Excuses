@@ -155,3 +155,21 @@ describe("programme enregistré : ce qui était préparé reste", () => {
     expect(applyProgram(PROGRAM, [], "2026-11-09T18:12", id, { noticeMin: 0 }).map((s) => s.date)).toEqual(["2026-11-09", "2026-11-11", "2026-11-13"]);
   });
 });
+
+describe("identifiants et semaines", () => {
+  const now = "2026-11-09T08:00";
+
+  it("un jour rajouté ne reprend pas l'identifiant d'une séance passée à un autre jour", () => {
+    const born = materializeWeek(PROGRAM, [], now);
+    const later = moveProgramDay(PROGRAM, born, 2, 3, "19:30", now);
+    const out = applyProgram([...later.program, { weekday: 2, time: "19:30", templateId: "t2" }], later.sessions, now, id);
+    expect(out.map((s) => s.date)).toEqual(["2026-11-09", "2026-11-11", "2026-11-12", "2026-11-13"]);
+    expect(new Set(out.map((s) => s.id)).size).toBe(4);
+    expect(out.find((s) => s.date === "2026-11-12")!.id).toBe("s-2026-11-11");
+  });
+
+  it("une séance à l'identifiant neuf, déplacée dans une autre semaine, ne la bloque pas", () => {
+    const moved = mk({ id: "p-abc", date: "2026-11-17", moved: true });
+    expect(materializeWeek(PROGRAM, [moved], "2026-11-16T00:05").map((s) => s.date)).toEqual(["2026-11-17", "2026-11-16", "2026-11-18", "2026-11-20"]);
+  });
+});

@@ -63,7 +63,7 @@ const inWeek = (date: IsoDate, monday: IsoDate) => date >= monday && date <= add
 const isBorn = (sessions: Session[], monday: IsoDate) =>
   sessions.some((s) => {
     const origin = originOf(s);
-    return origin ? inWeek(origin, monday) : inWeek(s.date, monday) && !s.extra && !s.reportedFrom;
+    return origin ? inWeek(origin, monday) : inWeek(s.date, monday) && !s.extra && !s.reportedFrom && !s.moved;
   });
 
 export interface ApplyOptions {
@@ -100,8 +100,8 @@ export function applyProgram(program: ProgramDay[], sessions: Session[], now: In
       }
       if (soon || kept.some((x) => x.date === date)) continue;
       // Identifiant stable, comme materializeWeek : deux appareils créent la même ligne, pas un doublon.
-      // Pris par une séance gardée (déplacée dans la semaine) : un identifiant neuf.
-      const id = kept.some((x) => x.id === `s-${date}`) ? newId() : `s-${date}`;
+      // Pris par une séance gardée ou reprise (déplacée dans la semaine) : un identifiant neuf.
+      const id = [...kept, ...pool.filter((x) => onDay(x.date))].some((x) => x.id === `s-${date}`) ? newId() : `s-${date}`;
       out.push({ id, date, time, status: "prevue", templateId });
     }
   }

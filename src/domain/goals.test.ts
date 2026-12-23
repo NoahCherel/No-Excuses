@@ -265,3 +265,21 @@ describe("dire ce qui stagne", () => {
     expect(stalledText(["Squat", "Rowing barre", "Curl"])).toBe("3 exercices n'avancent plus depuis trois séances.");
   });
 });
+
+describe("lest ajouté dans la séance type", () => {
+  const tr = (p: Partial<PlanItem> = {}): PlanItem => ({ exerciseId: "tr", sets: 4, reps: 6, weightKg: 5, ...p });
+
+  it("tenu au poids du corps, la séance suivante part du lest prévu", () => {
+    const it1 = next([played("2026-11-02", "tr", 0, [6, 6, 6, 7], 6)], tr());
+    expect(it1).toMatchObject({ reps: 6, weightKg: 5, previousWeightKg: 0, goal: { kind: "charge", base: 6, reps: 6, repsMax: 8, weightKg: 5 } });
+    expect(goalTag(exerciseOf("tr", exercises), it1)).toBe("+ 5\u00a0kg".replace("\u00a0", " "));
+  });
+
+  it("pas encore tenu au poids du corps : le lest attend", () => {
+    expect(next([played("2026-11-02", "tr", 0, [6, 5, 4, 4], 6)], tr())).toMatchObject({ weightKg: 0, goal: { kind: "reprise" } });
+  });
+
+  it("sans aide la dernière fois, l'aide de la séance type ne revient pas", () => {
+    expect(next([played("2026-11-02", "tra", 0, [6, 6, 6, 6], 6)], tr({ exerciseId: "tra", weightKg: 30 }))).toMatchObject({ weightKg: 0 });
+  });
+});

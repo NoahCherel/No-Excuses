@@ -81,8 +81,8 @@ const ACTIONS = [
 const WORKOUT_ACTIONS = [
   "Pendant la séance (sans \"exercise\", l'action vise l'exercice à l'écran) ; n'utilise que ces actions w_ :",
   '- {"type":"w_set","weightKg":n,"reps":n} : changer les séries restantes (« trop lourd », « trop facile »).',
-  '- {"type":"w_set_one","set":1,"weightKg":n,"reps":n} : corriger une série précise (1 = première série).',
-  '- {"type":"w_warmup","set":1} : basculer une série en échauffement.',
+  '- {"type":"w_set_one","set":1,"weightKg":n,"reps":n} : corriger une série précise (1 = première série de travail, l\'échauffement ne compte pas).',
+  '- {"type":"w_warmup","set":1} : passer une série de travail en échauffement ; sans "set", la série en cours change de genre.',
   '- {"type":"w_superset"} : lier ou délier cet exercice en superset avec le suivant.',
   '- {"type":"w_add_set"} / {"type":"w_remove_set"} : ajouter ou retirer une série.',
   '- {"type":"w_swap","with":ID} / {"type":"w_add_exercise","exercise":ID} / {"type":"w_remove_exercise"} : remplacer, ajouter ou retirer un exercice non commencé.',

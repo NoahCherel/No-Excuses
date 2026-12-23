@@ -98,6 +98,8 @@ describe("photos avant et après", () => {
     expect(photosOf(photos, "face").map((x) => x.id)).toEqual(["a", "b", "c"]);
     expect(beforeAfter(photos, "face")).toMatchObject({ before: { id: "a" }, after: { id: "c" } });
     expect(beforeAfter(photos, "dos")).toBeNull();
+    // Deux essais le même jour ne font pas un avant et un après.
+    expect(beforeAfter([p("x", "2026-11-02", "dos"), p("y", "2026-11-02", "dos")], "dos")).toBeNull();
   });
 
   it("dit le temps entre les deux", () => {

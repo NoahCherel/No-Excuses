@@ -4,6 +4,7 @@ import { initialLog } from "./content";
 import { mk } from "./__fixtures__/session";
 import { lighten, parseActions, planActions, type ActionState, type CoachAction } from "./coachActions";
 import type { Session } from "./types";
+import { toggleWarmups } from "./workout";
 
 const t1 = templates[0]!;
 const planFor = (s: Session) => s.plan ?? { templateId: "t1", name: t1.name, items: t1.items.map((i) => ({ ...i })) };
@@ -253,6 +254,21 @@ describe("actions du coach", () => {
       expect(inGym([{ type: "w_set", weightKg: 999 }]).rejected).toEqual(["Hors limites : il faut une charge entre 0 et 400 kg."]);
       expect(inGym([{ type: "w_rest", seconds: 5 }]).rejected).toEqual(["Un repos dure entre 15 secondes et 10 minutes."]);
       expect(inGym([{ type: "w_set", exercise: "sq", weightKg: 50 }]).rejected).toEqual(["Cet exercice n'est pas dans ta séance."]);
+    });
+
+    it("compte les séries comme à l'écran : l'échauffement ne décale pas les numéros", () => {
+      const warm = toggleWarmups(live, 0, exercises)!;
+      const n = warm.log![0]!.filter((q) => q.warmup).length;
+      expect(n).toBeGreaterThan(0);
+      const act = (actions: CoachAction[]) => run(actions, { sessions: [warm], workout: { sessionId: "live", index: 0 } });
+      const r = act([{ type: "w_set_one", set: 1, weightKg: 62.5 }]);
+      expect(r.workout.session!.log![0]![0]).toEqual(warm.log![0]![0]);
+      expect(r.workout.session!.log![0]![n]!.weightKg).toBe(62.5);
+      expect(r.workout.lines).toEqual(["Développé couché · série 1 modifiée"]);
+      expect(act([{ type: "w_warmup", set: 1 }]).workout.session!.log![0]![n]!.warmup).toBe(true);
+      // Sans numéro : la série en cours, ici le premier échauffement, redevient une série de travail.
+      expect(act([{ type: "w_warmup" }]).workout.session!.log![0]![0]!.warmup).toBeUndefined();
+      expect(act([{ type: "w_set_one", set: 5, weightKg: 50 }]).rejected).toEqual(["Numéro de série invalide pour Développé couché."]);
     });
 
     it("gère série par série, échauffement, superset, ajout et retrait d'exercice en séance", () => {

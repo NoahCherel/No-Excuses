@@ -3,7 +3,7 @@ import { instant, minutesBetween } from "./dates";
 import { DAY_LONG, formatDate, formatTime } from "./format";
 import { redose } from "./goals";
 import { calibrateTemplates, easierLoad, loadFactor, startItem } from "./progression";
-import { addExerciseInWorkout, addSet, removeExerciseInWorkout, removeSet, setNote, setOne, setRemaining, swapInWorkout, toggleSuperset, toggleWarmup } from "./workout";
+import { addExerciseInWorkout, addSet, removeExerciseInWorkout, removeSet, setNote, setOne, setRemaining, setName, swapInWorkout, toggleSuperset, toggleWarmup, workingIndex } from "./workout";
 import type { Demand, Exercise, Frequency, HourMinute, Instant, IsoDate, NotificationSettings, Personality, PlanItem, ProgramDay, Session, SessionPlan, Template, Tone, Weekday } from "./types";
 
 /**
@@ -361,22 +361,22 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
       case "w_set_one": {
         const d = doseOf(a);
         if (typeof d === "string") return void out.rejected.push(`Hors limites : il faut ${d}.`);
-        const setIdx = inRange(a.set, 1, live.log[i]!.length) ? Math.round(a.set) - 1 : -1;
+        const setIdx = inRange(a.set, 1, live.log[i]!.length) ? workingIndex(live.log[i]!, Math.round(a.set)) : -1;
         if (setIdx < 0) return void out.rejected.push(`Numéro de série invalide pour ${e.name}.`);
         const { sets: _sets, ...patch } = fit(e, d);
         if (!Object.keys(patch).length) return;
-        return done(setOne(live, i, setIdx, patch), "", () => `${e.name} · série ${setIdx + 1} modifiée`);
+        return done(setOne(live, i, setIdx, patch), "", () => `${e.name} · ${setName(live.log![i]!, setIdx).toLowerCase()} modifiée`);
       }
       case "w_warmup": {
         const setIdx =
           a.set != null
             ? inRange(a.set, 1, live.log[i]!.length)
-              ? Math.round(a.set) - 1
+              ? workingIndex(live.log[i]!, Math.round(a.set))
               : -1
             : live.log[i]!.findIndex((q) => !q.done);
         if (setIdx < 0) return void out.rejected.push(`Numéro de série invalide pour ${e.name}.`);
         return done(toggleWarmup(live, i, setIdx, library), `${e.name} : échauffement réservé aux exercices de force.`, (n) =>
-          `${e.name} · série ${setIdx + 1} ${n.log![i]![setIdx]!.warmup ? "en échauffement" : "en série de travail"}`,
+          `${e.name} · ${n.log![i]![setIdx]!.warmup ? `${setName(live.log![i]!, setIdx).toLowerCase()} en échauffement` : `${setName(n.log![i]!, setIdx).toLowerCase()} en série de travail`}`,
         );
       }
       case "w_superset":

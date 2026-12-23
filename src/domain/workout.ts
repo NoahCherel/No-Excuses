@@ -54,6 +54,11 @@ export function setName(log: SetLog[], k: number): string {
   return `${warm ? "Échauffement" : "Série"} ${log.slice(0, k + 1).filter((q) => !!q.warmup === warm).length}`;
 }
 
+/** Place, dans la saisie, de la énième série de travail : le numéro affiché à l'écran. -1 si elle n'existe pas. */
+export function workingIndex(log: SetLog[], n: number): number {
+  return log.findIndex((q, k) => !q.warmup && working(log.slice(0, k + 1)).length === n);
+}
+
 const BAR_KG = 20;
 
 /**
@@ -242,7 +247,8 @@ export function focusText(s: Session, i: number, library: Exercise[]): string {
   const e = exerciseOf(it.exerciseId, library);
   const log = s.log[i]!;
   const j = log.findIndex((q) => !q.done);
+  const alike = log.filter((x) => !!x.warmup === !!log[j]?.warmup).length;
   const q = log[j < 0 ? log.length - 1 : j]!;
   const dose = e.kind === "cardio" ? `${q.minutes} min` : e.kind === "temps" ? `${q.seconds} s` : `${q.reps} × ${q.weightKg ? `${q.weightKg} kg${e.assisted ? " d'aide" : ""}` : loadText(e, 0)}`;
-  return `${e.name} (${e.id}), exercice ${i + 1} sur ${s.plan.items.length}, ${j < 0 ? "toutes les séries faites" : `série ${j + 1} sur ${log.length}`}, ${dose}`;
+  return `${e.name} (${e.id}), exercice ${i + 1} sur ${s.plan.items.length}, ${j < 0 ? "toutes les séries faites" : `${setName(log, j).toLowerCase()} sur ${alike}`}, ${dose}`;
 }

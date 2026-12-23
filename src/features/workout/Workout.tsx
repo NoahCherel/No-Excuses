@@ -161,6 +161,9 @@ export function Workout() {
     return () => clearTimeout(t);
   }, [restOver]);
 
+  // Exercice remplacé, ou « passe à la suite » : le chrono s'arrête avec l'exercice qu'il mesurait.
+  const onScreen = s?.plan?.items[shown]?.exerciseId;
+  useEffect(() => setHold(null), [onScreen]);
   // La série chronométrée va au bout : elle sonne et se coche seule, les mains n'ont rien à faire.
   const holdOver = !!hold && hold.start + hold.seconds * 1000 <= Date.now();
   const endHold = useRef<(seconds: number) => void>(() => {});

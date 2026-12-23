@@ -6,7 +6,8 @@ import type { PlanItem, Session, SetLog } from "@/domain/types";
 import { applyTime, closeSheet, openSheet, useApp } from "@/store/app";
 import { actionContext, chat, coachTiming } from "@/store/coach";
 import { nextGoals, proposedPlan, templateFromSession } from "@/store/planning";
-import { useWorkoutUi } from "@/store/workout";
+import { swapInWorkout } from "@/domain/workout";
+import { editWorkout, useWorkoutUi } from "@/store/workout";
 import { monday, renderApp } from "@/test/render";
 
 beforeAll(() => {
@@ -95,6 +96,33 @@ describe("objectif du jour, en séance", () => {
     click("Arrêter le chrono");
     expect(monday().log![0]![1]).toMatchObject({ done: true, seconds: 30 });
     expect(monday().log![0]![2]).toMatchObject({ done: false, seconds: 45 });
+  });
+
+  it("« passe à la suite » pendant le chrono : il s'arrête, rien ne se coche", () => {
+    vi.useFakeTimers({ now: new Date("2026-11-09T19:32:00") });
+    const items: PlanItem[] = [{ exerciseId: "ga", sets: 3, seconds: 45 }, { exerciseId: "gal", sets: 3, seconds: 45 }];
+    open("/", []);
+    act(() => useApp.setState((s) => ({ sessions: s.sessions.map((x) => (x.id === "s-2026-11-09" ? { ...x, status: "confirmee", plan: { name: "Gainage", items, accepted: true } } : x)) })));
+    act(() => applyTime("2026-11-09T19:32"));
+    click("J'arrive à la salle");
+    click("Lancer le chrono, 45 secondes");
+    act(() => useWorkoutUi.setState((u) => ({ skip: u.skip + 1 })));
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(monday().log!.flat().some((q) => q.done)).toBe(false);
+  });
+
+  it("gainage remplacé pendant le chrono : le nouvel exercice ne se coche pas tout seul", () => {
+    vi.useFakeTimers({ now: new Date("2026-11-09T19:32:00") });
+    const items: PlanItem[] = [{ exerciseId: "ga", sets: 3, seconds: 45 }, { exerciseId: "gal", sets: 3, seconds: 45 }];
+    open("/", []);
+    act(() => useApp.setState((s) => ({ sessions: s.sessions.map((x) => (x.id === "s-2026-11-09" ? { ...x, status: "confirmee", plan: { name: "Gainage", items, accepted: true } } : x)) })));
+    act(() => applyTime("2026-11-09T19:32"));
+    click("J'arrive à la salle");
+    click("Lancer le chrono, 45 secondes");
+    act(() => void editWorkout("s-2026-11-09", (s) => swapInWorkout(s, 0, "cr", useApp.getState().exercises)));
+    expect(screen.queryByRole("timer", { name: "Chrono" })).toBeNull();
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(monday().log!.flat().some((q) => q.done)).toBe(false);
   });
 });
 
