@@ -91,7 +91,7 @@ export function BilanHebdo() {
         {step === 0 && (
           <div className="anim-in flex flex-col gap-4">
             <span className="libelle">Ta semaine</span>
-            <span className={cn("affiche", sum.goal || sum.held ? "text-[120px]" : "text-[72px]", sum.achieved ? "text-accent" : "text-texte")}>
+            <span className={cn("affiche", sum.goal || sum.held ? "text-[110px]" : "text-[72px]", sum.achieved ? "text-accent" : "text-texte")}>
               {sum.goal ? `${sum.held} sur ${sum.goal}` : sum.held || "Repos"}
             </span>
             <WeekCases sessions={week} today="" />
