@@ -1,18 +1,21 @@
-import { ArrowDown, ArrowUp, ChevronDown, Flame, Link2, ListPlus, MessageSquare, Minus, NotebookPen, Plus, Repeat, Timer, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, Flame, Link2, ListPlus, MessageSquare, Minus, NotebookPen, Plus, Repeat, Timer, Trash2, Weight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { Stepper } from "@/components/Stepper";
 import { Button } from "@/components/ui/button";
-import { exerciseOf, kg, loadStep } from "@/domain/content";
+import { bumpLoad, exerciseOf, goalReached, kg, loadStep, stepChoices, takesLoad, typedLoad } from "@/domain/content";
 import { minutesBetween } from "@/domain/dates";
-import type { SetLog } from "@/domain/types";
+import { goalNext, goalTag, goalText } from "@/domain/goals";
+import type { Exercise, PlanItem, SetLog } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { askConfirm, sessionById, toast, useApp } from "@/store/app";
 import { isLocked } from "@/domain/transitions";
 import { formatDate } from "@/domain/format";
 import { lastPerf, lastSets, platesLabel } from "@/domain/progression";
-import { addSet, moveExerciseInWorkout, nextAfterSet, removeExerciseInWorkout, removeSet, REST_CHOICES, setOne, setRemaining, toggleSuperset, toggleWarmup } from "@/domain/workout";
+import { addSet, moveExerciseInWorkout, nextAfterSet, removeExerciseInWorkout, removeSet, REST_CHOICES, setName, setOne, setRemaining, toggleSuperset, toggleWarmup, toggleWarmups } from "@/domain/workout";
+import { libraryOf } from "@/store/derived";
+import { setStep } from "@/store/planning";
 import { completeSet, editWorkout, finishWorkout, restOf, setRestOf, useWorkoutUi } from "@/store/workout";
 import { AddExerciseSheet, CoachSheet, NoteSheet, SwapSheet } from "./WorkoutSheets";
 
@@ -21,9 +24,14 @@ const clock = (sec: number) => `${Math.floor(sec / 60)}:${pad(sec % 60)}`;
 /** Saisie au clavier : un nombre entier dans ses bornes. */
 const clampInt = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
 /** Une série telle qu'elle s'affiche : « 8 × 60 kg », « 45 s », « 15 min ». */
-const setText = (q: SetLog, kind: string) => (kind === "cardio" ? `${q.minutes} min` : kind === "temps" ? `${q.seconds} s` : `${q.reps} × ${q.weightKg ? kg(q.weightKg) : "corps"}`);
+const setText = (q: SetLog, e: Exercise) => (e.kind === "cardio" ? `${q.minutes} min` : e.kind === "temps" ? `${q.seconds} s` : !takesLoad(e) ? `${q.reps} rép.` : `${q.reps} × ${q.weightKg ? kg(q.weightKg) : "corps"}`);
 
-/** Son de fin de repos. Le contexte audio se crée au premier toucher : iOS l'exige. */
+/** Le temps de se mettre en place avant une série chronométrée, en secondes. */
+const PREP = 5;
+/** Repos après une série d'échauffement : une minute suffit. */
+const WARM_REST = 60;
+
+/** Son de fin de repos et de fin de série chronométrée. Le contexte audio se crée au premier toucher : iOS l'exige. */
 let audio: AudioContext | null = null;
 function unlockSound() {
   try {
@@ -72,12 +80,36 @@ function useAwake() {
   }, []);
 }
 
+/** L'objectif du jour : quoi viser, ce qui change depuis la dernière fois, et la suite. */
+function GoalCard({ item, exercise, log }: { item: PlanItem; exercise: Exercise; log: SetLog[] }) {
+  const tag = goalTag(exercise, item);
+  const next = goalNext(item);
+  const reached = goalReached(exercise, item, log);
+  return (
+    <div role="group" aria-label="Objectif du jour" className={cn("flex items-center gap-3 rounded-bouton border px-3.5 py-2", reached ? "border-accent" : "border-bordure")}>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="libelle">Objectif du jour</span>
+        <span className="affiche text-[24px]">{goalText(exercise, item)}</span>
+        {next && !reached && <span className="text-[13px] text-texte-2">{next}</span>}
+      </div>
+      {reached ? (
+        <span role="status" className="flex items-center gap-1 text-sm font-bold text-accent">
+          <Check size={18} aria-hidden="true" />
+          Atteint
+        </span>
+      ) : (
+        tag && <span className="text-sm font-bold whitespace-nowrap text-accent">{tag}</span>
+      )}
+    </div>
+  );
+}
+
 /** Mode séance : un exercice à la fois, un toucher par série, minuteur de repos. */
 export function Workout() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const s = useApp((st) => sessionById(id, st));
-  const library = useApp((st) => st.exercises);
+  const library = useApp(libraryOf);
   const now = useApp((st) => st.now);
   const usualMin = useApp((st) => st.profile.durationMin);
   const seconds = useApp((st) => st.seconds);
@@ -90,6 +122,8 @@ export function Workout() {
   const [panel, setPanel] = useState<"swap" | "note" | "coach" | "add" | null>(null);
   const [flash, setFlash] = useState(false);
   const [pickedSet, setPickedSet] = useState<number | null>(null);
+  /** Série chronométrée en cours : elle part après le temps de se placer. */
+  const [hold, setHold] = useState<{ start: number; seconds: number } | null>(null);
   const sessions = useApp((st) => st.sessions);
   const rests = useWorkoutUi((u) => u.rest);
   const skip = useWorkoutUi((u) => u.skip);
@@ -97,10 +131,10 @@ export function Workout() {
   useAwake();
 
   useEffect(() => {
-    if (!rest) return;
-    const t = setInterval(() => tick((n) => n + 1), 500);
+    if (!rest && !hold) return;
+    const t = setInterval(() => tick((n) => n + 1), hold ? 250 : 500);
     return () => clearInterval(t);
-  }, [rest]);
+  }, [rest, hold]);
 
   const count = s?.plan?.items.length ?? 0;
   const shown = Math.min(index, Math.max(0, count - 1));
@@ -127,6 +161,18 @@ export function Workout() {
     return () => clearTimeout(t);
   }, [restOver]);
 
+  // Exercice remplacé, ou « passe à la suite » : le chrono s'arrête avec l'exercice qu'il mesurait.
+  const onScreen = s?.plan?.items[shown]?.exerciseId;
+  useEffect(() => setHold(null), [onScreen]);
+  // La série chronométrée va au bout : elle sonne et se coche seule, les mains n'ont rien à faire.
+  const holdOver = !!hold && hold.start + hold.seconds * 1000 <= Date.now();
+  const endHold = useRef<(seconds: number) => void>(() => {});
+  useEffect(() => {
+    if (!holdOver) return;
+    beep();
+    endHold.current(hold!.seconds);
+  }, [holdOver]);
+
   if (!s?.plan || !s.log) return <Navigate to="/" replace />;
   // Une séance finie ne se rouvre que pour être corrigée, tant qu'elle n'est pas verrouillée (24 h).
   const correcting = s.status === "terminee";
@@ -145,6 +191,7 @@ export function Workout() {
   const goTo = (a: number) => {
     setIndex(a);
     setPickedSet(null);
+    setHold(null);
   };
   const finish = () => {
     if (correcting) {
@@ -155,7 +202,7 @@ export function Workout() {
       if (finishWorkout(s.id)) navigate(`/recap/${s.id}`, { replace: true });
     };
     // Lu dans le store : la série qu'on vient de cocher compte déjà.
-    const remaining = (sessionById(s.id)?.log ?? []).flat().filter((q) => !q.done).length;
+    const remaining = (sessionById(s.id)?.log ?? []).flat().filter((q) => !q.done && !q.warmup).length;
     if (!remaining) return go();
     askConfirm({
       title: "Terminer maintenant ?",
@@ -167,15 +214,14 @@ export function Workout() {
   const activeIdx = pickedSet !== null && pickedSet < L.length ? pickedSet : j;
   const activeSet = activeIdx >= 0 ? L[activeIdx]! : null;
   const singleMode = pickedSet !== null && pickedSet < L.length;
-  /** Ajuste soit la série sélectionnée seule, soit toutes les séries restantes à faire. */
+  /** Ajuste la série sélectionnée (ou d'échauffement) seule, sinon toutes les séries de travail restantes. */
   const update = (p: Partial<SetLog>) => {
-    if (singleMode) editWorkout(s.id, (x) => setOne(x, i, activeIdx, p));
+    if (singleMode || activeSet?.warmup) editWorkout(s.id, (x) => setOne(x, i, activeIdx, p));
     else editWorkout(s.id, (x) => setRemaining(x, i, p));
   };
   const restSec = restOf(e.id, rests);
   const previous = lastPerf(sessions, library, e.id, s.id);
   const before = lastSets(sessions, e.id, s.id);
-  const step = loadStep(e);
   const move = (dir: -1 | 1) => {
     if (editWorkout(s.id, (x) => moveExerciseInWorkout(x, i, dir))) goTo(i + dir);
   };
@@ -193,13 +239,32 @@ export function Workout() {
   const primary = () => {
     unlockSound();
     setPickedSet(null);
+    setHold(null);
     if (!q0) return last ? finish() : goTo(i + 1);
     const nav = nextAfterSet(s, i, j);
     completeSet(s.id, i, j);
     if (nav.finished) return finish();
     if (nav.nextIndex !== i) setIndex(nav.nextIndex);
-    setRest(nav.startRest && e.kind !== "cardio" && !correcting ? { end: Date.now() + restSec * 1000, total: restSec } : null);
+    const pause = q0.warmup ? Math.min(WARM_REST, restSec) : restSec;
+    setRest(nav.startRest && e.kind !== "cardio" && !correcting ? { end: Date.now() + pause * 1000, total: pause } : null);
   };
+  const startHold = () => {
+    unlockSound();
+    setPickedSet(null);
+    setRest(null);
+    setHold({ start: Date.now() + PREP * 1000, seconds: q0?.seconds ?? 45 });
+  };
+  /** Fin d'une série chronométrée : le temps vraiment tenu est noté, puis la série se coche comme avec le bouton. */
+  endHold.current = (seconds) => {
+    if (seconds < 1 || !q0) return setHold(null);
+    if (seconds !== q0.seconds) editWorkout(s.id, (x) => setOne(x, i, j, { seconds }));
+    primary();
+  };
+  const heldFor = hold ? Math.floor((Date.now() - hold.start) / 1000) : 0;
+  const warmLeft = L.some((q) => q.warmup && !q.done);
+  const warmable = e.kind === "force" && !correcting && !!toggleWarmups(s, i, library);
+  const step = activeSet && takesLoad(e) ? loadStep(e, activeSet.weightKg ?? 0) : null;
+  const steps = stepChoices(e);
   const nextIfDone = q0 ? nextAfterSet(s, i, j) : null;
   const primaryLabel = q0
     ? nextIfDone?.finished
@@ -207,12 +272,12 @@ export function Workout() {
         ? "C'est fait, fini"
         : "Dernière série, fini"
       : it.superset && nextIfDone && nextIfDone.nextIndex === i + 1 && partnerNext
-        ? `Série ${j + 1}, puis superset`
+        ? `${setName(L, j)}, puis superset`
         : j === L.length - 1
           ? e.kind === "cardio"
             ? "C'est fait, suivant"
-            : `Série ${j + 1}, puis suivant`
-          : `Série ${j + 1} faite`
+            : `${setName(L, j)}, puis suivant`
+          : `${setName(L, j)} ${q0.warmup ? "fait" : "faite"}`
     : last
       ? correcting
         ? "Enregistrer la correction"
@@ -245,7 +310,7 @@ export function Workout() {
 
       <div className="flex gap-1">
         {items.map((v, a) => {
-          const l = s.log![a]!;
+          const l = s.log![a]!.filter((z) => !z.warmup);
           const d = l.filter((z) => z.done).length;
           return (
             <button key={a} type="button" aria-label={`${exerciseOf(v.exerciseId, library).name}, ${d} sur ${l.length}${a === i ? ", en cours" : ""}`} onClick={() => goTo(a)} className="flex h-11 flex-1 items-center">
@@ -265,15 +330,21 @@ export function Workout() {
             {e.muscle} · {e.equipment}
           </span>
           <span className="text-[13px] text-texte-2">
-            {previous ? `La dernière fois (${formatDate(previous.date)}) : ${previous.text}.` : e.kind === "force" ? "Première fois sur cet exercice : ce que tu saisis devient ta référence." : e.tip}
-            {it.why && it.weightKg ? ` Le coach propose ${kg(it.weightKg)}.` : ""}
+            {previous
+              ? `La dernière fois (${formatDate(previous.date)}) : ${previous.text}.`
+              : e.kind === "cardio"
+                ? e.tip
+                : it.why
+                  ? `${it.why}.`
+                  : "Première fois sur cet exercice : ce que tu saisis devient ta référence."}
           </span>
           {partnerNext && <span className="text-[13px] font-semibold text-accent">Superset avec {partnerNext.name} · sans repos entre les deux</span>}
           {partnerPrev && <span className="text-[13px] font-semibold text-accent">Superset après {partnerPrev.name}</span>}
-          {before && e.kind !== "cardio" && <span className="text-[13px] text-texte-2">Préc. : {before.sets.map((q) => setText(q, e.kind)).join(" · ")}</span>}
+          {before && before.sets.some((q) => setText(q, e) !== setText(before.sets[0]!, e)) && <span className="text-[13px] text-texte-2">Préc. : {before.sets.map((q) => setText(q, e)).join(" · ")}</span>}
           {before?.note && <span className="text-[13px] text-texte-2">Note de la dernière fois : {before.note}</span>}
           {it.note && <span className="text-[13px] text-tension">Note : {it.note}</span>}
         </div>
+        {it.goal && it.goal.kind !== "depart" && <GoalCard item={it} exercise={e} log={L} />}
         <div className="flex flex-wrap gap-1.5">
           {L.map((q, b) => {
             const selected = pickedSet === b;
@@ -282,7 +353,7 @@ export function Workout() {
                 key={b}
                 type="button"
                 aria-pressed={q.done}
-                aria-label={`Série ${b + 1}${q.warmup ? ", échauffement" : ""}${q.done ? ", faite. Toucher pour modifier." : ", à faire. Toucher pour régler seule."}`}
+                aria-label={`${setName(L, b)}${q.done ? `, ${q.warmup ? "fait" : "faite"}. Toucher pour modifier.` : `, à faire. Toucher pour régler ${q.warmup ? "seul" : "seule"}.`}`}
                 onClick={() => setPickedSet(selected ? null : b)}
                 className={cn(
                   "chip gap-1.5 border-2 font-bold",
@@ -295,8 +366,8 @@ export function Workout() {
                         : "border-contour",
                 )}
               >
-                <span className="affiche text-[17px]">{q.warmup ? "Éch." : b + 1}</span>
-                <span>{setText(q, e.kind)}</span>
+                <span className="affiche text-[17px]">{q.warmup ? "Éch." : setName(L, b).split(" ")[1]}</span>
+                <span>{setText(q, e)}</span>
               </button>
             );
           })}
@@ -304,9 +375,21 @@ export function Workout() {
         {singleMode && activeSet && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-bouton border border-tension/60 bg-surface-1 px-3 py-2 text-[13px]">
             <span className="font-semibold">
-              Série {activeIdx + 1} seule{activeSet.done ? " · faite" : ""}
+              {setName(L, activeIdx)} {activeSet.warmup ? "seul" : "seule"}
+              {activeSet.done ? (activeSet.warmup ? " · fait" : " · faite") : ""}
             </span>
             <div className="flex items-center gap-1.5">
+              {e.kind === "force" && (
+                <button
+                  type="button"
+                  className="chip min-h-11 px-3 text-xs"
+                  aria-pressed={!!activeSet.warmup}
+                  aria-label={`${setName(L, activeIdx)} en échauffement`}
+                  onClick={() => editWorkout(s.id, (x) => toggleWarmup(x, i, activeIdx, library))}
+                >
+                  Échauffement
+                </button>
+              )}
               {activeSet.done && (
                 <button
                   type="button"
@@ -368,18 +451,20 @@ export function Workout() {
                     onPlus={() => update({ reps: Math.min(30, (activeSet.reps ?? 10) + 1) })}
                   />
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <Stepper
-                    compact
-                    size={22}
-                    label="Charge"
-                    value={activeSet.weightKg ? kg(activeSet.weightKg) : "Corps"}
-                    raw={activeSet.weightKg ?? 0}
-                    onType={(n) => update({ weightKg: Math.min(300, Math.max(0, Math.round(n * 4) / 4)) })}
-                    onMinus={() => update({ weightKg: Math.max(0, (activeSet.weightKg ?? 0) - step) })}
-                    onPlus={() => update({ weightKg: Math.min(300, (activeSet.weightKg ?? 0) + step) })}
-                  />
-                  </div>
+                  {takesLoad(e) && (
+                    <div className="min-w-0 flex-1">
+                      <Stepper
+                        compact
+                        size={22}
+                        label={e.assisted ? "Aide" : "Charge"}
+                        value={activeSet.weightKg ? kg(activeSet.weightKg) : e.assisted ? "Aucune" : "Corps"}
+                        raw={activeSet.weightKg ?? 0}
+                        onType={(n) => update({ weightKg: typedLoad(n) })}
+                        onMinus={() => update({ weightKg: bumpLoad(e, activeSet.weightKg ?? 0, -1) })}
+                        onPlus={() => update({ weightKg: bumpLoad(e, activeSet.weightKg ?? 0, 1) })}
+                      />
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -389,6 +474,26 @@ export function Workout() {
         {flash && (
           <div role="status" className="anim-in rounded-bouton bg-accent px-3.5 py-3 text-center font-bold text-sur-accent">
             Repos terminé. Série suivante.
+          </div>
+        )}
+        {e.kind === "temps" && q0 && !singleMode && !hold && (
+          <Button variant="secondary" className="min-h-14" aria-label={`Lancer le chrono, ${q0.seconds} secondes`} onClick={startHold}>
+            <Timer size={20} aria-hidden="true" />
+            Lancer le chrono · {q0.seconds} s
+          </Button>
+        )}
+        {hold && (
+          <div role="timer" aria-label="Chrono" className="flex items-center gap-3 rounded-bouton border border-accent bg-surface-1 px-3.5 py-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="libelle text-accent">{heldFor < 0 ? "En place" : "Tiens"}</span>
+              <span className="affiche text-[56px]">{heldFor < 0 ? -heldFor : clock(Math.max(0, hold.seconds - heldFor))}</span>
+              <div className="h-1.5 overflow-hidden rounded-[3px] bg-surface-2" aria-hidden="true">
+                <div className="h-1.5 bg-accent" style={{ width: `${Math.round((Math.max(0, heldFor) / hold.seconds) * 100)}%` }} />
+              </div>
+            </div>
+            <button type="button" className="chip min-h-14 px-5" aria-label="Arrêter le chrono" onClick={() => endHold.current(heldFor)}>
+              Arrêter
+            </button>
           </div>
         )}
         {left > 0 && rest && (
@@ -422,17 +527,32 @@ export function Workout() {
           </div>
         )}
         <div className="flex flex-wrap gap-1.5">
+          {warmable && (
+            <button
+              type="button"
+              className="chip gap-1"
+              aria-pressed={warmLeft}
+              aria-label={warmLeft ? "Retirer l'échauffement restant" : "Calculer l'échauffement"}
+              onClick={() => {
+                setPickedSet(null);
+                editWorkout(s.id, (x) => toggleWarmups(x, i, library));
+              }}
+            >
+              <Flame size={16} aria-hidden="true" />
+              <span>Échauffement</span>
+            </button>
+          )}
           {e.kind !== "cardio" && (
             <>
-              <button type="button" className="chip gap-1" aria-label="Ajouter une série" disabled={L.length >= 10} onClick={() => editWorkout(s.id, (x) => addSet(x, i, library))}>
+              <button type="button" className="chip gap-1" aria-label="Ajouter une série" disabled={L.filter((q) => !q.warmup).length >= 10} onClick={() => editWorkout(s.id, (x) => addSet(x, i, library))}>
                 <Plus size={16} aria-hidden="true" />
                 <span>Série</span>
               </button>
               <button
                 type="button"
                 className="chip gap-1"
-                aria-label={!q0 ? "Retirer une série : toutes les séries sont faites" : L.length <= 1 ? "Retirer une série : il en reste une seule" : "Retirer une série"}
-                disabled={!q0 || L.length <= 1}
+                aria-label={!q0 ? "Retirer une série : toutes les séries sont faites" : L.filter((q) => !q.warmup).length <= 1 ? "Retirer une série : il en reste une seule" : "Retirer une série"}
+                disabled={!q0 || L.filter((q) => !q.warmup).length <= 1}
                 onClick={() => {
                   setPickedSet(null);
                   editWorkout(s.id, (x) => removeSet(x, i));
@@ -452,16 +572,15 @@ export function Workout() {
               </button>
             </>
           )}
-          {e.kind === "force" && activeSet && (
+          {step !== null && (
             <button
               type="button"
               className="chip gap-1"
-              aria-pressed={!!activeSet.warmup}
-              aria-label={`Série ${activeIdx + 1} en échauffement`}
-              onClick={() => editWorkout(s.id, (x) => toggleWarmup(x, i, activeIdx, library))}
+              aria-label={`Pas de charge : ${kg(step)}. Toucher pour changer.`}
+              onClick={() => setStep(e.id, steps[(steps.indexOf(step) + 1) % steps.length]!)}
             >
-              <Flame size={16} aria-hidden="true" />
-              <span>Échauffement</span>
+              <Weight size={16} aria-hidden="true" />
+              <span>Pas {kg(step)}</span>
             </button>
           )}
           {canSuperset && (

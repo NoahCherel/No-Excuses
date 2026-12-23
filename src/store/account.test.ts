@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   load: "ok" as "ok" | "anonyme",
   disk: null as unknown,
   deleteFails: false,
+  offline: false,
   signOut: vi.fn(async () => {}),
   saveProfile: vi.fn(async () => {}),
 }));
@@ -26,7 +27,10 @@ vi.mock("@/api/localCache", () => ({
 vi.mock("@/api/remote", async (orig) => ({
   ...(await orig<typeof import("@/api/remote")>()),
   currentUserId: async () => h.uid,
-  loadAccount: async () => (h.load === "ok" ? { kind: "ok", snapshot: mockSnapshot() } : { kind: "anonyme" }),
+  loadAccount: async () => {
+    if (h.offline) throw new Error("réseau");
+    return h.load === "ok" ? { kind: "ok", snapshot: mockSnapshot() } : { kind: "anonyme" };
+  },
   onSignedOut: () => () => {},
   signOut: h.signOut,
   saveTimezone: async () => {},
@@ -43,7 +47,7 @@ const { setConditions, useApp } = await import("./app");
 const { pendingIds } = await import("./sync");
 
 beforeEach(() => {
-  Object.assign(h, { uid: "u1", load: "ok", disk: null, deleteFails: false });
+  Object.assign(h, { uid: "u1", load: "ok", disk: null, deleteFails: false, offline: false });
   h.signOut.mockClear();
   setConditions({ offline: false });
 });
@@ -63,6 +67,28 @@ describe("cycle du compte", () => {
     expect(await afterSignIn()).toBe("ok");
     expect(useApp.getState().coach.tone).toBe("pose");
     expect(pendingIds().profile).toContain("coach");
+  });
+
+  it("copie d'une ancienne version de l'app : la bibliothèque est celle d'aujourd'hui, ses exercices à lui restent", async () => {
+    const snap = mockSnapshot();
+    const mine = { ...snap.exercises[0]!, id: "perso-1", name: "Tirage maison", own: true };
+    const old = snap.exercises.slice(0, 40).map((e) => ({ ...e, assisted: undefined, tip: "Ancien conseil." }));
+    h.disk = { uid: "u1", snapshot: { ...snap, exercises: [...old, mine] }, pending: { profile: [], upserts: {}, deletes: {} } };
+    h.offline = true;
+    await bootAccount();
+    const now = useApp.getState().exercises;
+    expect(now).toHaveLength(snap.exercises.length + 1);
+    expect(now.find((e) => e.id === "tra")!.assisted).toBe(true);
+    expect(now[0]!.tip).toBe(snap.exercises[0]!.tip);
+    expect(now.at(-1)).toMatchObject({ id: "perso-1", own: true });
+  });
+
+  it("copie d'avant les mesures : l'app s'ouvre, sans mesure", async () => {
+    const { measures: _none, ...old } = mockSnapshot();
+    h.disk = { uid: "u1", snapshot: old, pending: { profile: [], upserts: {}, deletes: {} } };
+    h.offline = true;
+    await bootAccount();
+    expect(useApp.getState().measures).toEqual([]);
   });
 
   it("un autre compte se connecte : rien de l'ancien ne reste", async () => {

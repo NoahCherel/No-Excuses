@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { mockSnapshot } from "@/api";
-import { PROFILE_KEYS, profilePatch, rowsToSnapshot, profileToRow, sessionToRow, threadToRow } from "@/api/convert";
+import { measureToRow, PROFILE_KEYS, profilePatch, rowsToSnapshot, profileToRow, sessionToRow, threadToRow } from "@/api/convert";
 import { mk } from "@/domain/__fixtures__/session";
 import { commit, snapshotUndo, toast, useApp } from "./app";
 import { diffById, mergeRemote, noPending, type Mergeable } from "./sync";
@@ -52,6 +52,28 @@ describe("synchronisation", () => {
     expect(back.templates[0]!.id).toBe("t3");
     expect(back.exercises).toHaveLength(snap.exercises.length + 1);
     expect(back.now).toBe("2026-11-10T08:00");
+    // Un vrai compte sans mesure n'hérite d'aucune mesure de la démo.
+    expect(snap.measures.length).toBeGreaterThan(0);
+    expect(back.measures).toEqual([]);
+  });
+
+  it("les mesures ont leur table : une ligne par jour, lue et réécrite telle quelle", () => {
+    const m = { id: "m-2026-11-02", date: "2026-11-02", values: { poids: 77.2, bras: 35 } };
+    const row = measureToRow("u", m);
+    expect(row).toEqual({ user_id: "u", id: "m-2026-11-02", date: "2026-11-02", data: m });
+    const snap = mockSnapshot();
+    const profile = profileToRow("u", { ...snap, pause: null, firstDay: false }, "Europe/Paris");
+    expect(rowsToSnapshot({ profile, sessions: [], thread: [], memories: [], templates: [], exercises: [], measures: [{ data: row.data }] }, snap, "2026-11-10T08:00").measures).toEqual([m]);
+  });
+
+  it("une mesure en attente d'envoi survit à la fusion avec le serveur", () => {
+    const snap = mockSnapshot();
+    const m = { id: "m-2026-11-09", date: "2026-11-09", values: { poids: 77 } };
+    const base: Mergeable = { ...snap, pause: null, firstDay: false, measures: [] };
+    const p = noPending();
+    p.upserts.measurements = [m.id];
+    expect(mergeRemote({ ...base, measures: [m] }, base, p).measures).toEqual([m]);
+    expect(mergeRemote({ ...base, measures: [m] }, base, noPending()).measures).toEqual([]);
   });
 
   describe("fusion au retour dans l'app", () => {

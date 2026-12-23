@@ -1,4 +1,8 @@
+import { momentOf } from "@/domain/format";
 import type { Session } from "@/domain/types";
+import { healthSignal } from "./health";
+
+export { healthSignal };
 
 /**
  * Reconnaissance du texte libre par mots-clés (repli sans IA) et réponses rapides.
@@ -17,6 +21,9 @@ export type Intent =
   | "drop"
   | "sick"
   | "hurt"
+  | "distress"
+  | "unsure"
+  | "not_health"
   | "excuse_ok"
   | "excuse_force"
   | "keep"
@@ -52,9 +59,12 @@ const s = (label: string, intent: Intent): Suggestion => ({ label, intent });
 
 /** Santé d'abord : la douleur, la blessure et la maladie sont reconnues avant tout le reste. */
 export function parseIntent(text: string): Intent {
+  return healthSignal(text) ?? parseTopic(text);
+}
+
+/** Le sujet du message, santé mise à part : aussi utilisé quand le coach a demandé et que ce n'était pas une douleur. */
+export function parseTopic(text: string): Intent {
   const t = text.toLowerCase();
-  if (/malad|gripp|fi[eè]vre/.test(t)) return "sick";
-  if (/bless|douleur|mal au|mal à|mal aux/.test(t)) return "hurt";
   if (/crev|fatigu|épuis/.test(t)) return "rr_fatigue";
   if (/demain/.test(t)) return "rr_demain";
   if (/report|plus tard|déplac/.test(t)) return "report";
@@ -69,10 +79,9 @@ export function parseIntent(text: string): Intent {
   return "other";
 }
 
-/** Maladie, blessure ou douleur : ce texte ne part jamais à l'IA, ni comme message, ni dans l'historique, les mémoires ou les notes. */
+/** Maladie, blessure, douleur ou détresse, même en cas de doute : ce texte ne part jamais à l'IA, ni comme message, ni dans l'historique, les mémoires ou les notes. */
 export function mentionsHealth(text: string): boolean {
-  const i = parseIntent(text);
-  return i === "sick" || i === "hurt";
+  return healthSignal(text) !== null;
 }
 
 export const MISSED_REPLIES: Suggestion[] = [
@@ -97,7 +106,7 @@ export function quickReplies(c: QuickContext): Suggestion[] {
   if (c.firstDay && c.silent) return [s("Pas de routine", "first"), s("Je visais trop haut", "first"), s("Seul, je lâche", "first")];
   if (c.paused) return [s("Reprendre maintenant", "resume"), s("Où j'en suis ?", "status")];
   const st = c.current?.status;
-  const plan = c.hasPlan ? [s("Je fais quoi ce soir ?", "plan_today")] : [];
+  const plan = c.hasPlan ? [s(`Je fais quoi ${momentOf(c.current?.time ?? "19:30")} ?`, "plan_today")] : [];
   if (st === "prevue") return [s("J'y vais", "go"), s("Je reporte", "report"), s("Je n'irai pas", "nope"), ...plan];
   if (st === "confirmee") return [s("Je suis à la salle", "arrive"), ...plan, ...(c.hasPlan ? [s("Allège ma séance", "lighten"), s("Change un exercice", "edit_plan")] : []), s("Finalement, je reporte", "report")];
   if (st === "en_cours") return [s("Séance terminée", "done")];

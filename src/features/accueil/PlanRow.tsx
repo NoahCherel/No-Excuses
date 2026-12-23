@@ -1,9 +1,10 @@
 import { ChevronRight } from "lucide-react";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { exerciseOf, exercisesLabel, planState } from "@/domain/content";
+import { capitalize, momentOf, plural } from "@/domain/format";
 import type { Session } from "@/domain/types";
 import { openSheet, useApp } from "@/store/app";
-import { proposedPlan } from "@/store/planning";
+import { proposedPlan, stalledIn } from "@/store/planning";
 import { canPlan } from "@/store/workout";
 
 /** « Ce soir : Haut du corps · 6 exercices, proposée par le coach » : ouvre le contenu de la séance. */
@@ -14,6 +15,7 @@ export function PlanRow({ session }: { session: Session | null }) {
   if (!session || !canPlan(session.status, !!session.log)) return null;
   const p = proposedPlan(session);
   if (!p) return null;
+  const stalled = stalledIn(session).length;
   const first = exerciseOf(p.items[0]?.exerciseId ?? "sq", library);
   return (
     <button
@@ -24,12 +26,13 @@ export function PlanRow({ session }: { session: Session | null }) {
       <ExerciseMedia exercise={first} width={46} />
       <span className="min-w-0 flex-1 text-sm">
         <span className="font-semibold">
-          {session.time >= "18:00" ? "Ce soir" : "Aujourd'hui"} : {p.name}
+          {capitalize(momentOf(session.time))} : {p.name}
         </span>
         <span className="text-texte-2">
           {" "}
-          · {exercisesLabel(p.items.length)}, {planState(p).toLowerCase()}
+          · {exercisesLabel(p.items.length)}, {p.light ? "séance allégée" : planState(p).toLowerCase()}
         </span>
+        {stalled > 0 && <span className="block text-[13px] text-tension">{plural(stalled, "exercice stagne", "exercices stagnent")} : l'alléger ?</span>}
       </span>
       <ChevronRight size={18} aria-hidden="true" className="text-texte-2" />
     </button>

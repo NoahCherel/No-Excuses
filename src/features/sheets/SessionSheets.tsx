@@ -10,8 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { addDays, instantDate, instantTime, minutesBetween, weekday } from "@/domain/dates";
 import { CONSTRAINT_MOTIVES, EXCUSE_REASONS } from "@/domain/excuses";
-import { capitalize, DAY_LONG, DAY_SHORT, formatDate, formatDuration, formatTime } from "@/domain/format";
-import { reportOptions } from "@/domain/reports";
+import { capitalize, DAY_LONG, DAY_SHORT, formatDate, formatDuration, formatTime, plural } from "@/domain/format";
 import { statusMeta } from "@/domain/status";
 import { addOptions, correctionDeadline, currentSession, reportedTarget, sortSessions } from "@/domain/today";
 import { isLocked } from "@/domain/transitions";
@@ -39,8 +38,8 @@ import {
 import { useStats } from "@/store/derived";
 import { extraSheets } from "./registry";
 import { exercisesLabel, planState } from "@/domain/content";
-import { proposedPlan } from "@/store/planning";
-import { canPlan } from "@/store/workout";
+import { proposedPlan, reportChoices } from "@/store/planning";
+import { canPlan, prepareWorkout } from "@/store/workout";
 
 /** Hôte des feuilles modales liées aux séances. Une feuille à la fois, ouverte depuis n'importe quel écran. */
 export function SheetHost() {
@@ -96,12 +95,11 @@ const reasonOk = (r: ExcuseReason | undefined, text: string) => !!r && (r !== "A
 
 function ReportSheet({ id }: { id: string }) {
   const s = useApp((st) => sessionById(id, st));
-  const sessions = useApp((st) => st.sessions);
   const [pick, setPick] = useState<number | null>(null);
   const [reason, setReason] = useState<ExcuseReason>();
   const [text, setText] = useState("");
   if (!s) return null;
-  const opts = reportOptions(s, sessions);
+  const opts = reportChoices(s);
   const title = `Reporter ${DAY_LONG[weekday(s.date)]} ${formatTime(s.time)}`;
   if (!opts.length) {
     return (
@@ -277,6 +275,7 @@ function AddSheet() {
   const now = useApp((s) => s.now);
   const gym = useApp((s) => s.profile.gym);
   const opts = addOptions(sessions, now);
+  const st = useStats();
   const today = instantDate(now);
   const [pick, setPick] = useState<number | null>(opts[0]?.date === today ? 0 : null);
   const cur = currentSession(sessions, today);
@@ -295,7 +294,7 @@ function AddSheet() {
         </Button>
       )}
       <p className="m-0 text-[15px] text-texte-2">
-        {opts.length ? "Elle compte comme une séance prévue. Tu l'ajoutes, tu la tiens." : "Plus un seul jour libre cette semaine. On reprend lundi, 19 h 30."}
+        {opts.length ? "Elle compte comme une séance prévue. Tu l'ajoutes, tu la tiens." : `Plus un seul jour libre cette semaine.${st.nextLong ? ` Prochaine séance : ${st.nextLong.toLowerCase()}.` : ""}`}
       </p>
       {opts.length > 0 && (
         <>
@@ -377,6 +376,7 @@ export function FeelPicker({ value, onChange, label = "Ressenti sur 5" }: { valu
           </button>
         ))}
       </div>
+      <span className="text-[13px] text-texte-2">1 : très dur · 5 : très facile. Tenue et facile, la charge monte plus vite.</span>
     </div>
   );
 }
@@ -442,7 +442,7 @@ function FicheSheet({ id }: { id: string }) {
       acts.push({ label: "Je n'irai pas", variant: "tertiary", run: () => openSheet({ kind: "nope", id }) });
     }
     if (s.status === "confirmee") {
-      if (isToday) acts.push({ label: "J'arrive à la salle", variant: "primary", run: () => { arrive(s.id); closeSheet(); } });
+      if (isToday) acts.push({ label: "J'arrive à la salle", variant: "primary", run: () => { arrive(s.id); closeSheet(); if (prepareWorkout(s.id)) navigate(`/seance/${s.id}`); } });
       acts.push({ label: "Déplacer", variant: "secondary", run: () => openSheet({ kind: "move", id }) });
       acts.push({ label: "Je n'irai pas", variant: "tertiary", run: () => openSheet({ kind: "nope", id }) });
     }
@@ -493,7 +493,7 @@ function WeekSheet() {
   return (
     <Sheet open onClose={closeSheet} title={`Semaine ${st.weekNumber}`}>
       <p className="m-0 text-[15px] text-texte-2">
-        {st.held} sur {st.goal}. {st.held >= st.goal ? "Objectif atteint." : `Objectif : ${st.goal} séances.`}
+        {st.held} sur {st.goal}. {st.held >= st.goal ? "Objectif atteint." : `Objectif : ${plural(st.goal, "séance", "séances")}.`}
       </p>
       <Rows
         rows={sortSessions(st.week).map((s) => ({

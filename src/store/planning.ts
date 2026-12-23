@@ -1,11 +1,15 @@
 import { demoMode } from "@/api/mode";
 import { coachAdjustments } from "@/data/mock";
-import { realAdjustments } from "./derived";
-import { planOf } from "@/domain/content";
+import { exerciseHistory, libraryOf } from "./derived";
+import { lighten } from "@/domain/coachActions";
+import { exerciseOf, planOf } from "@/domain/content";
+import { adjustWith, goalText, shouldLighten, stalledExercises, withGoal } from "@/domain/goals";
 import { addDays, instantDate, weekday, weekStart } from "@/domain/dates";
 import { DAY_LONG, formatDate, formatTime } from "@/domain/format";
 import { PROGRAMS } from "@/data/programs";
-import { applyProgram, moveProgramDay, plannedWeek } from "@/domain/program";
+import { applyProgram, missingSessions, moveProgramDay, withPlanned } from "@/domain/program";
+import { REPORT_WINDOW_DAYS, reportOptions, type ReportOption } from "@/domain/reports";
+import { sortSessions } from "@/domain/today";
 import { installProgram, recommendProgram } from "@/domain/programs";
 import { loadFactor, scaleByFactor, startItem, type Level } from "@/domain/progression";
 import type { Exercise, HourMinute, IsoDate, PlanItem, ProgramDay, Session, SessionPlan, Template, Weekday } from "@/domain/types";
@@ -16,14 +20,19 @@ import { closeSheet, commit, newId, openSheet, snapshotUndo, toast, useApp } fro
 const get = () => useApp.getState();
 const set = useApp.setState;
 
-/** Séances d'une semaine : réelles si elles existent, sinon déduites du programme (semaines à venir). */
+/** Séances d'une semaine : les réelles, plus celles que le programme prévoit si la semaine à venir n'est pas encore née. */
 export function weekView(monday: IsoDate): Session[] {
   const s = get();
   const sunday = addDays(monday, 6);
   const real = s.sessions.filter((x) => x.date >= monday && x.date <= sunday);
-  if (real.length || monday <= weekStart(instantDate(s.now))) return real;
-  if (s.firstDay && monday < weekStart(s.profile.signupDate)) return [];
-  return plannedWeek(s.program, monday, s.pauses);
+  if (monday <= weekStart(instantDate(s.now))) return real;
+  return sortSessions([...real, ...missingSessions(s.program, s.sessions, monday, s.pauses)]);
+}
+
+/** Jours proposés pour un report : libres pour de vrai, programme de la semaine suivante compris. */
+export function reportChoices(x: Session): ReportOption[] {
+  const s = get();
+  return reportOptions(x, withPlanned(s.program, s.sessions, s.now, addDays(x.date, REPORT_WINDOW_DAYS), s.pauses));
 }
 
 /** Avant d'agir sur une semaine future, ses séances deviennent réelles. Renvoie la séance réelle correspondante. */
@@ -31,7 +40,9 @@ export function materialize(v: Session): Session {
   if (!v.id.startsWith("prog-")) return v;
   const monday = weekStart(v.date);
   // Mêmes identifiants que ceux que l'app et le serveur donnent à la semaine quand elle commence.
-  const created = plannedWeek(get().program, monday, get().pauses).map((x) => ({ ...x, id: `s-${x.date}` }));
+  const created = missingSessions(get().program, get().sessions, monday, get().pauses).map((x) => ({ ...x, id: `s-${x.date}` }));
+  // Déjà réelle (ouverte juste avant) : on rend celle qui existe.
+  if (!created.length) return get().sessions.find((x) => x.date === v.date && x.status !== "reportee") ?? v;
   set((s) => ({ sessions: [...s.sessions, ...created.filter((c) => !s.sessions.some((y) => y.id === c.id))] }));
   return created.find((x) => x.date === v.date && x.time === v.time) ?? created[0]!;
 }
@@ -69,7 +80,7 @@ export function saveProgram(days: Partial<Record<Weekday, HourMinute>>, duration
     .map(Number)
     .sort((a, b) => a - b)
     .map((d) => ({ weekday: d as Weekday, time: days[d as Weekday]!, templateId: tplOf(d as Weekday) }));
-  let sessions = applyProgram(program, s.sessions, s.now, () => newId("p"));
+  let sessions = applyProgram(program, s.sessions, s.now, () => newId("p"), { pauses: s.pauses });
   // Un jour dont la séance type change : ses séances à venir suivent.
   for (const p of program) {
     if (p.templateId !== s.program.find((x) => x.weekday === p.weekday)?.templateId) sessions = followTemplate(sessions, p.weekday, p.templateId, instantDate(s.now));
@@ -131,7 +142,9 @@ export function templateFromSession(sessionId: string) {
   const x = get().sessions.find((y) => y.id === sessionId);
   const p = x && proposedPlan(x);
   if (!p?.items.length) return;
-  const t = { id: newId("t"), name: p.name.slice(0, 40), items: p.items.map(({ previousWeightKg: _p, why: _w, note: _n, ...i }) => ({ ...i })) };
+  // La séance type garde la dose de départ : l'objectif du jour, lui, change à chaque séance.
+  const items = p.items.map(({ previousWeightKg: _p, why: _w, note: _n, goal, ...i }) => ({ ...i, ...(goal ? (goal.seconds != null ? { seconds: goal.base } : { reps: goal.base }) : {}) }));
+  const t = { id: newId("t"), name: p.name.slice(0, 40), items };
   set((s) => ({ templates: [...s.templates, t] }));
   toast(`Séance type créée : ${t.name}.`);
 }
@@ -193,11 +206,49 @@ export function itemsOf(t: ItemsTarget): PlanItem[] {
 
 export function proposedPlan(x: Session) {
   const s = get();
-  // Démo : les ajustements fictifs du coach. Vrai compte : la progression calculée sur les séances saisies.
-  if (!demoMode) return planOf(x, s.program, s.templates, realAdjustments(s), true);
+  const history = exerciseHistory(s);
+  const goal = (it: PlanItem) => withGoal(it, history, libraryOf(s));
+  if (!demoMode) return planOf(x, s.program, s.templates, goal, true);
+  // Démo : ses séances n'ont pas de saisie, les ajustements fictifs du coach en tiennent lieu jusqu'à la première.
   const coach = s.conditions.ia && !s.conditions.offline && !s.conditions.limit;
-  return planOf(x, s.program, s.templates, coachAdjustments, coach);
+  const mock = adjustWith(coach ? coachAdjustments : {});
+  return planOf(x, s.program, s.templates, (it) => (history[it.exerciseId] ? goal(it) : mock(it)), coach);
 }
+
+/** Exercices d'une séance à venir qui n'avancent plus, quand l'alléger aiderait. Vide sinon, ou si elle l'est déjà. */
+export function stalledIn(x: Session): string[] {
+  const s = get();
+  const p = canPlan(x.status, !!x.log) ? proposedPlan(x) : null;
+  if (!p || p.light) return [];
+  const stalled = stalledExercises(p.items, exerciseHistory(s), libraryOf(s));
+  return shouldLighten(p.items, stalled) ? stalled.map((id) => exerciseOf(id, s.exercises).name) : [];
+}
+
+/** Allège une séance à venir : proposé quand des exercices stagnent, toujours annulable. Le programme ne change pas. */
+export function lightenSession(id: string) {
+  const s = get();
+  const x = s.sessions.find((y) => y.id === id);
+  const p = x && proposedPlan(x);
+  if (!p?.items.length) return;
+  const plan: SessionPlan = { ...p, items: lighten(p.items, libraryOf(s)), accepted: true, light: true, source: p.source === "coach" || p.source === "coach+" ? "coach+" : "moi" };
+  commit({ sessions: s.sessions.map((y) => (y.id === id ? { ...y, plan } : y)) }, "Séance allégée. La suivante repart de tes charges.", snapshotUndo());
+}
+
+/** Ce que vaudra la prochaine séance pour chaque exercice qu'on vient de jouer. Rien si on l'a rejoué depuis, ou pour une séance allégée. */
+export function nextGoals(x: Session): (string | null)[] {
+  const s = get();
+  const library = libraryOf(s);
+  const history = exerciseHistory(s);
+  return (x.plan?.items ?? []).map((it) => {
+    const e = exerciseOf(it.exerciseId, library);
+    if (x.plan!.light || history[e.id]?.at(-1)?.date !== x.date) return null;
+    const base = { ...it, reps: e.kind === "force" ? (it.goal?.base ?? it.reps) : it.reps, seconds: e.kind === "temps" ? (it.goal?.base ?? it.seconds) : it.seconds };
+    return goalText(e, withGoal(base, history, library));
+  });
+}
+
+/** Pas de charge d'un exercice, selon le matériel de la salle. Il suit le compte, avec les réglages du coach. */
+export const setStep = (exerciseId: string, step: number) => set((s) => ({ coach: { ...s.coach, steps: { ...s.coach.steps, [exerciseId]: step } } }));
 
 /**
  * Modifier le contenu d'une séance la marque « ajustée » (proposition du coach) ou « choisie par toi ».
@@ -223,6 +274,7 @@ export function renameSession(id: string, name: string) {
 }
 
 export function addExerciseTo(t: ItemsTarget, e: Exercise) {
+  if (itemsOf(t).some((i) => i.exerciseId === e.id)) return toast(`${e.name} : déjà dans la séance. Ajoute-lui une série.`);
   putItems(t, [...itemsOf(t), startItem(e, loadFactor(get().templates, get().exercises))]);
   toast(`${e.name} : ajouté.`);
 }
@@ -302,5 +354,5 @@ export function installReadyProgram(id: string) {
     sessions: s.sessions.map((x) => (x.status === "prevue" && !x.plan && !x.extra && !x.reportedFrom && x.date >= today && byDay.has(weekday(x.date)) ? { ...x, templateId: byDay.get(weekday(x.date)) } : x)),
     sheet: null,
   });
-  toast(s.program.length ? `${p.name} : en place sur tes ${s.program.length} jours.` : `${p.name} : séances types ajoutées.`);
+  toast(s.program.length ? `${p.name} : en place sur ${s.program.length > 1 ? `tes ${s.program.length} jours` : "ton jour de séance"}.` : `${p.name} : séances types ajoutées.`);
 }

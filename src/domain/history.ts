@@ -1,3 +1,4 @@
+import { hardestOf } from "./content";
 import { attendance, weekSummary, weeksSinceSignup, type WeekSummary } from "./attendance";
 import { addDays, instantDate, isoWeek, weekday, weekStart } from "./dates";
 import { excuseLocker, type Locker } from "./excuses";
@@ -28,6 +29,34 @@ export function periodWeeks(sessions: Session[], ctx: CalendarContext, now: Inst
   if (!past.some((w) => w.held + w.failed)) return weeks.filter((w) => w.weekStart === current);
   const n = period === "4" ? 4 : period === "8" ? 8 : period === "6m" ? 26 : past.length;
   return past.slice(-n);
+}
+
+/**
+ * Lundi de la semaine que raconte le bilan : le dimanche, celle qui s'achève ; du lundi au samedi, la précédente.
+ * Jamais une semaine d'avant l'inscription.
+ */
+export function recapWeek(today: IsoDate, signupDate: IsoDate): IsoDate {
+  const current = weekStart(today);
+  const before = addDays(current, -7);
+  return weekday(today) === 6 || before < weekStart(signupDate) ? current : before;
+}
+
+export interface RecapWeek {
+  weekStart: IsoDate;
+  label: string;
+  /** Objectif atteint, manqué, encore jouable ce dimanche, ou rien à juger (pause, tout excusé). */
+  result: "atteint" | "manque" | "en_cours" | "neutre";
+}
+
+/** Les semaines du bilan, jusqu'à huit, depuis l'inscription : rien avant elle n'a pu être manqué. */
+export function recapStreak(sessions: Session[], ctx: CalendarContext, now: Instant, monday: IsoDate, n = 8): RecapWeek[] {
+  return weeksSinceSignup(ctx, now)
+    .filter((w) => w <= monday)
+    .slice(-n)
+    .map((w) => {
+      const s = weekSummary(w, sessions, ctx, now);
+      return { weekStart: w, label: `S${isoWeek(w)}`, result: s.state === "rate" || s.state === "compromis" ? "manque" : s.state === "pause" ? "neutre" : s.state };
+    });
 }
 
 export interface Kpis {
@@ -70,12 +99,12 @@ export function rollingAttendance(sessions: Session[], ctx: CalendarContext, now
   const all = weeksSinceSignup(ctx, now).map((w) => weekSummary(w, sessions, ctx, now));
   return weeks
     .filter((w) => !w.paused)
-    .map((w) => {
+    .flatMap((w) => {
       const idx = all.findIndex((x) => x.weekStart === w.weekStart);
       const window = all.slice(0, idx + 1).filter((x) => x.state !== "pause").slice(-4);
       const held = window.reduce((n, x) => n + x.held, 0);
       const counted = window.reduce((n, x) => n + x.held + x.failed, 0);
-      return { label: w.label, pct: counted ? Math.round((held / counted) * 100) : 100 };
+      return counted ? [{ label: w.label, pct: Math.round((held / counted) * 100) }] : [];
     });
 }
 
@@ -152,17 +181,17 @@ export function sessionLine(s: Session, all: Session[]): string {
 }
 
 /** Progression d'un exercice : charges des semaines passées, plus la meilleure charge saisie cette semaine. */
-export function loadSeries(id: string, loads: Record<string, number[]>, sessions: Session[], from: IsoDate): number[] {
+export function loadSeries(id: string, loads: Record<string, number[]>, sessions: Session[], from: IsoDate, assisted = false): number[] {
   const series = (loads[id] ?? []).slice();
-  let best = 0;
+  const week: number[] = [];
   for (const s of sessions) {
     if (s.status !== "terminee" || !s.plan || !s.log || s.date < from) continue;
     s.plan.items.forEach((it, k) => {
       if (it.exerciseId !== id) return;
-      for (const q of s.log![k] ?? []) if (q.done && !q.warmup && (q.weightKg ?? 0) > best) best = q.weightKg ?? 0;
+      for (const q of s.log![k] ?? []) if (q.done && !q.warmup) week.push(q.weightKg ?? 0);
     });
   }
-  if (best && series.length) series.push(best);
+  if (week.length && series.length) series.push(hardestOf({ assisted }, week));
   return series;
 }
 

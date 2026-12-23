@@ -5,7 +5,7 @@ import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { Field } from "@/components/Field";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
-import { exerciseOf } from "@/domain/content";
+import { exerciseOf, searchExercises } from "@/domain/content";
 import type { Exercise, Session } from "@/domain/types";
 import { loadFactor } from "@/domain/progression";
 import { addExerciseInWorkout, setNote, swapChoices, swapInWorkout } from "@/domain/workout";
@@ -20,8 +20,8 @@ import { editWorkout } from "@/store/workout";
 function ExerciseList({ suggestions, exclude, onPick }: { suggestions: Exercise[]; exclude: string[]; onPick: (e: Exercise) => void }) {
   const library = useApp((s) => s.exercises);
   const [q, setQ] = useState("");
-  const query = q.trim().toLowerCase();
-  const list = (query ? library.filter((e) => e.name.toLowerCase().includes(query)) : suggestions).filter((e) => !exclude.includes(e.id));
+  const query = q.trim();
+  const list = (query ? searchExercises(library, query) : suggestions).filter((e) => !exclude.includes(e.id));
   return (
     <>
       <input className="field" type="search" aria-label="Chercher un exercice" placeholder="Chercher un exercice" value={q} onChange={(e) => setQ(e.target.value)} />

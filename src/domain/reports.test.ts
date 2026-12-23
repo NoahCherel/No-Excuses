@@ -122,3 +122,19 @@ describe("confrontation", () => {
     expect(weekdayReports(list, 0, 6)).toEqual({ reported: 4, total: 6 });
   });
 });
+
+describe("contenu d'une séance reportée", () => {
+  it("le contenu préparé suit la séance à sa nouvelle date", () => {
+    const plan = { name: "Ma séance", items: [{ exerciseId: "dc", sets: 3, reps: 8, weightKg: 50 }], accepted: true };
+    const s = mk({ plan });
+    const r = applyReport(s, { to: { date: "2026-11-10", time: "19:30" }, reason: "Fatigue" }, "2026-11-09T18:12", [s], "r1");
+    expect(r.ok && r.created.plan).toEqual(plan);
+  });
+});
+
+describe("mémoire du report", () => {
+  it("la séance recréée retient le jour où tu l'as décidé", () => {
+    const r = applyReport(mk(), { to: TUE, reason: "Fatigue" }, NOW, [], "new");
+    expect(r.ok && r.created.reportedAt).toBe(NOW);
+  });
+});

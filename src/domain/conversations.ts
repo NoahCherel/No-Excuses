@@ -27,6 +27,19 @@ export function threadOf(thread: ThreadItem[], conv: string | null): ThreadItem[
   return thread.filter((x) => (x.conv ?? null) === conv);
 }
 
+/** Dernier message lu sur cet appareil. */
+export interface Seen {
+  id: string;
+  at: string;
+}
+
+/** Le coach a écrit depuis la dernière lecture. Sans lecture connue (nouvel appareil) : `unknown`. */
+export function hasNews(thread: ThreadItem[], seen: Seen | null, unknown = false): boolean {
+  if (!seen) return unknown && thread.some((x) => x.kind === "coach");
+  const i = thread.findIndex((x) => x.id === seen.id);
+  return (i < 0 ? thread.filter((x) => x.at > seen.at) : thread.slice(i + 1)).some((x) => x.kind === "coach");
+}
+
 const textOf = (x: ThreadItem) => ("text" in x ? x.text : "title" in x ? x.title : "");
 
 function titleOf(id: string, items: ThreadItem[]): string {

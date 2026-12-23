@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { notificationSettings } from "@/data/mock";
 import { localInstant } from "@/domain/dates";
 import { mk } from "@/domain/__fixtures__/session";
-import { planTick, tickWindow, type TickInput } from "./tick";
+import { planTick, tickWindow, weekIds, type TickInput } from "./tick";
 
 const input = (p: Partial<TickInput> = {}): TickInput => ({
   now: "2026-11-09T18:02",
@@ -127,6 +127,31 @@ describe("passage du serveur", () => {
     expect(sun.pushes[0]).toMatchObject({ sessionId: "s-2026-11-16", key: "veille", title: "Demain, 19 h 30." });
   });
 
+  it("séance du matin : le rappel tombe dans la plage silencieuse, il part la veille à 20 h", () => {
+    const early = mk({ id: "mar", date: "2026-11-10", time: "07:00", status: "prevue" });
+    const r = planTick(input({ now: "2026-11-09T20:04", sessions: [early] }));
+    expect(r.pushes).toEqual([
+      { sessionId: "mar", key: "veille", title: "Demain, 7 h.", body: "Je ne t'écris pas la nuit. Ton sac est prêt, ton réveil est réglé ?", url: "/seances" },
+    ]);
+    expect(planTick(input({ now: "2026-11-09T20:04", sessions: [early], sent: new Set(["mar:veille"]) })).pushes).toEqual([]);
+    // Relances coupées, ou rappel désactivé sur la frise : rien ne part.
+    expect(planTick(input({ now: "2026-11-09T20:04", sessions: [early], notifications: { ...notificationSettings, enabled: false } })).pushes).toEqual([]);
+    const off = notificationSettings.scenario.map((x) => (x.key === "rappel" ? { ...x, enabled: false } : x));
+    expect(planTick(input({ now: "2026-11-09T20:04", sessions: [early], notifications: { ...notificationSettings, scenario: off } })).pushes).toEqual([]);
+  });
+
+  it("deux séances demain : la relance de la veille vise celle du matin", () => {
+    const list = [mk({ id: "soir", date: "2026-11-10", time: "19:30" }), mk({ id: "matin", date: "2026-11-10", time: "07:00" })];
+    expect(planTick(input({ now: "2026-11-09T20:04", sessions: list })).pushes.map((p) => p.sessionId)).toEqual(["matin"]);
+  });
+
+  it("les séances de la semaine se cherchent aussi par identifiant : déplacées plus loin, elles ne renaissent pas", () => {
+    expect(weekIds("2026-11-15T20:03")).toEqual([
+      "s-2026-11-09", "s-2026-11-10", "s-2026-11-11", "s-2026-11-12", "s-2026-11-13", "s-2026-11-14", "s-2026-11-15",
+      "s-2026-11-16", "s-2026-11-17", "s-2026-11-18", "s-2026-11-19", "s-2026-11-20", "s-2026-11-21", "s-2026-11-22",
+    ]);
+  });
+
   it("pas de relance de veille pour une séance excusée ou déplacée, même si le programme la prévoit", () => {
     const program = [{ weekday: 1 as const, time: "19:30" }];
     const at = (sessions: ReturnType<typeof mk>[]) => planTick(input({ now: "2026-11-09T20:04", sessions, program, frequency: "soutenue" })).pushes;
@@ -139,5 +164,15 @@ describe("passage du serveur", () => {
     const raw = planTick(input({ notifications: { ...notificationSettings, tone: "sansfiltre" } }));
     expect(pose.pushes[0]!.title).toBe("Séance prévue à 19 h 30.");
     expect(raw.pushes[0]!.title).toBe("19 h 30. Pas de négociation.");
+  });
+});
+
+describe("séance de plus d'une heure", () => {
+  it("le bilan part à l'heure où la séance devient À valider, et l'heure limite annoncée est la vraie", () => {
+    const base = { durationMin: 90, notifications: { ...structuredClone(notificationSettings), quietFrom: "23:30" } };
+    const s = mk({ id: "lun", status: "confirmee", answeredAt: "2026-11-09T18:30" });
+    expect(planTick(input({ ...base, now: "2026-11-09T21:32", sessions: [s] })).pushes.map((p) => p.key)).toEqual(["bilan"]);
+    const last = planTick(input({ ...base, now: "2026-11-09T20:31", sent: new Set(["lun:rappel", "lun:confirmation", "lun:relance"]) }));
+    expect(last.pushes[0]!.body).toBe("Sans réponse à 21 h 30, je note cette séance comme manquée.");
   });
 });

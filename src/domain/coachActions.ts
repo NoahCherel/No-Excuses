@@ -1,8 +1,9 @@
-import { dose, EQUIPMENTS, exerciseOf, kg, MUSCLES } from "./content";
+import { dose, EQUIPMENTS, exerciseOf, kg, loadText, MAX_LOAD, MUSCLES } from "./content";
 import { instant, minutesBetween } from "./dates";
 import { DAY_LONG, formatDate, formatTime } from "./format";
-import { calibrateTemplates, loadFactor, roundLoad, startItem } from "./progression";
-import { addExerciseInWorkout, addSet, removeExerciseInWorkout, removeSet, setNote, setOne, setRemaining, swapInWorkout, toggleSuperset, toggleWarmup } from "./workout";
+import { redose } from "./goals";
+import { calibrateTemplates, easierLoad, loadFactor, startItem } from "./progression";
+import { addExerciseInWorkout, addSet, removeExerciseInWorkout, removeSet, setNote, setOne, setRemaining, setName, swapInWorkout, toggleSuperset, toggleWarmup, workingIndex } from "./workout";
 import type { Demand, Exercise, Frequency, HourMinute, Instant, IsoDate, NotificationSettings, Personality, PlanItem, ProgramDay, Session, SessionPlan, Template, Tone, Weekday } from "./types";
 
 /**
@@ -207,7 +208,7 @@ function doseOf(a: Dose): Dose | string {
     out.reps = Math.round(a.reps);
   }
   if (a.weightKg != null) {
-    if (!inRange(a.weightKg, 0, 400)) return "une charge entre 0 et 400 kg";
+    if (!inRange(a.weightKg, 0, MAX_LOAD)) return `une charge entre 0 et ${MAX_LOAD} kg`;
     out.weightKg = Math.round(a.weightKg * 2) / 2;
   }
   if (a.seconds != null) {
@@ -228,14 +229,19 @@ function fit(e: Exercise, d: Dose): Dose {
   return { ...(d.sets != null && { sets: d.sets }), ...(d.reps != null && { reps: d.reps }), ...(d.weightKg != null && { weightKg: d.weightKg }) };
 }
 
-/** Séance allégée : une série de moins quand il y en a plus de trois, sinon 10 % de charge en moins ; cardio raccourci. */
+/**
+ * Séance allégée : une série de moins quand il y en a plus de trois, sinon 10 % de charge en moins ; cardio raccourci.
+ * Une charge qui devait monter ce jour-là reste à la dernière tenue.
+ */
 export function lighten(items: PlanItem[], library: Exercise[]): PlanItem[] {
-  return items.map((it) => {
+  return items.map((x) => {
+    const { goal, why: _w, previousWeightKg: before, ...it } = x;
+    if (goal?.kind === "charge" && before != null) it.weightKg = before;
     const e = exerciseOf(it.exerciseId, library);
     if (e.kind === "cardio") return { ...it, minutes: Math.max(5, Math.round(((it.minutes ?? 15) * 0.8) / 5) * 5) };
     const sets = it.sets ?? 3;
     if (sets > 3 || e.kind === "temps") return { ...it, sets: Math.max(2, sets - 1) };
-    return it.weightKg ? { ...it, weightKg: roundLoad(it.weightKg * 0.9) } : { ...it, sets: Math.max(2, sets - 1) };
+    return it.weightKg ? { ...it, weightKg: easierLoad(e, it.weightKg, 10) } : { ...it, sets: Math.max(2, sets - 1) };
   });
 }
 
@@ -355,22 +361,22 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
       case "w_set_one": {
         const d = doseOf(a);
         if (typeof d === "string") return void out.rejected.push(`Hors limites : il faut ${d}.`);
-        const setIdx = inRange(a.set, 1, live.log[i]!.length) ? Math.round(a.set) - 1 : -1;
+        const setIdx = inRange(a.set, 1, live.log[i]!.length) ? workingIndex(live.log[i]!, Math.round(a.set)) : -1;
         if (setIdx < 0) return void out.rejected.push(`Numéro de série invalide pour ${e.name}.`);
         const { sets: _sets, ...patch } = fit(e, d);
         if (!Object.keys(patch).length) return;
-        return done(setOne(live, i, setIdx, patch), "", () => `${e.name} · série ${setIdx + 1} modifiée`);
+        return done(setOne(live, i, setIdx, patch), "", () => `${e.name} · ${setName(live.log![i]!, setIdx).toLowerCase()} modifiée`);
       }
       case "w_warmup": {
         const setIdx =
           a.set != null
             ? inRange(a.set, 1, live.log[i]!.length)
-              ? Math.round(a.set) - 1
+              ? workingIndex(live.log[i]!, Math.round(a.set))
               : -1
             : live.log[i]!.findIndex((q) => !q.done);
         if (setIdx < 0) return void out.rejected.push(`Numéro de série invalide pour ${e.name}.`);
         return done(toggleWarmup(live, i, setIdx, library), `${e.name} : échauffement réservé aux exercices de force.`, (n) =>
-          `${e.name} · série ${setIdx + 1} ${n.log![i]![setIdx]!.warmup ? "en échauffement" : "en série de travail"}`,
+          `${e.name} · ${n.log![i]![setIdx]!.warmup ? `${setName(live.log![i]!, setIdx).toLowerCase()} en échauffement` : `${setName(n.log![i]!, setIdx).toLowerCase()} en série de travail`}`,
         );
       }
       case "w_superset":
@@ -504,9 +510,9 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
       }
       case "calibrate": {
         const e = known(a.exercise) ? exerciseOf(a.exercise, library) : null;
-        const next = e && inRange(a.weightKg, 1, 400) ? calibrateTemplates(st.templates, library, e.id, a.weightKg) : null;
+        const next = e && inRange(a.weightKg, 1, MAX_LOAD) ? calibrateTemplates(st.templates, library, e.id, a.weightKg) : null;
         if (!e) out.rejected.push("Je ne connais pas cet exercice.");
-        else if (!inRange(a.weightKg, 1, 400)) out.rejected.push("Hors limites : il faut une charge entre 1 et 400 kg.");
+        else if (!inRange(a.weightKg, 1, MAX_LOAD)) out.rejected.push("Hors limites : il faut une charge entre 1 et 400 kg.");
         else if (!next) out.rejected.push(`Je n'ai pas de repère pour recaler à partir de ${e.name}. Donne-moi une charge sur un exercice de tes séances types.`);
         else {
           const lines: string[] = [];
@@ -518,7 +524,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
               const old = before.items[j]!;
               if (it.weightKg === old.weightKg) return;
               touched = true;
-              lines.push(`${name(it.exerciseId)} : ${kg(old.weightKg ?? 0)} → ${kg(it.weightKg ?? 0)}`);
+              lines.push(`${name(it.exerciseId)} : ${old.weightKg ? kg(old.weightKg) : loadText(exerciseOf(it.exerciseId, library), 0)} → ${loadText(exerciseOf(it.exerciseId, library), it.weightKg ?? 0)}`);
             });
             if (touched) changed.push({ id: t.id, items: t.items });
           });
@@ -778,6 +784,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
               if (before !== dose(it, e)) w.lines.push(`${e.name} : ${before} → ${dose(it, e)}`);
             });
             w.items = next;
+            w.plan = { ...w.plan, light: true };
           }
         } else if (c.type === "use_template") {
           const created = out.durable.find(
@@ -790,7 +797,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
             const tplName = created ? created.name : t!.name;
             const tplItems = (created ? created.items : t!.items).map((i) => ({ ...i }));
             w.lines.push(`${w.plan.name} → ${tplName}`);
-            w.plan = { ...w.plan, templateId: t?.id, name: tplName };
+            w.plan = { ...w.plan, templateId: t?.id, name: tplName, light: undefined };
             w.items = tplItems;
           }
         } else if (!known(c.exercise)) out.rejected.push("Je ne connais pas cet exercice. Ajoute-le dans Séances, puis redemande.");
@@ -828,7 +835,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
             const d = doseOf(c as Dose);
             if (typeof d === "string") out.rejected.push(`Hors limites : il faut ${d}.`);
             else {
-              const next = { ...w.items[k]!, ...fit(e, d) };
+              const next = redose(w.items[k]!, fit(e, d));
               const before = dose(w.items[k]!, e);
               if (before !== dose(next, e)) w.lines.push(`${e.name} : ${before} → ${dose(next, e)}`);
               w.items = w.items.map((i, j) => (j === k ? next : i));

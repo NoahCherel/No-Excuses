@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calendar, sessions } from "@/data/mock";
-import { ctx, week } from "./__fixtures__/session";
+import { ctx, mk, week } from "./__fixtures__/session";
 import { milestoneLine, milestoneOf } from "./milestones";
 import type { Session } from "./types";
 
@@ -46,5 +46,16 @@ describe("moments forts", () => {
   it("rien de plus : pas de confettis à répétition", () => {
     const list = finish(sessions, "s-2026-11-09");
     expect(milestoneOf(sessions, list, calendar, "2026-11-09T20:41")).toBeNull();
+  });
+});
+
+describe("première semaine tenue", () => {
+  it("est un objectif atteint, pas « 1 semaines de suite »", () => {
+    const cal = { ...calendar, signupDate: "2026-11-09", pauses: [], goals: [] };
+    const s = ["2026-11-09", "2026-11-11", "2026-11-13"].map((date, i) => mk({ id: `n${i}`, date, status: "terminee" }));
+    const before = s.map((x, i) => (i === 2 ? { ...x, status: "en_cours" as const } : x));
+    const m = milestoneOf(before, s, cal, "2026-11-13T21:00");
+    expect(m).toEqual({ kind: "objectif", held: 3, goal: 3, streak: 1 });
+    expect(milestoneLine(m!)).toBe("3 sur 3. Semaine tenue. C'est ce que tu avais signé.");
   });
 });

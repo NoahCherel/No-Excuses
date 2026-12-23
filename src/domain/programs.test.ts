@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { exercises } from "@/data/library";
 import { PROGRAMS } from "@/data/programs";
 import { estimatedDuration, muscleCounts } from "./content";
+import { WEEK_SETS } from "./physique";
 import { installProgram, recommendProgram, scheduleOf } from "./programs";
 import type { ProgramDay } from "./types";
 
@@ -34,6 +35,38 @@ describe("catalogue de programmes", () => {
   it("la recomposition finit ses séances de force par du cardio", () => {
     const rc = byId("recomposition");
     for (const t of rc.templates.slice(0, 3)) expect(exercises.find((e) => e.id === t.items.at(-1)!.exerciseId)!.kind).toBe("cardio");
+  });
+});
+
+describe("programmes pour construire son physique", () => {
+  /** Séries par muscle sur une semaine de `days` séances. */
+  const week = (id: string, days: number) => muscleCounts(scheduleOf(byId(id), days).flatMap((t) => t.items), exercises);
+  const gear = (id: string) => [...new Set(byId(id).templates.flatMap((t) => t.items.map((i) => exercises.find((e) => e.id === i.exerciseId)!.equipment)))].sort();
+
+  it("chacun donne à ce qu'il promet au moins les 10 séries du repère, dès son plus petit nombre de séances", () => {
+    const promises: [string, string[]][] = [
+      ["dos-epaules", ["Dos", "Épaules"]],
+      ["haut-du-corps", ["Dos", "Épaules"]],
+      ["fessiers-jambes", ["Fessiers", "Quadriceps"]],
+    ];
+    for (const [id, muscles] of promises) for (const m of muscles) expect(week(id, Math.min(...byId(id).days))[m] ?? 0, `${id} : ${m}`).toBeGreaterThanOrEqual(WEEK_SETS);
+    for (const m of ["Pectoraux", "Biceps", "Triceps"]) expect(week("haut-du-corps", 4)[m], m).toBeGreaterThanOrEqual(8);
+  });
+
+  it("aucun n'oublie le reste du corps", () => {
+    for (const id of ["dos-epaules", "haut-du-corps", "fessiers-jambes", "force", "halteres", "poids-du-corps"]) {
+      const w = week(id, 3);
+      for (const m of ["Pectoraux", "Dos", "Épaules", "Quadriceps", "Ischios", "Fessiers"]) expect(w[m] ?? 0, `${id} : ${m}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("haltères seuls et poids du corps tiennent leur parole sur le matériel", () => {
+    expect(gear("halteres")).toEqual(["Haltères", "Poids du corps"]);
+    expect(gear("poids-du-corps")).toEqual(["Poids du corps"]);
+  });
+
+  it("la force : chaque séance s'ouvre sur deux mouvements lourds à 6 répétitions au plus", () => {
+    for (const t of byId("force").templates) for (const i of t.items.slice(0, 2)) expect(i.reps, `${t.name} : ${i.exerciseId}`).toBeLessThanOrEqual(6);
   });
 });
 

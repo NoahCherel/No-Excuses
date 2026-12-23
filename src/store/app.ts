@@ -6,10 +6,12 @@ import type { Suggestion } from "@/coach/intents";
 import type { Milestone } from "@/domain/milestones";
 import { eveSessionNotification, MISSED_NEXT_DAY, notificationFor, notificationForPhase, pauseResumeEveNotification, sundayNotification } from "@/coach/lines";
 import { weekSummary } from "@/domain/attendance";
-import { addDays, addMinutes, instant, instantDate, instantTime, localInstant, timeToMinutes, weekday, weekStart } from "@/domain/dates";
+import { addDays, addMinutes, instant, instantDate, instantTime, isBefore, localInstant, timeToMinutes, weekday, weekStart } from "@/domain/dates";
+import { hasNews, type Seen } from "@/domain/conversations";
+import { excusedReview } from "@/domain/excuses";
 import { materializeWeek } from "@/domain/program";
 import { DAY_LONG, endDot, formatDate, formatTime } from "@/domain/format";
-import { canSend, canSendAt, canSendPauseEve, canSendSunday, eveSession, missedCardId, reminderId } from "@/domain/reminders";
+import { canSend, canSendAt, canSendPauseEve, canSendSunday, eveReminder, missedCardId, offsetOf, reminderId } from "@/domain/reminders";
 import { applyReport, confrontation, type ReportRequest } from "@/domain/reports";
 import { currentStreak } from "@/domain/streak";
 import { currentSession, reminderPhase, stillFirstDay, yesterdayMissed, type ReminderPhase } from "@/domain/today";
@@ -26,6 +28,7 @@ import type {
   HourMinute,
   Instant,
   IsoDate,
+  Measure,
   Memory,
   NotificationSettings,
   PausePeriod,
@@ -61,6 +64,8 @@ export interface Undo {
   durationMin: number;
   /** Mémoire du coach, quand l'action l'a touchée (observation oubliée). */
   memories?: Memory[];
+  /** Mesures du corps, quand l'action les a touchées. */
+  measures?: Measure[];
 }
 
 export interface Banner {
@@ -72,6 +77,8 @@ export interface Banner {
 export interface PauseState {
   motive: PausePeriod["motive"];
   until: IsoDate;
+  /** Séances mises de côté : elles reviennent telles quelles si la pause est levée avant leur heure. */
+  suspended?: Session[];
 }
 
 export interface Conditions {
@@ -117,6 +124,8 @@ export interface AppState {
   notifications: NotificationSettings;
   verification: Snapshot["verification"];
   memories: Memory[];
+  /** Poids et mensurations, facultatifs. Sur le compte, jamais envoyés à l'IA. */
+  measures: Measure[];
   thread: ThreadItem[];
   templates: Template[];
   exercises: Exercise[];
@@ -178,6 +187,8 @@ function fromSnapshot(s: Snapshot): Omit<AppState, "conditions"> {
     notifications: s.notifications,
     verification: s.verification,
     memories: s.memories,
+    // Une copie locale d'avant cette version n'en a pas.
+    measures: s.measures ?? [],
     thread: s.thread,
     templates: s.templates,
     exercises: s.exercises,
@@ -187,7 +198,7 @@ function fromSnapshot(s: Snapshot): Omit<AppState, "conditions"> {
     banner: null,
     confront: null,
     confirm: null,
-    unread: true,
+    unread: hasNews(s.thread, readSeen(), demoMode),
     interpDone: false,
     keyboard: false,
     demoOpen: false,
@@ -199,6 +210,30 @@ function fromSnapshot(s: Snapshot): Omit<AppState, "conditions"> {
     moment: null,
     account: "demo",
   };
+}
+
+/* ---------- Dernier message lu, sur cet appareil ---------- */
+
+// La démo a la sienne : ses faux messages ne touchent pas au vrai compte.
+const SEEN_KEY = demoMode ? "coach-lu-demo" : "coach-lu";
+
+function readSeen(): Seen | null {
+  try {
+    return JSON.parse(localStorage.getItem(SEEN_KEY) ?? "null") as Seen | null;
+  } catch {
+    return null;
+  }
+}
+
+/** Le fil est à l'écran : plus rien à signaler, même après la fermeture de l'app. */
+export function markRead() {
+  const last = get().thread.at(-1);
+  set({ unread: false });
+  try {
+    if (last) localStorage.setItem(SEEN_KEY, JSON.stringify({ id: last.id, at: last.at } satisfies Seen));
+  } catch {
+    // Stockage refusé (navigation privée) : la pastille reviendra à la prochaine ouverture, rien de plus.
+  }
 }
 
 let seq = 0;
@@ -276,6 +311,7 @@ export function undo() {
     pause: t.undo!.pause,
     pauses: t.undo!.pauses,
     profile: { ...s.profile, durationMin: t.undo!.durationMin },
+    ...(t.undo!.measures ? { measures: t.undo!.measures } : {}),
     toast: null,
     interpDone: false,
   }));
@@ -418,7 +454,7 @@ export function saveBilan(id: string, proof: "direct" | "apres", b: BilanInput |
   if (!s) return;
   let event: SessionEvent;
   if (s.status === "en_cours") event = { type: "terminer", feel: b?.feel, note: b?.note };
-  else if (s.status === "manquee") event = { type: "corriger_faite", durationMin: b?.durationMin, feel: b?.feel };
+  else if (s.status === "manquee") event = { type: "corriger_faite", durationMin: b?.durationMin, feel: b?.feel, note: b?.note };
   else event = { type: "declarer_faite", durationMin: b?.durationMin, feel: b?.feel, note: b?.note };
   const done = apply(id, event, "Séance validée.");
   if (done && proof === "direct" && b && b.durationMin !== done.durationMin) {
@@ -433,8 +469,13 @@ export function abandon(id: string, reason: ExcuseReason, reasonText?: string) {
 
 export function excuse(id: string, motive: ConstraintMotive, detail?: string) {
   const s = sessionById(id);
-  if (s?.status === "manquee") apply(id, { type: "corriger_excusee", motive, detail }, "Séance excusée. Ta série ne bouge pas.");
-  else apply(id, { type: "excuser", motive, detail }, "Séance excusée. Ta série ne bouge pas.");
+  // À partir de la troisième en 30 jours : signalée comme dans le fil du coach, et la pause proposée. Jamais de pression.
+  const review = excusedReview(get().sessions, get().now);
+  const message = review.needsDetails
+    ? `Séance excusée, la ${review.rank === 3 ? "troisième" : `${review.rank}e`} en 30 jours. Si ça dure, la pause est faite pour ça.`
+    : "Séance excusée. Ta série ne bouge pas.";
+  const done = apply(id, { type: s?.status === "manquee" ? "corriger_excusee" : "excuser", motive, detail }, message);
+  if (done && review.needsDetails) set((x) => ({ sessions: x.sessions.map((y) => (y.id === done.id ? { ...y, flagged: true } : y)) }));
 }
 
 export function giveReason(id: string, reason: ExcuseReason, reasonText?: string) {
@@ -468,9 +509,13 @@ export function doReport(id: string, request: ReportRequest, quiet = false): Ses
   return res.created;
 }
 
-/** Séance exceptionnelle. */
-export function addExtra(date: IsoDate, time: HourMinute): Session {
+/** Séance exceptionnelle, à venir seulement : à une heure passée, elle serait aussitôt manquée. */
+export function addExtra(date: IsoDate, time: HourMinute): Session | null {
   const s = get();
+  if (!isBefore(s.now, instant(date, time))) {
+    toast("Cette heure est déjà passée. Choisis plus tard.");
+    return null;
+  }
   const created: Session = { id: newId("x"), date, time, status: "prevue", extra: true };
   commit({ sessions: [...s.sessions, created] }, `Séance ajoutée : ${formatDate(date)}, ${formatTime(time)}.`, snapshotUndo());
   return created;
@@ -571,21 +616,24 @@ export function applyTime(now: Instant, silent = false) {
       banner = { title: n.title, body: n.body, to: "none" };
       bannerId = reminderId(`pause-${pause.until}`, "veille");
     } else if (cur && cur.status === "prevue") {
-      const p = reminderPhase(cur, now);
-      const prevP = prevCur?.id === cur.id && prevDay === day ? reminderPhase(cur, prevNow) : 0;
+      const dur = s.profile.durationMin;
+      const p = reminderPhase(cur, now, dur);
+      const prevP = prevCur?.id === cur.id && prevDay === day ? reminderPhase(cur, prevNow, dur) : 0;
       const keys: ReminderKey[] = ["rappel", "confirmation", "relance", "derniere"];
       if (p >= 1 && p <= 4 && p !== prevP && (lastPhase?.id !== cur.id || lastPhase.phase !== p)) {
         const key = keys[p - 1]!;
-        const offset = s.notifications.scenario.find((r) => r.key === key)?.offsetMin ?? 0;
+        const step = s.notifications.scenario.find((r) => r.key === key);
+        const offset = step ? offsetOf(step, dur) : 0;
         if (canSend(key, addMinutes(instant(cur.date, cur.time), offset), ctx)) {
-          const n = notificationForPhase(p, cur, now, tone);
+          const n = notificationForPhase(p, cur, now, tone, dur);
           banner = { title: n.title, body: n.body, to: "interpellation" };
           bannerId = reminderId(cur.id, key);
         }
         lastPhase = { id: cur.id, phase: p };
       }
     } else if (cur && cur.status === "a_valider" && prevCur?.id === cur.id && prevCur.status === "confirmee") {
-      const offset = s.notifications.scenario.find((r) => r.key === "bilan")?.offsetMin ?? 90;
+      const step = s.notifications.scenario.find((r) => r.key === "bilan");
+      const offset = step ? offsetOf(step, s.profile.durationMin) : 90;
       if (canSend("bilan", addMinutes(instant(cur.date, cur.time), offset), ctx)) {
         const n = notificationFor("bilan", cur, now, tone);
         banner = { title: n.title, body: n.body, to: "interpellation" };
@@ -613,12 +661,12 @@ export function applyTime(now: Instant, silent = false) {
       banner = { title: n.title, body: n.body, to: "bilan-hebdo" };
       bannerId = reminderId(`w-${monday}`, "dimanche");
     }
-    if (!banner && !pause && s.coach.frequency === "soutenue" && nowMin >= 1200 && prevMin < 1200 && canSendAt(`${day}T20:00`, ctx)) {
-      const nextSession = eveSession(sessions, s.program, s.pauses, day, s.profile.signupDate);
-      if (nextSession) {
-        const n = eveSessionNotification(nextSession, tone);
+    if (!banner && !pause && nowMin >= 1200 && prevMin < 1200 && canSendAt(`${day}T20:00`, ctx)) {
+      const eve = eveReminder(sessions, s.program, s.pauses, day, { frequency: s.coach.frequency, settings: s.notifications, signupDate: s.profile.signupDate });
+      if (eve) {
+        const n = eveSessionNotification(eve.session, tone, eve.silenced);
         banner = { title: n.title, body: n.body, to: "seances" };
-        bannerId = reminderId(nextSession.id, "veille");
+        bannerId = reminderId(eve.session.id, "veille");
       }
     }
   }

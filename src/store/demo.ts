@@ -45,7 +45,7 @@ export function preset(patch: Partial<AppState> = {}, opts: { now?: string; muta
 
 export function resetAll() {
   hydrate(base());
-  useApp.setState({ conditions: initialConditions, demoOpen: false });
+  useApp.setState({ conditions: initialConditions, demoOpen: false, unread: true });
 }
 
 const editMonday = (fn: (s: Session) => Session | Session[]) => (list: Session[]) =>
@@ -165,6 +165,7 @@ export function firstDayPreset() {
       firstDay: true,
       thread,
       memories: snap.memories.filter((m) => m.id === "m6"),
+      measures: [],
       profile: { ...keep.profile, signupDate: monday },
       unread: false,
     },

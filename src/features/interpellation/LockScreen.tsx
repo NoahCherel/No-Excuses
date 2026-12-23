@@ -6,7 +6,7 @@ import { brand } from "@/config/brand";
 import { weekSummary } from "@/domain/attendance";
 import { addDays, instantDate, instantTime, minutesBetween, timeToMinutes, weekday, weekStart } from "@/domain/dates";
 import { formatDateLong, formatDuration } from "@/domain/format";
-import { canSendAt, canSendPauseEve, canSendSunday, eveSession, sentReminders } from "@/domain/reminders";
+import { canSendAt, canSendPauseEve, canSendSunday, eveReminder, sentReminders } from "@/domain/reminders";
 import { currentStreak } from "@/domain/streak";
 import { currentSession, yesterdayMissed } from "@/domain/today";
 import { calendarOf, useApp } from "@/store/app";
@@ -31,10 +31,10 @@ export function LockScreen() {
         list.unshift({ ...pauseResumeEveNotification(pause.until), ago: ago(`${day}T19:00`), to: "/", key: "pause-veille" });
       }
     } else {
-      const ctx = { settings, paused: false };
+      const ctx = { settings, paused: false, durationMin: state.profile.durationMin };
       if (c) {
         for (const r of sentReminders(c, now, ctx)) {
-          const n = notificationFor(r.key, c, r.at, tone);
+          const n = notificationFor(r.key, c, r.at, tone, state.profile.durationMin);
           list.unshift({ ...n, ago: ago(r.at), to: "/interpellation", key: r.key });
         }
       }
@@ -47,9 +47,9 @@ export function LockScreen() {
         const st = currentStreak(sessions, cal, now).weeks;
         list.unshift({ ...sundayNotification(sum.held, sum.goal, st), ago: ago(`${day}T19:00`), to: "/bilan-hebdo", key: "dimanche" });
       }
-      if (coach.frequency === "soutenue" && nowMin >= 1200 && canSendAt(`${day}T20:00`, ctx)) {
-        const nextSession = eveSession(sessions, state.program, state.pauses, day, state.profile.signupDate);
-        if (nextSession) list.unshift({ ...eveSessionNotification(nextSession, tone), ago: ago(`${day}T20:00`), to: "/seances", key: "veille" });
+      if (nowMin >= 1200 && canSendAt(`${day}T20:00`, ctx)) {
+        const eve = eveReminder(sessions, state.program, state.pauses, day, { frequency: coach.frequency, settings, signupDate: state.profile.signupDate });
+        if (eve) list.unshift({ ...eveSessionNotification(eve.session, tone, eve.silenced), ago: ago(`${day}T20:00`), to: "/seances", key: "veille" });
       }
     }
   }

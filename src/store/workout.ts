@@ -1,4 +1,6 @@
-import { exerciseOf, initialLog, kg, recap } from "@/domain/content";
+import { recordLine } from "@/coach/lines";
+import { exerciseOf, initialLog, isHarder, isRecord, kg, loadText, recap } from "@/domain/content";
+import { plural } from "@/domain/format";
 import { minutesBetween } from "@/domain/dates";
 import { create } from "zustand";
 import type { Session, SetLog, ThreadItem } from "@/domain/types";
@@ -111,15 +113,15 @@ export function completeSet(id: string, i: number, j: number): boolean {
   const q = s.log[i]?.[j];
   if (!q) return false;
   const e = exerciseOf(s.plan.items[i]!.exerciseId, get().exercises);
-  const best = Math.max(0, ...(recordLoads(get(), id)[e.id] ?? []));
-  const already = s.log[i]!.some((z) => z.done && !z.warmup && (z.weightKg ?? 0) >= (q.weightKg ?? 0));
+  const w = q.weightKg ?? 0;
+  const already = s.log[i]!.some((z) => z.done && !z.warmup && !isHarder(e, w, z.weightKg ?? 0));
   setLog(
     id,
     s.log.map((l, a) => (a === i ? l.map((z, b) => (b === j ? { ...z, done: true } : z)) : l)),
   );
   // Un record n'est pas un moment fort animé : une confirmation brève, puis une phrase du coach au récapitulatif.
-  if (e.kind === "force" && !q.warmup && best && (q.weightKg ?? 0) > best && !already) {
-    toast(`${e.name} : ${kg(q.weightKg!)}. Jamais autant avant.`);
+  if (e.kind === "force" && !q.warmup && !already && isRecord(e, w, recordLoads(get(), id)[e.id])) {
+    toast(e.assisted ? `${e.name} : ${loadText(e, w)}. Jamais aussi peu avant.` : `${e.name} : ${kg(w)}. Jamais autant avant.`);
     return true;
   }
   return false;
@@ -147,10 +149,10 @@ export function finishWorkout(id: string): boolean {
     at: end,
     status: "terminee",
     title: "Séance terminée",
-    detail: `${r.name} · ${r.done} séries sur ${r.total} · ${event.type === "terminer" ? "validée en direct" : "déclarée après coup"}`,
+    detail: `${r.name} · ${plural(r.done, "série", "séries")} sur ${r.total} · ${event.type === "terminer" ? "validée en direct" : "déclarée après coup"}`,
   };
   const rec = r.records[0];
-  const text = `${rec ? `${rec.name} : ${kg(rec.weight)}. Tu n'avais jamais mis autant. ` : "C'est fait. "}Comment c'était, en un mot ?`;
+  const text = `${rec ? `${recordLine(exerciseOf(rec.exerciseId, st.exercises), rec.weight)} ` : "C'est fait. "}Comment c'était, en un mot ?`;
   set((x) => ({
     thread: [...x.thread, card, { kind: "coach", id: newId("c"), at: end, text } as ThreadItem],
     suggestions: [

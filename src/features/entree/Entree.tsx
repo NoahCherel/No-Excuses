@@ -2,7 +2,7 @@ import { ChevronLeft, LoaderCircle } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { authApi } from "@/api";
-import { PERSONALITIES, PREVIEW, SPORT_GOALS, TONES } from "@/coach/settings";
+import { PERSONALITIES, preview, SPORT_GOALS, TONES } from "@/coach/settings";
 import { Chips, Options } from "@/components/Choices";
 import { Field } from "@/components/Field";
 import { Contract, HoldToSign } from "@/components/HoldToSign";
@@ -12,7 +12,8 @@ import { Toggle } from "@/components/Toggle";
 import { Button } from "@/components/ui/button";
 import { brand } from "@/config/brand";
 import { capitalize, DAY_LONG, formatDateYear, formatDuration, formatTime } from "@/domain/format";
-import { minutesToTime } from "@/domain/dates";
+import { minutesToTime, timeToMinutes } from "@/domain/dates";
+import { inQuietHours } from "@/domain/reminders";
 import { LEVELS } from "@/domain/progression";
 import type { Weekday } from "@/domain/types";
 import { cn } from "@/lib/utils";
@@ -381,6 +382,7 @@ export function Onboarding() {
     );
   } else {
     q = "Ton coach. Choisis comment il te parle.";
+    const first = minutesToTime(timeOf(o, o.days.slice().sort((a, b) => a - b)[0] ?? 0));
     nextLabel = "Voir mon engagement";
     onNext = () => navigate("/entree/signature");
     body = (
@@ -388,8 +390,8 @@ export function Onboarding() {
         <Options label="Personnalité" items={PERSONALITIES.map(([k, t, d]) => ({ key: k, title: t, detail: d, selected: o.personality === k, onSelect: () => set({ personality: k }) }))} />
         <Chips label="Ton" items={TONES.map(([k, l]) => ({ key: k, label: l }))} value={o.tone} onChange={(t) => set({ tone: t })} />
         <div className="flex flex-col gap-2 rounded-carte bg-surface-2 p-4" aria-live="polite">
-          <span className="libelle">Aperçu · relance de 18 h</span>
-          <span className="affiche text-[28px]">{PREVIEW[o.personality][o.tone]}</span>
+          <span className="libelle">Aperçu · relance de {formatTime(minutesToTime(timeToMinutes(first) - 90))}</span>
+          <span className="affiche text-[28px]">{preview(o.personality, o.tone, { time: first, mondays: { reported: 0, total: 0 } })}</span>
         </div>
       </>
     );
@@ -495,15 +497,21 @@ export function Relances() {
     [0, "Si tu n'as rien dit", "Ta séance commence."],
     [90, "Bilan", "Valide ta séance : 5 secondes."],
   ];
+  // Séance du matin : ce qui tomberait la nuit ne part pas, la veille à 20 h le remplace.
+  const silent = (off: number) => inQuietHours(minutesToTime(T + off), "22:00", "08:00");
+  const shown: [string, string, string][] = [
+    ...(silent(-90) ? ([["20 h", "La veille", "Ton sac est prêt ?"]] as [string, string, string][]) : []),
+    ...rows.filter(([off]) => !silent(off)).map(([off, t, d]) => [formatTime(minutesToTime(T + off)), t, d] as [string, string, string]),
+  ];
   return (
     <Screen className="gap-[18px]">
       <span className="libelle">Relances</span>
       <h1 className="affiche m-0 text-[46px]">Je t'écris avant chaque séance. Rien d'autre.</h1>
       <div className="flex flex-col">
         <span className="pb-1 text-[13px] text-texte-2">Pour une séance à {formatTime(minutesToTime(T))} :</span>
-        {rows.map(([off, t, d]) => (
+        {shown.map(([at, t, d]) => (
           <div key={t} className="flex items-baseline gap-3.5 border-b border-bordure py-2.5">
-            <span className="affiche w-[84px] flex-none text-2xl">{formatTime(minutesToTime(T + off))}</span>
+            <span className="affiche w-[84px] flex-none text-2xl">{at}</span>
             <span className="flex flex-col">
               <span className="font-semibold">{t}</span>
               <span className="text-[13px] text-texte-2">{d}</span>

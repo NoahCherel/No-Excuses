@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { conversations, threadOf, withoutConversation, workoutConv } from "./conversations";
+import { conversations, threadOf, withoutConversation, workoutConv, hasNews } from "./conversations";
 import type { ThreadItem } from "./types";
 
 const thread: ThreadItem[] = [
@@ -31,5 +31,24 @@ describe("conversations avec le coach", () => {
 
   it("supprimer une conversation ne touche ni au suivi ni aux autres", () => {
     expect(withoutConversation(thread, "v1").map((x) => x.id)).toEqual(["c1", "m2", "m3", "a1"]);
+  });
+});
+
+describe("du nouveau depuis la dernière lecture", () => {
+  const seen = { id: "c1", at: thread.find((x) => x.id === "c1")!.at };
+  it("seulement si le coach a écrit après", () => {
+    const coach = { kind: "coach", id: "neuf", at: "2026-11-30T20:00", text: "Alors ?" } as const;
+    const me = { kind: "me", id: "moi", at: "2026-11-30T20:01", text: "Oui" } as const;
+    const last = { id: thread.at(-1)!.id, at: thread.at(-1)!.at };
+    expect(hasNews(thread, last)).toBe(false);
+    expect(hasNews([...thread, me], last)).toBe(false);
+    expect(hasNews([...thread, coach], last)).toBe(true);
+  });
+  it("message lu puis supprimé : la date tranche", () => {
+    const rest = [{ kind: "coach", id: "vieux", at: "2026-01-01T08:00", text: "Avant" } as const];
+    expect(hasNews(rest, seen)).toBe(false);
+  });
+  it("appareil neuf : rien à signaler par défaut", () => {
+    expect(hasNews(thread, null)).toBe(false);
   });
 });

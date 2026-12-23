@@ -4,6 +4,7 @@ import { initialLog } from "./content";
 import { mk } from "./__fixtures__/session";
 import { lighten, parseActions, planActions, type ActionState, type CoachAction } from "./coachActions";
 import type { Session } from "./types";
+import { toggleWarmups } from "./workout";
 
 const t1 = templates[0]!;
 const planFor = (s: Session) => s.plan ?? { templateId: "t1", name: t1.name, items: t1.items.map((i) => ({ ...i })) };
@@ -92,6 +93,10 @@ describe("actions du coach", () => {
     expect(out[0]).toMatchObject({ sets: 3, weightKg: 60 });
     expect(out[2]).toMatchObject({ sets: 3, weightKg: 32.5 });
     expect(lighten([{ exerciseId: "ra", minutes: 15 }], exercises)[0]!.minutes).toBe(10);
+    // Une charge qui devait monter ne monte pas ce jour-là : on allège depuis la dernière tenue.
+    const goal = { kind: "charge", base: 5, sets: 5, reps: 5, weightKg: 100 } as const;
+    expect(lighten([{ exerciseId: "sq", sets: 5, reps: 5, weightKg: 100, previousWeightKg: 97.5, goal }], exercises)).toEqual([{ exerciseId: "sq", sets: 4, reps: 5, weightKg: 97.5 }]);
+    expect(lighten([{ exerciseId: "sq", sets: 3, reps: 5, weightKg: 100, previousWeightKg: 97.5, goal }], exercises)[0]!.weightKg).toBeLessThan(90);
     expect(run([{ type: "lighten", session: "soir" }]).changes[0]!.lines).toHaveLength(6);
   });
 
@@ -156,14 +161,14 @@ describe("actions du coach", () => {
 
   it("crée un exercice et l'utilise dans le même message", () => {
     const r = run([
-      { type: "create_exercise", id: "n1", name: "Curl Zottman", muscle: "Biceps", equipment: "Haltères" },
+      { type: "create_exercise", id: "n1", name: "Curl à la serviette", muscle: "Biceps", equipment: "Haltères" },
       { type: "add_exercise", session: "soir", exercise: "n1", sets: 3, reps: 15, weightKg: 15 },
       { type: "create_exercise", id: "n2", name: "Truc", muscle: "Genou", equipment: "Poulie" },
     ]);
     expect(r.exercises).toHaveLength(1);
-    expect(r.exercises[0]).toMatchObject({ name: "Curl Zottman", muscle: "Biceps", equipment: "Haltères", own: true, kind: "force" });
+    expect(r.exercises[0]).toMatchObject({ name: "Curl à la serviette", muscle: "Biceps", equipment: "Haltères", own: true, kind: "force" });
     expect(r.changes[0]!.session.plan!.items.at(-1)).toMatchObject({ exerciseId: r.exercises[0]!.id, sets: 3, reps: 15, weightKg: 15 });
-    expect(r.changes[0]!.lines).toEqual(["Ajouté : Curl Zottman, 3 × 15 · 15 kg"]);
+    expect(r.changes[0]!.lines).toEqual(["Ajouté : Curl à la serviette, 3 × 15 · 15 kg"]);
     expect(r.rejected).toEqual(["Truc : il me faut son muscle principal et son matériel."]);
   });
 
@@ -249,6 +254,21 @@ describe("actions du coach", () => {
       expect(inGym([{ type: "w_set", weightKg: 999 }]).rejected).toEqual(["Hors limites : il faut une charge entre 0 et 400 kg."]);
       expect(inGym([{ type: "w_rest", seconds: 5 }]).rejected).toEqual(["Un repos dure entre 15 secondes et 10 minutes."]);
       expect(inGym([{ type: "w_set", exercise: "sq", weightKg: 50 }]).rejected).toEqual(["Cet exercice n'est pas dans ta séance."]);
+    });
+
+    it("compte les séries comme à l'écran : l'échauffement ne décale pas les numéros", () => {
+      const warm = toggleWarmups(live, 0, exercises)!;
+      const n = warm.log![0]!.filter((q) => q.warmup).length;
+      expect(n).toBeGreaterThan(0);
+      const act = (actions: CoachAction[]) => run(actions, { sessions: [warm], workout: { sessionId: "live", index: 0 } });
+      const r = act([{ type: "w_set_one", set: 1, weightKg: 62.5 }]);
+      expect(r.workout.session!.log![0]![0]).toEqual(warm.log![0]![0]);
+      expect(r.workout.session!.log![0]![n]!.weightKg).toBe(62.5);
+      expect(r.workout.lines).toEqual(["Développé couché · série 1 modifiée"]);
+      expect(act([{ type: "w_warmup", set: 1 }]).workout.session!.log![0]![n]!.warmup).toBe(true);
+      // Sans numéro : la série en cours, ici le premier échauffement, redevient une série de travail.
+      expect(act([{ type: "w_warmup" }]).workout.session!.log![0]![0]!.warmup).toBeUndefined();
+      expect(act([{ type: "w_set_one", set: 5, weightKg: 50 }]).rejected).toEqual(["Numéro de série invalide pour Développé couché."]);
     });
 
     it("gère série par série, échauffement, superset, ajout et retrait d'exercice en séance", () => {
@@ -359,5 +379,33 @@ describe("actions du coach", () => {
     expect(badW.workout.session).toBeNull();
     expect(badW.workout.lines).toEqual([]);
     expect(badW.rejected).toEqual(["Numéro de série invalide pour Développé couché."]);
+  });
+});
+
+describe("séance allégée : chaque charge baisse vraiment", () => {
+  it("petites charges et exercice assisté compris", () => {
+    const items = [
+      { exerciseId: "dc", sets: 3, reps: 8, weightKg: 10 },
+      { exerciseId: "el", sets: 3, reps: 12, weightKg: 4 },
+      { exerciseId: "tra", sets: 3, reps: 8, weightKg: 30 },
+    ];
+    expect(lighten(items, exercises).map((i) => i.weightKg)).toEqual([7.5, 3, 32.5]);
+  });
+});
+
+describe("séance allégée", () => {
+  it("est marquée allégée, et perd les objectifs du jour", () => {
+    const goal = { kind: "reps", base: 8, sets: 4, reps: 9, repsMax: 10, weightKg: 60 } as const;
+    const plan = { name: "Haut", items: [{ exerciseId: "dc", sets: 4, reps: 9, weightKg: 60, why: "4 × 8 tenues", goal }] };
+    const s = mk({ id: "soir", date: "2026-11-09", plan });
+    const p = planActions([{ type: "lighten", session: "soir" }], { now: "2026-11-09T18:12", sessions: [s], templates: [], program: [], exercises, memoryIds: [], programs: [] }, (x) => x.plan ?? null).changes[0]!.session.plan!;
+    expect(p.light).toBe(true);
+    expect(p.items[0]).toEqual({ exerciseId: "dc", sets: 3, reps: 9, weightKg: 60 });
+  });
+  it("une dose changée par le coach n'est plus l'objectif calculé", () => {
+    const goal = { kind: "charge", base: 8, sets: 4, reps: 8, repsMax: 10, weightKg: 62.5 } as const;
+    const s = mk({ id: "soir", date: "2026-11-09", plan: { name: "Haut", items: [{ exerciseId: "dc", sets: 4, reps: 8, weightKg: 62.5, previousWeightKg: 60, why: "tenu", goal }] } });
+    const p = planActions([{ type: "set_item", session: "soir", exercise: "dc", weightKg: 55 }], { now: "2026-11-09T18:12", sessions: [s], templates: [], program: [], exercises, memoryIds: [], programs: [] }, (x) => x.plan ?? null).changes[0]!.session.plan!;
+    expect(p.items[0]).toEqual({ exerciseId: "dc", sets: 4, reps: 8, weightKg: 55 });
   });
 });

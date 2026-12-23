@@ -6,22 +6,22 @@
 
 **L'app de salle de sport qui ne compte pas tes kilos, mais tes promesses.**
 
-Une PWA iPhone qui te fait tenir tes séances, avec un coach qui te relance, te confronte à tes propres excuses et ajuste ton programme.
+Un projet personnel : une PWA iPhone qui fait tenir les séances prévues, un coach qui relance et ressort tes propres excuses, et un suivi qui dit quoi soulever la prochaine fois.
 
 [![CI](https://github.com/NoahCherel/No-Excuses/actions/workflows/ci.yml/badge.svg)](https://github.com/NoahCherel/No-Excuses/actions/workflows/ci.yml)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-B6FF2E)](LICENSE)
 ![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-hors%20ligne-0B0D0C)
 
-[**Essayer la démo**](https://no-excuses-cyan.vercel.app/?demo=1) · [Déployer sa version](docs/DEPLOIEMENT.md) · [Contribuer](CONTRIBUTING.md)
+[En images](#en-images) · [Fonctionnalités](#fonctionnalités) · [Architecture](#architecture) · [Démo](#la-démo)
 
 <br />
 
 <img src="docs/captures/accueil.png" alt="Accueil : la réplique du coach, l'heure de la séance, les boutons J'y vais, Je reporte, Je n'irai pas, l'assiduité à 83 % et la série de 4 semaines" width="19%" />
 <img src="docs/captures/interpellation.png" alt="Écran d'interpellation : 19 h 30, toujours d'actualité ? Compte à rebours avant la séance" width="19%" />
-<img src="docs/captures/coach.png" alt="Fil du coach : assiduité sur 8 semaines, relance et réponses rapides" width="19%" />
-<img src="docs/captures/seances.png" alt="Séances : la semaine 46 avec trois séances types prévues" width="19%" />
-<img src="docs/captures/historique.png" alt="Historique : assiduité, séances prévues, effectuées, manquées, reportées" width="19%" />
+<img src="docs/captures/coach.png" alt="Fil du coach : la séance du soir proposée, charges ajustées, boutons Accepter et Ajuster" width="19%" />
+<img src="docs/captures/seance.png" alt="Mode séance : développé couché, objectif du jour 4 × 8 à 62,5 kg, deux séries faites sur quatre" width="19%" />
+<img src="docs/captures/recap.png" alt="Récapitulatif : 1 h 06, 20 séries, 7 044 kg de volume et deux charges jamais atteintes avant" width="19%" />
 
 </div>
 
@@ -33,6 +33,26 @@ La plupart des apps de sport mesurent des performances. No Excuses vérifie autr
 - **Reporter coûte quelque chose** : une nouvelle date et une raison, jamais gratuit. Trop de reports, et le coach te ressort tes propres mots.
 - **Répondre prend deux secondes** : « J'y vais », « Je reporte » ou « Je n'irai pas », sans navigation.
 - **Échouer ne ferme pas la porte** : après une série cassée, l'app propose la prochaine séance, sans humiliation.
+
+## En images
+
+<div align="center">
+
+**Construire son physique, sans se perdre dans les chiffres**
+
+<img src="docs/captures/ordinateur-corps.png" alt="Version ordinateur, onglet Corps : séries par muscle avec le repère de dix par semaine, muscles à renforcer, progression du développé couché de 50 à 60 kg" width="90%" />
+
+<br /><br />
+
+<img src="docs/captures/seances.png" alt="Séances : la semaine 46 avec trois séances prévues" width="19%" />
+<img src="docs/captures/programmes.png" alt="Séances types et programmes prêts" width="19%" />
+<img src="docs/captures/exercices.png" alt="Bibliothèque : 307 exercices illustrés, filtrés par muscle et par matériel" width="19%" />
+<img src="docs/captures/corps.png" alt="Corps : muscles travaillés et séries de la semaine" width="19%" />
+<img src="docs/captures/mesures.png" alt="Mesures : courbe de poids sur trois mois" width="19%" />
+
+</div>
+
+*Captures de la démo, avec des données fictives.*
 
 ## Fonctionnalités
 
@@ -48,10 +68,18 @@ La plupart des apps de sport mesurent des performances. No Excuses vérifie autr
 - Douleur, blessure, maladie : reconnues localement, jamais envoyées à l'IA. Réponse : repos, jamais de pression.
 - Personnalité, ton et exigence réglables ; mémoire des habitudes consultable et corrigeable.
 
+**Devenir plus fort**
+- Un objectif par exercice, calculé sur les séances réellement saisies : d'abord des répétitions, puis de la charge. Le poids du corps et le gainage progressent aussi.
+- Stagnation repérée après trois séances sans mieux ; une séance allégée est proposée, jamais imposée.
+- Records de charge, de répétitions et de 1RM estimé, exercice par exercice.
+
 **Le contenu des séances**
-- Bibliothèque de plus de 160 exercices illustrés et animés, séances types, sept programmes prêts selon l'objectif et le niveau.
-- Mode séance : un exercice à la fois, séries préremplies, minuteur de repos, échauffement, supersets, calcul des disques par côté, coach en direct.
-- Progression des charges calculée sur les séances réellement saisies, 1RM estimé, carte des muscles travaillés.
+- Bibliothèque de plus de 300 exercices illustrés et animés, séances types, treize programmes prêts selon l'objectif, le matériel et le niveau.
+- Mode séance : un exercice à la fois, séries préremplies, minuteur de repos, échauffement calculé en un toucher, chrono pour le gainage, supersets, calcul des disques par côté, coach en direct.
+
+**Suivre son physique**
+- Séries par muscle et par semaine, avec un repère de dix, et les muscles à renforcer.
+- Poids et mensurations en courbes, photos avant et après gardées sur l'appareil. Facultatif, sans jugement, jamais envoyé à l'IA.
 
 **Fiable partout**
 - Marche sans l'IA : séances, planning, relances et réponses rapides fonctionnent toujours.
@@ -64,13 +92,13 @@ La plupart des apps de sport mesurent des performances. No Excuses vérifie autr
   <img src="docs/captures/ordinateur.png" alt="Version ordinateur : barre latérale, accueil en deux colonnes avec l'assiduité et les huit dernières semaines" width="90%" />
 </p>
 
-## Essayer
+## La démo
 
-La **[démo en ligne](https://no-excuses-cyan.vercel.app/?demo=1)** tourne entièrement dans le navigateur, avec des données fictives. Elle s'ouvre le lundi 9 novembre 2026 à 18 h 12. La pastille « Démo » en haut de l'écran ouvre un panneau pour changer l'heure simulée, le statut de la séance du jour, la situation (IA indisponible, hors ligne, notifications refusées…) et rejouer les parcours. Code de connexion de démo : `123456`.
+Une [démo](https://no-excuses-cyan.vercel.app/?demo=1) tourne dans le navigateur, avec des données fictives. Elle s'ouvre le lundi 9 novembre 2026 à 18 h 12. La pastille « Démo » ouvre un panneau pour changer l'heure simulée, le statut de la séance du jour ou la situation (IA indisponible, hors ligne, notifications refusées…). Code de connexion : `123456`.
 
 L'app est en français et pensée pour l'iPhone (390 × 844) ; à partir de 1024 px de large, elle passe en version ordinateur.
 
-## Démarrage rapide
+## Lancer le projet en local
 
 Prérequis : Node.js 22.22+ ou 24.15+.
 
@@ -147,7 +175,7 @@ scripts/        secrets, empaquetage des fonctions, icônes
 
 | Document | Contenu |
 |---|---|
-| [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md) | Mettre en service sa propre instance, variables, dépannage |
+| [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md) | Mise en service, variables, dépannage |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Installer, règles du code et du texte, ajouter un exercice, un programme ou une action du coach |
 | [docs/BRIEF.md](docs/BRIEF.md) | Le brief produit d'origine : principes, vocabulaire, statuts et règles de calcul |
 | [docs/HANDOFF.md](docs/HANDOFF.md) | Décisions prises en cours de route, système visuel, état actuel de l'app (§8) |
@@ -156,7 +184,7 @@ scripts/        secrets, empaquetage des fonctions, icônes
 
 ## Contribuer
 
-Les contributions sont bienvenues : correction, exercice, programme, accessibilité, traduction de la doc. Lire [CONTRIBUTING.md](CONTRIBUTING.md) avant d'ouvrir une pull request. Pour une faille de sécurité, suivre [SECURITY.md](SECURITY.md) plutôt qu'une issue publique.
+Les règles du code et du texte sont dans [CONTRIBUTING.md](CONTRIBUTING.md). Pour une faille de sécurité, suivre [SECURITY.md](SECURITY.md) plutôt qu'une issue publique.
 
 ## Hors périmètre
 

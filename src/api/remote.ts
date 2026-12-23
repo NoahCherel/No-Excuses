@@ -1,6 +1,6 @@
 import { localInstant } from "@/domain/dates";
 import { mockSnapshot, type Snapshot } from "./index";
-import { plainRow, profilePatch, rowsToSnapshot, sessionToRow, threadToRow, type ProfileKey, type ProfileState, type RemoteRows } from "./convert";
+import { measureToRow, plainRow, profilePatch, rowsToSnapshot, sessionToRow, threadToRow, type ProfileKey, type ProfileState, type RemoteRows } from "./convert";
 import { COACH_DAILY_LIMIT } from "@/server/coach";
 import { supabase } from "./supabase";
 
@@ -50,6 +50,22 @@ export function onSignedOut(fn: () => void): () => void {
 
 export type LoadResult = { kind: "anonyme" } | { kind: "onboarding"; email: string } | { kind: "ok"; snapshot: Snapshot };
 
+/** Supabase coupe chaque lecture à 1 000 lignes, sans le dire (`max_rows`) : au-delà, il faut lire page par page. */
+const PAGE = 1000;
+
+async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+  const out: T[] = [];
+  for (;;) {
+    const { data, error } = await page(out.length, out.length + PAGE - 1);
+    if (error) throw error;
+    out.push(...(data ?? []));
+    if ((data?.length ?? 0) < PAGE) return out;
+  }
+}
+
+/** La table n'est pas (encore) dans la base : l'app est arrivée avant sa migration. */
+const missingTable = (e: unknown) => ["PGRST205", "42P01"].includes((e as { code?: string } | null)?.code ?? "");
+
 /** Charge le compte : pas de session, onboarding à faire, ou l'état complet. */
 export async function loadAccount(): Promise<LoadResult> {
   const uid = await currentUserId();
@@ -58,21 +74,26 @@ export async function loadAccount(): Promise<LoadResult> {
   const { data: profile, error } = await c.from("profiles").select("*").eq("user_id", uid).maybeSingle();
   if (error) throw error;
   if (!profile || !profile.onboarded) return { kind: "onboarding", email: (await currentEmail()) ?? "" };
-  const [sessions, thread, memories, templates, exercises] = await Promise.all([
-    c.from("sessions").select("data").eq("user_id", uid),
-    c.from("thread_items").select("data").eq("user_id", uid).order("at"),
+  const [sessions, thread, memories, templates, exercises, measures] = await Promise.all([
+    readAll((a, b) => c.from("sessions").select("data").eq("user_id", uid).order("date").order("id").range(a, b)),
+    readAll((a, b) => c.from("thread_items").select("data").eq("user_id", uid).order("at").order("id").range(a, b)),
     c.from("memories").select("data").eq("user_id", uid),
     c.from("templates").select("data, position").eq("user_id", uid),
     c.from("custom_exercises").select("data").eq("user_id", uid),
+    readAll((a, b) => c.from("measurements").select("data").eq("user_id", uid).order("date").order("id").range(a, b)).catch((e: unknown) => {
+      if (missingTable(e)) return [];
+      throw e;
+    }),
   ]);
-  for (const r of [sessions, thread, memories, templates, exercises]) if (r.error) throw r.error;
+  for (const r of [memories, templates, exercises]) if (r.error) throw r.error;
   const rows: RemoteRows = {
     profile,
-    sessions: sessions.data ?? [],
-    thread: thread.data ?? [],
+    sessions,
+    thread,
     memories: memories.data ?? [],
     templates: templates.data ?? [],
     exercises: exercises.data ?? [],
+    measures,
   };
   return { kind: "ok", snapshot: rowsToSnapshot(rows, mockSnapshot(), localInstant()) };
 }
@@ -90,7 +111,7 @@ export async function saveProfile(s: ProfileState, keys: readonly ProfileKey[]) 
   if (error) throw error;
 }
 
-type Table = "sessions" | "thread_items" | "memories" | "templates" | "custom_exercises";
+export type Table = "sessions" | "thread_items" | "memories" | "templates" | "custom_exercises" | "measurements";
 
 export async function upsertRows(table: Table, rows: object[]) {
   if (!rows.length) return;
@@ -112,6 +133,7 @@ export const toRows = {
   memories: plainRow,
   templates: plainRow,
   custom_exercises: plainRow,
+  measurements: measureToRow,
 };
 
 export async function saveSubscription(sub: PushSubscription) {

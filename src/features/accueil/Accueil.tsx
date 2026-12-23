@@ -4,7 +4,8 @@ import { Badge } from "@/components/Badge";
 import { Button } from "@/components/ui/button";
 import { WeekCases } from "@/components/WeekCases";
 import { instantTime } from "@/domain/dates";
-import { capitalize, DAY_LONG, formatDate, formatDateYear, formatPercent, formatPoints, formatTime } from "@/domain/format";
+import { capitalize, DAY_LONG, formatDate, formatDateYear, formatPercent, formatPoints, formatTime, plural } from "@/domain/format";
+import { rateTone } from "@/domain/history";
 import { weekday } from "@/domain/dates";
 import type { Session } from "@/domain/types";
 import { cn } from "@/lib/utils";
@@ -119,11 +120,11 @@ export function Accueil() {
             <div className="order-1 flex rounded-carte border border-bordure bg-surface-1 lg:order-none">
               <button type="button" className="flex flex-[1.25] flex-col gap-0.5 p-4 text-left" onClick={() => navigate("/historique")} aria-label={firstDay || st.attendance8.rate === null ? "Assiduité : rien à mesurer encore. Ouvrir l'historique." : `Assiduité : ${formatPercent(st.attendance8.rate)} sur 8 semaines. Ouvrir l'historique.`}>
                 <span className="libelle">Assiduité</span>
-                <span className={cn("affiche text-[56px] leading-none", !firstDay && reg && TONE_LINE[regTone])}>{firstDay || st.attendance8.rate === null ? "—" : formatPercent(st.attendance8.rate)}</span>
+                <span className={cn("affiche text-[56px] leading-none", !firstDay && st.attendance8.rate !== null && TONE_LINE[rateTone(Math.round(st.attendance8.rate))])}>{firstDay || st.attendance8.rate === null ? "—" : formatPercent(st.attendance8.rate)}</span>
                 <span className="text-[13px] text-texte-2">
                   {firstDay || st.attendance8.rate === null ? "Première semaine : rien à mesurer encore." : `8 semaines${st.trend !== null ? ` · ${formatPoints(st.trend)}` : ""}`}
                 </span>
-                {!firstDay && reg && <Badge icon={regIcon} label={reg.label} tone={regTone} small className="mt-1" />}
+                {!firstDay && reg && <Badge icon={regIcon} label={`${reg.label} · 4 sem.`} tone={regTone} small className="mt-1" />}
               </button>
               <div className="my-4 w-px bg-bordure" />
               <div className="flex flex-1 flex-col gap-0.5 p-4">
@@ -132,11 +133,11 @@ export function Accueil() {
                   <span className="affiche text-[56px] leading-none">{firstDay ? 0 : st.streak}</span>
                   <span className="text-[13px] text-texte-2">{st.streak > 1 ? "semaines" : "semaine"}</span>
                 </span>
-                <span className="text-[13px] text-texte-2">{firstDay ? "Elle commence cette semaine." : `Record : ${Math.max(st.record.weeks, st.streak)} semaines`}</span>
+                <span className="text-[13px] text-texte-2">{firstDay ? "Elle commence cette semaine." : `Record : ${plural(Math.max(st.record.weeks, st.streak), "semaine", "semaines")}`}</span>
                 <span className="text-xs text-texte-2">
                   {firstDay || !st.consecutive.count
                     ? "Aucune séance tenue pour l'instant"
-                    : `${st.consecutive.count} séance${st.consecutive.count > 1 ? "s" : ""} d'affilée`}
+                    : `${plural(st.consecutive.count, "séance", "séances")} d'affilée`}
                 </span>
               </div>
             </div>
@@ -151,7 +152,7 @@ export function Accueil() {
                 <span className="flex items-baseline justify-between">
                   <span className="libelle">8 dernières semaines</span>
                   <span className="text-[13px] text-texte-2">
-                    {st.attendance8.held} tenues sur {st.attendance8.counted}
+                    {plural(st.attendance8.held, "tenue", "tenues")} sur {st.attendance8.counted}
                   </span>
                 </span>
                 <span className="flex gap-2" aria-hidden="true">

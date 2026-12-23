@@ -1,20 +1,21 @@
 import { aiCoach } from "@/coach/ai";
 import { PROGRAMS } from "@/data/programs";
-import { MISSED_REPLIES, mentionsHealth, parseIntent, type Intent, type Suggestion } from "@/coach/intents";
+import { healthSignal, MISSED_REPLIES, mentionsHealth, parseTopic, type Intent, type Suggestion } from "@/coach/intents";
 import { FEEL_WORD, R, type ReplyContext } from "@/coach/replies";
 import { parseActions, planActions, type CoachAction } from "@/domain/coachActions";
 import { threadOf, withoutConversation } from "@/domain/conversations";
-import { dose, estimatedDuration, exerciseNamed, exerciseOf, exercisesLabel, exercisesMentioned, kg } from "@/domain/content";
+import { dose, estimatedDuration, exerciseNamed, exerciseOf, exercisesLabel, exercisesMentioned, kg, withLoad } from "@/domain/content";
+import { currentSession } from "@/domain/today";
 import { addDays, addMinutes, instant, instantDate, instantTime, minutesBetween, weekday } from "@/domain/dates";
 import { excusedReview, excuseEntries } from "@/domain/excuses";
-import { capitalize, DAY_LONG, formatDate, formatDuration, formatTime } from "@/domain/format";
+import { goalText, stallOf } from "@/domain/goals";
+import { capitalize, DAY_LONG, formatDate, formatDuration, formatTime, plural } from "@/domain/format";
 import { moveProgramDay } from "@/domain/program";
-import { lastPerf, roundLoad } from "@/domain/progression";
-import { applyIntensity } from "@/domain/reminders";
-import { reportOptions } from "@/domain/reports";
+import { easierLoad, harderLoad, lastPerf, type History } from "@/domain/progression";
+import { applyIntensity, reminderWhen } from "@/domain/reminders";
 import { focusText } from "@/domain/workout";
 import { statusMeta } from "@/domain/status";
-import type { ConstraintMotive, ExcuseReason, Feel, Memory, PlanItem, Session, ThreadItem, Weekday } from "@/domain/types";
+import type { ConstraintMotive, ExcuseReason, Exercise, Feel, Memory, PlanItem, Session, ThreadItem, Weekday } from "@/domain/types";
 import type { CoachReply, CoachRequest } from "@/server/coach";
 import {
   applyQuiet,
@@ -29,8 +30,8 @@ import {
   useApp,
   type Undo,
 } from "./app";
-import { deriveStats } from "./derived";
-import { currentLevel, installReadyProgram, proposedPlan, updateTemplate } from "./planning";
+import { deriveStats, exerciseHistory, libraryOf } from "./derived";
+import { currentLevel, installReadyProgram, proposedPlan, reportChoices, stalledIn, updateTemplate } from "./planning";
 import { resumeNow } from "./settings";
 import { canPlan, setRestOf, useWorkoutUi } from "./workout";
 
@@ -68,11 +69,11 @@ function card(status: Session["status"], title: string, detail: string, before: 
 let typingTimer: ReturnType<typeof setTimeout> | undefined;
 let revealTimer: ReturnType<typeof setInterval> | undefined;
 
-/** Réponse du coach : indicateur de génération, puis texte affiché progressivement. */
-export function coachSay(text: string, opt: { after?: (ThreadItem | Omit<ThreadItem, "id" | "at">)[]; suggestions?: Suggestion[] } = {}) {
+/** Réponse du coach : indicateur de génération, puis texte affiché progressivement. Hors ligne il se tait, sauf si la santé est en jeu. */
+export function coachSay(text: string, opt: { after?: (ThreadItem | Omit<ThreadItem, "id" | "at">)[]; suggestions?: Suggestion[]; health?: boolean } = {}) {
   clearTimeout(typingTimer);
   clearInterval(revealTimer);
-  if (get().conditions.offline) {
+  if (get().conditions.offline && !opt.health) {
     set({ typing: false, suggestions: null });
     return;
   }
@@ -117,11 +118,15 @@ export function replyContext(): ReplyContext {
     goal: st.goal,
     streak: st.streak,
     pct: st.attendance8.rate === null ? null : Math.round(st.attendance8.rate),
-    next: st.next ? `${DAY_LONG[weekday(st.next.date)]}, ${formatTime(st.next.time)}` : (st.nextLong ?? "rien de prévu").toLowerCase(),
-    mondays: st.mondays,
+    next: (st.nextLong ?? "rien de prévu").toLowerCase(),
+    // Sans lundi au programme, le lundi n'est plus un sujet : rien à déplacer.
+    mondays: s.program.some((p) => p.weekday === 0) ? st.mondays : { reported: 0, total: 0 },
     excuses: { total: last8.length, byReason },
   };
 }
+
+/** Le même jour, la semaine dernière, la réponse était déjà « demain ». */
+const saidTomorrow = (s: Session) => get().sessions.some((x) => x.date === addDays(s.date, -7) && x.status === "reportee" && x.reason === "Report au lendemain");
 
 const dayLabel = (s: Session) => formatDate(s.date);
 
@@ -188,7 +193,8 @@ export function sendDraft() {
   const s = get();
   const text = s.coachDraft.trim();
   if (!text) return;
-  const blocked = !s.conditions.ia || s.conditions.offline || s.conditions.limit;
+  // Douleur, maladie, détresse : traitées dans l'app, donc jamais bloquées, même hors ligne.
+  const blocked = !healthSignal(text) && (!s.conditions.ia || s.conditions.offline || s.conditions.limit);
   push({ kind: "me", text, failed: blocked || undefined } as ThreadItem);
   set({ coachDraft: "" });
   if (!blocked) answerFreeText(text);
@@ -206,24 +212,39 @@ export function retry(itemId: string) {
   answerFreeText(it.text);
 }
 
+/** Répliques du coach qui répondent à une question de santé sans en répéter les mots. */
+const ABOUT_HEALTH = /santé d'abord|c'est fait\. repos|prends soin de toi|douleur, ou juste difficile/i;
+
 /**
  * Les 10 derniers échanges envoyés à l'IA (le message en cours exclu). Un message de santé n'y figure jamais,
  * ni la réponse du coach qui le suit : elle en parlerait.
  */
 function aiHistory(thread: ThreadItem[]) {
   const said = thread.filter((x): x is Extract<ThreadItem, { kind: "coach" | "me" }> => x.kind === "coach" || x.kind === "me");
-  const health = (i: number) => said[i]?.kind === "me" && mentionsHealth(said[i]!.text);
+  const health = (i: number) => !!said[i] && (mentionsHealth(said[i]!.text) || (said[i]!.kind === "coach" && ABOUT_HEALTH.test(said[i]!.text)));
   return said
-    .filter((x, i) => !health(i) && !(x.kind === "coach" && health(i - 1)))
+    .filter((x, i) => !health(i) && !(x.kind === "coach" && said[i - 1]?.kind === "me" && health(i - 1)))
     .slice(-11, -1)
     .map((x) => ({ role: x.kind === "me" ? ("user" as const) : ("assistant" as const), content: x.text }));
 }
 
+/** Message retenu par prudence, en attendant de savoir si c'est une douleur. */
+let doubt: string | null = null;
+
 function answerFreeText(text: string) {
-  const intent = parseIntent(text);
-  // Santé d'abord (CLAUDE.md) : douleur, blessure et maladie ne vont jamais à l'IA.
+  // Santé d'abord (CLAUDE.md) : douleur, blessure et maladie ne vont jamais à l'IA, et le doute se lève ici.
   // Tout le reste du texte libre part vers l'IA quand elle est disponible.
-  if (aiCoach && intent !== "sick" && intent !== "hurt") {
+  const signal = healthSignal(text);
+  doubt = signal === "unsure" ? text : null;
+  if (signal) runIntent(signal);
+  else askCoach(text);
+}
+
+/** L'IA si elle est disponible, sinon les répliques de secours. Le texte ne parle pas de santé. */
+function askCoach(text: string) {
+  const intent = parseTopic(text);
+  const cond = get().conditions;
+  if (aiCoach && cond.ia && !cond.offline && !cond.limit) {
     const s = get();
     set({ typing: true });
     aiCoach
@@ -233,7 +254,7 @@ function answerFreeText(text: string) {
         personality: s.coach.personality,
         tone: s.coach.tone,
         firstName: s.profile.firstName,
-        commitment: s.commitment.text,
+        commitment: safe(s.commitment.text),
         memories: s.memories
           .filter((m) => !mentionsHealth(m.text))
           .slice(0, 15)
@@ -256,10 +277,27 @@ const itemsText = (items: PlanItem[]) => {
   return items.map((i) => `${i.exerciseId} ${dose(i, exerciseOf(i.exerciseId, lib))}${i.note && !mentionsHealth(i.note) ? ` [note: ${i.note}]` : ""}`).join(" ; ");
 };
 
+/** Tractions assistées : le coach doit savoir que la charge soulage. */
+const aid = (e: { assisted?: boolean }) => (e.assisted ? " | sa charge est une aide : moins il y en a, plus c'est dur" : "");
+
+/** Où en est la progression d'un exercice : objectif du jour et raison (des chiffres seulement), stagnation. */
+function progressText(e: Exercise, it: PlanItem | undefined, history: History) {
+  const stalled = stallOf(e, it, history);
+  return `${it?.goal && it.why ? ` | objectif ${goalText(e, it)} (${it.why})` : ""}${stalled ? ` | stagne depuis ${stalled} séances` : ""}`;
+}
+
+/** Texte écrit par la personne (nom de séance, objectif, engagement) : remplacé s'il parle de santé. */
+const safe = (text: string, instead = "") => (mentionsHealth(text) ? instead : text);
+
+/** Un exercice tel que l'IA le connaît : nom et conseil d'un exercice personnel sont aussi écrits à la main. */
+const shared = (e: Exercise): Exercise => (e.own ? { ...e, name: safe(e.name, "Exercice personnel"), tip: safe(e.tip) } : e);
+
 /** Ce que le coach doit connaître pour proposer un changement : séances, programme, historique récent et exercices. */
 export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "sessions" | "templates" | "exercises" | "program" | "programTemplates" | "programs" | "workout" | "profile" | "recent" | "settings"> {
-  const s = get();
+  const st = get();
+  const s = { ...st, exercises: libraryOf(st).map(shared) };
   const day = instantDate(s.now);
+  const history = exerciseHistory(st);
   const f = workoutFocus();
   const playing = f && s.sessions.find((x) => x.id === f.sessionId);
 
@@ -275,11 +313,11 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "s
     return {
       today: `${DAY_LONG[weekday(day)]} ${day}, ${formatTime(instantTime(s.now))}`,
       sessions: [],
-      workout: `${playing.plan?.name}. ${focusText(playing, f.index, s.exercises)}. Contenu : ${itemsText(playing.plan!.items)}`,
+      workout: `${safe(playing.plan?.name ?? "", "Séance")}. ${focusText(playing, f.index, s.exercises)}. Contenu : ${itemsText(playing.plan!.items)}`,
       exercises: relevant.map((e) => {
         const last = lastPerf(s.sessions, s.exercises, e.id, playing.id);
         const detailed = curIds.has(e.id) || mentioned.has(e.id);
-        return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${detailed && e.secondary.length ? ` | sec: ${e.secondary.join(", ")}` : ""}${last ? ` | dernière fois ${last.text}` : ""}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}`;
+        return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${aid(e)}${detailed && e.secondary.length ? ` | sec: ${e.secondary.join(", ")}` : ""}${last ? ` | dernière fois ${last.text}` : ""}${progressText(e, playing.plan!.items.find((i) => i.exerciseId === e.id), history)}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}`;
       }),
     };
   }
@@ -302,7 +340,7 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "s
       ]
         .filter(Boolean)
         .join(" · ");
-      return `${DAY_LONG[weekday(x.date)]} ${x.date} | ${statusMeta(x.status).label}${x.plan?.name ? ` (${x.plan.name})` : ""}${extra ? ` | ${extra}` : ""}`;
+      return `${DAY_LONG[weekday(x.date)]} ${x.date} | ${statusMeta(x.status).label}${x.plan?.name ? ` (${safe(x.plan.name, "Séance")})` : ""}${extra ? ` | ${extra}` : ""}`;
     });
 
   // Conseils complets + secondaires + refKg uniquement pour ses exercices + ceux mentionnés dans le message récent (budget tokens maîtrisé).
@@ -315,18 +353,22 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "s
   ].join(" ");
   const mentioned = new Set(exercisesMentioned(recentText, s.exercises).map((e) => e.id));
   const mine = new Set([...s.templates.flatMap((t) => t.items), ...upcoming.flatMap((x) => proposedPlan(x)?.items ?? [])].map((i) => i.exerciseId));
+  const rank = (e: Exercise) => (mentioned.has(e.id) || mine.has(e.id) ? 0 : e.own ? 1 : 2);
+  // L'objectif de la prochaine séance où l'exercice est prévu.
+  const goals = new Map<string, PlanItem>();
+  for (const x of upcoming) for (const i of canPlan(x.status, !!x.log) ? (proposedPlan(x)?.items ?? []) : []) if (i.goal && !goals.has(i.exerciseId)) goals.set(i.exerciseId, i);
   const tplName = (id?: string) => {
     const t = id ? s.templates.find((x) => x.id === id) : undefined;
-    return t ? ` -> ${t.id} (${t.name})` : "";
+    return t ? ` -> ${t.id} (${safe(t.name, "Séance")})` : "";
   };
 
   return {
     today: `${DAY_LONG[weekday(day)]} ${day}, ${formatTime(instantTime(s.now))}`,
-    profile: `${s.profile.sportGoal} | salle ${s.profile.gym} | niveau ${currentLevel()} | durée ${s.profile.durationMin} min`,
+    profile: `${safe(s.profile.sportGoal, "Autre")} | salle ${s.profile.gym} | niveau ${currentLevel()} | durée ${s.profile.durationMin} min`,
     settings: `exigence ${s.coach.demand}, fréquence ${s.coach.frequency}, silence ${s.notifications.quietFrom}-${s.notifications.quietTo}, intensité ${s.notifications.intensity}, bilan dimanche ${s.notifications.sundayRecap ? "oui" : "non"}`,
     sessions: upcoming.map((x) => {
       const p = proposedPlan(x);
-      return `${x.id} | ${DAY_LONG[weekday(x.date)]} ${x.date} ${formatTime(x.time)} | ${statusMeta(x.status).label} | ${p?.items.length ? `${p.name} : ${itemsText(p.items)}` : "sans contenu"}`;
+      return `${x.id} | ${DAY_LONG[weekday(x.date)]} ${x.date} ${formatTime(x.time)} | ${statusMeta(x.status).label} | ${p?.items.length ? `${safe(p.name, "Séance")} : ${itemsText(p.items)}` : "sans contenu"}`;
     }),
     ...(recent.length ? { recent } : {}),
     program: s.program.map((p) => `${p.weekday} ${DAY_LONG[p.weekday]} ${formatTime(p.time)}`).join(" ; "),
@@ -334,12 +376,13 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "s
       .filter((p) => p.templateId)
       .map((p) => `${p.weekday} ${DAY_LONG[p.weekday]}${tplName(p.templateId)}`)
       .join(" ; ") || undefined,
-    templates: s.templates.map((t) => `${t.id} | ${t.name} : ${itemsText(t.items)}`),
+    templates: s.templates.map((t) => `${t.id} | ${safe(t.name, "Séance")} : ${itemsText(t.items)}`),
     programs: PROGRAMS.map((x) => `${x.id} | ${x.name} | ${x.days.join(", ")} séances par semaine | ${x.pitch}`),
-    exercises: s.exercises.map((e) => {
+    // Ses exercices et ceux dont il parle d'abord, puis ceux qu'il a créés : si la liste devait être coupée, ce serait par la fin.
+    exercises: [...s.exercises].sort((a, b) => rank(a) - rank(b)).map((e) => {
       const detailed = mine.has(e.id) || mentioned.has(e.id);
       const last = detailed ? lastPerf(s.sessions, s.exercises, e.id) : null;
-      return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${last ? ` | dernière fois ${last.text}` : ""}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}${detailed && e.secondary.length ? ` | sec : ${e.secondary.join(", ")}` : ""}${detailed && e.refKg ? ` | ref ${kg(e.refKg)}` : ""}`;
+      return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${aid(e)}${last ? ` | dernière fois ${last.text}` : ""}${progressText(e, goals.get(e.id), history)}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}${detailed && e.secondary.length ? ` | sec : ${e.secondary.join(", ")}` : ""}${detailed && e.refKg ? ` | ref ${kg(e.refKg)}` : ""}`;
     }),
   };
 }
@@ -382,7 +425,7 @@ export function applyReply(reply: CoachReply): void {
       sessions: s.sessions,
       templates: s.templates,
       program: s.program,
-      exercises: s.exercises,
+      exercises: libraryOf(s),
       memoryIds: s.memories.map((m) => m.id),
       programs: PROGRAMS,
       workout: workoutFocus() ?? undefined,
@@ -585,7 +628,7 @@ export function runIntent(intent: Intent): void {
 
     case "report":
       if (!open) break;
-      if ((c!.reportCount ?? 0) >= 2 || !reportOptions(c!, s.sessions).length) {
+      if ((c!.reportCount ?? 0) >= 2 || !reportChoices(c!).length) {
         return coachSay(R.locked, { suggestions: [{ label: "J'y vais", intent: "go2" }, { label: "Je n'irai pas", intent: "nope" }] });
       }
       return coachSay(R.askReason(c!, ctx), {
@@ -601,16 +644,15 @@ export function runIntent(intent: Intent): void {
     case "rr_demain": {
       if (!open) break;
       const reason: ExcuseReason = intent === "rr_fatigue" ? "Fatigue" : intent === "rr_temps" ? "Manque de temps" : "Report au lendemain";
-      const o = reportOptions(c!, s.sessions)[0];
+      const o = reportChoices(c!)[0];
       if (!o || (c!.reportCount ?? 0) >= 2) {
         return coachSay(R.locked, { suggestions: [{ label: "J'y vais", intent: "go2" }, { label: "Je n'irai pas", intent: "nope" }] });
       }
       pendingReport = { reason, to: o };
       const target = `${DAY_LONG[weekday(o.date)]} ${formatTime(o.time)}`;
-      const remindAt = instantTime(addMinutes(instant(o.date, o.time), -90));
       push({ kind: "tally" } as ThreadItem);
       // Dans le fil, la confrontation est le message du coach lui-même, sans modale.
-      return coachSay(R.reportPitch(reason, c!, ctx, target, remindAt), {
+      return coachSay(R.reportPitch(reason, c!, { ...ctx, tomorrowLastWeek: saidTomorrow(c!) }, target, reminderWhen({ ...c!, date: o.date, time: o.time }, s.notifications)), {
         after: [{ kind: "contract" } as ThreadItem],
         suggestions: [
           { label: "J'y vais quand même", intent: "go2" },
@@ -628,7 +670,7 @@ export function runIntent(intent: Intent): void {
       if (!created) break;
       pendingReport = null;
       card("reportee", "Séance reportée", `${dayLabel(c!)} vers ${formatDate(p.to.date)}, ${formatTime(p.to.time)} · Raison : ${p.reason}`, before);
-      return coachSay(R.reported(created, instantTime(addMinutes(instant(created.date, created.time), -90))));
+      return coachSay(R.reported(created, reminderWhen(created, get().notifications)));
     }
 
     case "nope":
@@ -643,15 +685,42 @@ export function runIntent(intent: Intent): void {
 
     case "sick":
     case "hurt": {
-      if (!open) return coachSay(R.healthNothingToCancel);
+      if (!open) return coachSay(R.healthNothingToCancel, { health: true });
       pendingMotive = intent === "sick" ? "Maladie" : "Blessure";
-      return coachSay(intent === "sick" ? R.sick : R.hurt, {
+      return coachSay(intent === "sick" ? R.sick(c!) : R.hurt, {
+        health: true,
         suggestions: [
           { label: "Oui, marque-la excusée", intent: "excuse_ok" },
           { label: "Non, laisse-la comme ça", intent: "keep" },
         ],
       });
     }
+
+    case "unsure":
+      return coachSay(R.unsure, {
+        health: true,
+        suggestions: [
+          { label: "Ça fait mal", intent: "hurt" },
+          { label: "Je suis malade", intent: "sick" },
+          { label: "Non, juste difficile", intent: "not_health" },
+        ],
+      });
+
+    case "not_health": {
+      const text = doubt;
+      doubt = null;
+      if (!text) break;
+      return askCoach(text);
+    }
+
+    case "distress":
+      return coachSay(R.distress, {
+        health: true,
+        suggestions: [
+          { label: "Mettre en pause", intent: "pause" },
+          { label: "Pas maintenant", intent: "keep" },
+        ],
+      });
 
     case "excuse_ok":
     case "excuse_force": {
@@ -660,6 +729,7 @@ export function runIntent(intent: Intent): void {
       // À partir de la troisième excusée en 30 jours : précisions et proposition de pause, jamais de pression.
       if (review.needsDetails && intent === "excuse_ok") {
         return coachSay(R.thirdExcused(review.rank), {
+          health: true,
           suggestions: [
             { label: "Marque-la excusée quand même", intent: "excuse_force" },
             { label: "Mettre en pause", intent: "pause" },
@@ -671,7 +741,7 @@ export function runIntent(intent: Intent): void {
       if (done && review.needsDetails) set((x) => ({ sessions: x.sessions.map((y) => (y.id === done.id ? { ...y, flagged: true } : y)) }));
       card("excusee", "Séance excusée", `${dayLabel(c!)} · Motif : ${pendingMotive.toLowerCase()}`, before);
       const after = deriveStats(get());
-      return coachSay(R.excused(after.streak, after.next ? `${DAY_LONG[weekday(after.next.date)]}, ${formatTime(after.next.time)}` : ctx.next));
+      return coachSay(R.excused(after.streak, after.nextLong?.toLowerCase() ?? null));
     }
 
     case "pause":
@@ -754,7 +824,7 @@ export function runIntent(intent: Intent): void {
       const reason: ExcuseReason = intent === "r_fatigue" ? "Fatigue" : intent === "r_temps" ? "Manque de temps" : "Manque de motivation";
       applyQuiet(m.id, { type: "donner_raison", reason });
       const mem = { kind: "memory", text: `${capitalize(formatDate(m.date))} manquée : ${reason.toLowerCase()}` } as ThreadItem;
-      if (weekday(m.date) === 0) {
+      if (weekday(m.date) === 0 && s.program.some((p) => p.weekday === 0)) {
         const mondays = s.sessions
           .filter((x) => weekday(x.date) === 0 && !x.reportedFrom && !x.extra && ["terminee", "reportee", "manquee", "abandonnee"].includes(x.status))
           .sort((a, b) => a.date.localeCompare(b.date))
@@ -770,7 +840,7 @@ export function runIntent(intent: Intent): void {
       return coachSay(R.status(ctx));
 
     case "plan":
-      return coachSay(R.planPitch(ctx), { after: ctx.mondays.reported >= 2 && s.program.some((p) => p.weekday === 0) ? [proposal(0, 1)] : [] });
+      return coachSay(R.planPitch(ctx), { after: ctx.mondays.reported >= 2 ? [proposal(0, 1)] : [] });
 
     case "plan_today":
       return planToday();
@@ -784,11 +854,11 @@ export function runIntent(intent: Intent): void {
       // Sans IA : l'exercice nommé dans la question, sinon celui à l'écran pendant la séance.
       const asked = intent === "explain" ? exerciseNamed(lastMine(), s.exercises) : null;
       if (!it && !asked) return coachSay(intent === "explain" ? R.explainNowhere : R.harderNowhere);
-      const e = asked ?? exerciseOf(it!.exerciseId, s.exercises);
+      const e = asked ?? exerciseOf(it!.exerciseId, libraryOf(s));
       if (intent === "explain") return coachSay(R.explainHere(e.name, e.tip || "Mouvement contrôlé, amplitude complète.", [e.muscle, ...e.secondary].join(", ").toLowerCase()));
       if (!it) return coachSay(R.harderNowhere);
       const w = it.weightKg ?? 0;
-      return applyReply({ text: "Un cran de plus sur les séries qui restent. Tu me dis.", actions: [w ? { type: "w_set", weightKg: w + (e.equipment === "Haltères" || w < 10 ? 1 : 2.5) } : { type: "w_set", reps: (it.reps ?? 10) + 2 }] });
+      return applyReply({ text: "Un cran de plus sur les séries qui restent. Tu me dis.", actions: [w ? { type: "w_set", weightKg: harderLoad(e, w) } : { type: "w_set", reps: (it.reps ?? 10) + 2 }] });
     }
 
     case "lighten": {
@@ -796,7 +866,8 @@ export function runIntent(intent: Intent): void {
       const it = f && s.sessions.find((x) => x.id === f.sessionId)?.plan?.items[f.index];
       if (it) {
         const w = it.weightKg ?? 0;
-        return applyReply({ text: "Allégé sur les séries qui restent. Le mouvement d'abord.", actions: [w ? { type: "w_set", weightKg: roundLoad(w * 0.9) } : { type: "w_set", reps: Math.max(1, (it.reps ?? 10) - 2) }] });
+        const e = exerciseOf(it.exerciseId, libraryOf(s));
+        return applyReply({ text: "Allégé sur les séries qui restent. Le mouvement d'abord.", actions: [w ? { type: "w_set", weightKg: easierLoad(e, w, 10) } : { type: "w_set", reps: Math.max(1, (it.reps ?? 10) - 2) }] });
       }
       const target = editableSession();
       if (!target || !proposedPlan(target)?.items.length) return coachSay(R.nothingToEdit);
@@ -825,15 +896,23 @@ export function runIntent(intent: Intent): void {
 /** « Je fais quoi ce soir ? » : le coach présente la séance du jour, avec ses ajustements. */
 function planToday() {
   const st = get();
-  const c = st.sessions.find((x) => x.date === st.now.slice(0, 10) && x.status !== "reportee");
+  const c = currentSession(st.sessions, st.now.slice(0, 10));
   if (!c || !canPlan(c.status, !!c.log)) return coachSay("Rien à préparer aujourd'hui. Ta séance du jour est déjà réglée.");
   const p = proposedPlan(c);
   if (!p) return coachSay("Pas de séance type pour ce jour. Choisis-en une dans Séances, ou viens comme tu es : ça comptera.");
-  const adj = p.items.find((i) => i.why);
+  // Un cran de charge s'annonce avant une répétition de plus.
+  const adj = p.items.find((i) => i.goal?.kind === "charge") ?? p.items.find((i) => i.goal?.kind === "reps" || i.goal?.kind === "duree");
   const e = adj && exerciseOf(adj.exerciseId, st.exercises);
+  const stalled = stalledIn(c);
   coachSay(
     `${p.name}. ${exercisesLabel(p.items.length)}, environ ${estimatedDuration(p.items, st.exercises)}. ${
-      adj && e ? `${e.name} à ${kg(adj.weightKg!)} : ${adj.why}.` : "Rien de neuf : la même, proprement."
+      stalled.length
+        ? `${stalled.length} exercices stagnent : je te propose de l'alléger. Tu en dis quoi ?`
+        : adj && e
+          ? adj.goal!.kind === "charge"
+            ? `${e.name} ${withLoad(e, adj.weightKg!)} : ${adj.why}.`
+            : `${e.name}, objectif ${goalText(e, adj)} : ${adj.why}.`
+          : "Rien de neuf : la même, proprement."
     }`,
     { after: [{ kind: "plan", sessionId: c.id } as ThreadItem] },
   );
@@ -848,7 +927,7 @@ function proposal(from: Weekday, to: Weekday): ThreadItem {
     id: newId("p"),
     at: s.now,
     title: `Déplacer le ${DAY_LONG[from]} au ${DAY_LONG[to]}`,
-    body: `${capitalize(DAY_LONG[to]!)}, ${formatTime(t)}, pour toutes les séances à venir. Objectif inchangé : ${goal} séances par semaine.`,
+    body: `${capitalize(DAY_LONG[to]!)}, ${formatTime(t)}, pour toutes les séances à venir. Objectif inchangé : ${plural(goal, "séance", "séances")} par semaine.`,
     change: { from, to },
   };
 }

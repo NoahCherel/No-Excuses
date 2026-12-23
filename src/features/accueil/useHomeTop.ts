@@ -78,8 +78,8 @@ export function useHomeTop(st: Stats): HomeTop {
     goal: st.goal,
   });
   const gym = profile.gym;
-  const nextFig = shortNext(st.next, program[0] ? `${DAY_SHORT[program[0].weekday]} ${formatTime(program[0].time)}` : "—");
-  const nextIn = st.next ? countdown(minutesBetween(now, instant(st.next.date, st.next.time))) : "la semaine prochaine";
+  const nextFig = shortNext(st.upcoming, "—");
+  const nextIn = st.upcoming ? countdown(minutesBetween(now, instant(st.upcoming.date, st.upcoming.time))) : "rien de prévu";
   const nextLong = st.nextLong ?? "Rien de prévu";
   const nextDay = st.nextDay ?? "lundi";
   const add = { label: "Ajouter une séance de rattrapage", run: () => openSheet({ kind: "ajout" }) };
@@ -92,12 +92,12 @@ export function useHomeTop(st: Stats): HomeTop {
   switch (mode) {
     case "prevue": {
       const s = c!;
-      const phase = reminderPhase(s, now);
+      const phase = reminderPhase(s, now, profile.durationMin);
       const calm = phase === 0 || (!!s.extra && phase <= 1);
       const diff = minutesBetween(now, instant(s.date, s.time));
       top = {
         badge: calm ? statusBadge(s) : { icon: Circle, label: `Prévue · relance${s.pendingSync ? " · à synchroniser" : ""}`, tone: "tension" },
-        line: plannedLine(s, phase, now, st.mondays),
+        line: plannedLine(s, phase, now, st.mondays, profile.durationMin),
         tone: calm ? "accent" : "tension",
         figure: formatTime(s.time),
         caption: `${countdown(diff)} · ${gym}`,

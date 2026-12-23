@@ -17,6 +17,7 @@ import {
 } from "@/features/seances/SeancesSheets";
 import { ContentSheet, PickTemplateSheet } from "@/features/workout/ContentSheets";
 import { CasierSheet } from "@/features/historique/BilanHebdo";
+import { MeasureSheet, MeasuresSheet, PhotoAddSheet, PhotosCompareSheet, PhotoSheet, PhotosSheet } from "@/features/historique/PhysiqueSheets";
 import { EngageSheet, MemoryEditSheet, PauseSheet } from "@/features/parametres/ParametresSheets";
 import type { SheetState } from "@/store/app";
 
@@ -43,4 +44,10 @@ export const extraSheets: Record<string, ComponentType<{ sheet: SheetState }>> =
   memEdit: MemoryEditSheet,
   engage: EngageSheet,
   pause: PauseSheet,
+  mesure: MeasureSheet,
+  mesures: MeasuresSheet,
+  photo: PhotoAddSheet,
+  photos: PhotosSheet,
+  photoVue: PhotoSheet,
+  photosCompare: PhotosCompareSheet,
 };

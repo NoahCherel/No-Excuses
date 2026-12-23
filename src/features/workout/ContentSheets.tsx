@@ -5,8 +5,10 @@ import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { adjustmentNotes, dose, estimatedDuration, exerciseOf, exercisesLabel, planState, recap } from "@/domain/content";
+import { plural } from "@/domain/format";
+import { goalTag, stalledText } from "@/domain/goals";
 import { closeSheet, openSheet, sessionById, useApp, type SheetState } from "@/store/app";
-import { proposedPlan, renameSession, templateFromSession } from "@/store/planning";
+import { lightenSession, proposedPlan, renameSession, stalledIn, templateFromSession } from "@/store/planning";
 import { lastPerf } from "@/domain/progression";
 import { acceptPlan, canPlan, prepareWorkout, useTemplate } from "@/store/workout";
 import { templateSummary } from "../seances/Templates";
@@ -43,7 +45,7 @@ export function ContentSheet({ sheet }: { sheet: SheetState }) {
     return (
       <Sheet open onClose={closeSheet} title={p.name}>
         <p className="m-0 text-[15px] text-texte-2">
-          {r.done} séries faites sur {r.total}
+          {plural(r.done, "série faite", "séries faites")} sur {r.total}
         </p>
         <Rows rows={r.items.map((x) => ({ k: x.exercise.name, v: x.summary }))} />
         <Button variant="tertiary" onClick={() => templateFromSession(s.id)}>
@@ -75,10 +77,11 @@ export function ContentSheet({ sheet }: { sheet: SheetState }) {
     );
   }
   const notes = adjustmentNotes(p, library);
+  const stalled = stalledIn(s);
   return (
     <Sheet open onClose={closeSheet} title={p.name}>
       <p className="m-0 text-[15px] text-texte-2">
-        {planState(p)} · {exercisesLabel(p.items.length)} · environ {estimatedDuration(p.items, library)}
+        {planState(p)}{p.light ? " · allégée" : ""} · {exercisesLabel(p.items.length)} · environ {estimatedDuration(p.items, library)}
       </p>
       {editable && (
         <div className="flex flex-col gap-1.5">
@@ -104,7 +107,7 @@ export function ContentSheet({ sheet }: { sheet: SheetState }) {
             return {
               key: `${i.exerciseId}-${k}`,
               title: e.name,
-              detail: `${dose(i, e)}${i.previousWeightKg != null ? " · ajusté sur tes dernières séances" : ""}${last ? ` · dernière fois ${last.text}` : ""}`,
+              detail: `${dose(i, e)}${goalTag(e, i) ? ` · ${goalTag(e, i)}` : ""}${last ? ` · dernière fois ${last.text}` : ""}`,
               media: <ExerciseMedia exercise={e} width={60} />,
               onSelect: () => openSheet({ kind: "itemEdit", target: { kind: "session", id: s.id }, index: k }),
             };
@@ -114,6 +117,16 @@ export function ContentSheet({ sheet }: { sheet: SheetState }) {
         <Rows rows={p.items.map((i) => ({ k: exerciseOf(i.exerciseId, library).name, v: dose(i, exerciseOf(i.exerciseId, library)) }))} />
       )}
       {notes.length > 0 && <Note>{notes.join(" ")}</Note>}
+      {stalled.length > 0 && (
+        <div className="flex flex-col gap-2.5 rounded-carte border border-tension p-4">
+          <p className="m-0 text-[15px]">
+            {stalledText(stalled)} Une séance plus légère aide à repartir. Tu décides.
+          </p>
+          <Button variant="secondary" onClick={() => lightenSession(s.id)}>
+            Alléger cette séance
+          </Button>
+        </div>
+      )}
       {editable && (
         <div className="flex flex-col gap-2">
           {s.status === "en_cours" && p.items.length > 0 && (

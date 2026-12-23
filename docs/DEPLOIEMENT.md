@@ -60,7 +60,7 @@ Copier `.env.example` en `.env.local` et renseigner l'URL du projet et sa clé p
 ```bash
 npx supabase login
 npx supabase link --project-ref <ref-du-projet>
-npx supabase db push                                   # tables, sécurité, cron
+npx supabase db push --remote                               # tables, sécurité, cron
 npx supabase secrets set --env-file supabase/functions/.env
 npm run deploy:functions                               # tick (relances) et coach (IA)
 ```
@@ -79,7 +79,7 @@ Ouvrir le site dans Safari, Partager, « Sur l'écran d'accueil ». Ouvrir l'ic�
 
 ## Mettre à jour
 
-Un push sur `main` redéploie le site. Les fonctions serveur ne suivent pas : après un changement dans `src/server/`, `src/domain/` ou `supabase/functions/`, relancer `npm run deploy:functions`. Une nouvelle migration dans `supabase/migrations/` part avec `npx supabase db push`.
+Un push sur `main` redéploie le site. Les fonctions serveur ne suivent pas : après un changement dans `src/server/`, `src/domain/` ou `supabase/functions/`, relancer `npm run deploy:functions`. Une nouvelle migration dans `supabase/migrations/` part avec `npx supabase db push --remote`.
 
 Changer de modèle d'IA ne demande aucun redéploiement :
 

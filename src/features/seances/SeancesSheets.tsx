@@ -2,14 +2,17 @@ import { useState } from "react";
 import { Chips, Note, Options, Rows } from "@/components/Choices";
 import { BodyMap, ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { Field } from "@/components/Field";
+import { useChunks } from "@/components/MoreList";
 import { Stepper } from "@/components/Stepper";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
-import { EQUIPMENTS, exerciseOf, exercisesLabel, kg, moveItem, MUSCLES } from "@/domain/content";
+import { bumpLoad, EQUIPMENTS, exerciseOf, exercisesLabel, kg, loadText, moveItem, MUSCLES, searchExercises, takesLoad, typedLoad } from "@/domain/content";
 import { addDays, instant, instantDate, minutesBetween, minutesToTime, timeToMinutes, weekday, weekStart } from "@/domain/dates";
-import { capitalize, DAY_LONG, endDot, formatDate, formatDuration, formatTime } from "@/domain/format";
+import { capitalize, DAY_LONG, endDot, formatDate, formatDuration, formatTime, plural } from "@/domain/format";
+import { goalNext, goalText, redose } from "@/domain/goals";
 import { lastPerf } from "@/domain/progression";
 import { statusMeta } from "@/domain/status";
+import { suggestedTime } from "@/domain/today";
 import type { Exercise, HourMinute, Intensity, PlanItem, Weekday } from "@/domain/types";
 import { addExtra, askConfirm, closeSheet, logDoneExtra, openSheet, sessionById, toast, useApp, type SheetState } from "@/store/app";
 import {
@@ -30,6 +33,8 @@ import {
   weekView,
   type ItemsTarget,
 } from "@/store/planning";
+import { libraryOf } from "@/store/derived";
+import { ExerciseProgress, StepChips } from "./ExerciseProgress";
 import { templateSummary } from "./Templates";
 
 const step30 = (t: HourMinute, d: number) => minutesToTime(Math.max(360, Math.min(1380, timeToMinutes(t) + d)));
@@ -139,12 +144,17 @@ export function MoveAllSheet({ sheet }: { sheet: SheetState }) {
 /** Séance exceptionnelle sur un jour précis (depuis le calendrier). */
 export function AddDaySheet({ sheet }: { sheet: SheetState }) {
   const date = sheet.date as string;
-  const [time, setTime] = useState<HourMinute>(weekday(date) >= 5 ? "10:00" : "19:30");
+  const now = useApp((s) => s.now);
+  const [time, setTime] = useState<HourMinute>(() => suggestedTime(date, now) ?? "23:00");
+  const past = instant(date, time) <= now;
   return (
     <Sheet open onClose={closeSheet} title="Séance exceptionnelle">
       <p className="m-0 text-[15px] text-texte-2">{capitalize(formatDate(date))}. Elle compte comme une séance prévue.</p>
       <Stepper label="Heure" value={formatTime(time)} onMinus={() => setTime(step30(time, -30))} onPlus={() => setTime(step30(time, 30))} minusLabel="30 minutes plus tôt" plusLabel="30 minutes plus tard" />
-      <Button onClick={() => addExtra(date, time)}>Ajouter la séance</Button>
+      {past && <Note>Cette heure est déjà passée. Choisis plus tard.</Note>}
+      <Button disabled={past} onClick={() => addExtra(date, time)}>
+        Ajouter la séance
+      </Button>
     </Sheet>
   );
 }
@@ -246,7 +256,7 @@ export function ProgramSheet() {
         <Note>Aucun jour coché : plus de programme, plus de séances.</Note>
       ) : n !== goal ? (
         <Note>
-          Programme : {n} jours. Objectif : {goal} séances. Je te demanderai lequel ajuster.
+          Programme : {plural(n, "jour", "jours")}. Objectif : {plural(goal, "séance", "séances")}. Je te demanderai lequel ajuster.
         </Note>
       ) : null}
       <Button onClick={() => saveProgram(days, dur, tpls)}>Enregistrer le programme</Button>
@@ -264,7 +274,7 @@ export function MismatchSheet() {
   return (
     <Sheet open onClose={closeSheet} title="Programme et objectif ne collent plus.">
       <p className="m-0 text-[15px] text-texte-2">
-        Programme : {n} jours. Objectif : {g} séances par semaine. Lequel j'ajuste ?
+        Programme : {plural(n, "jour", "jours")}. Objectif : {plural(g, "séance", "séances")} par semaine. Lequel j'ajuste ?
       </p>
       <Options
         label="Ton choix"
@@ -299,7 +309,7 @@ export function MismatchSheet() {
 export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
   const target = sheet.target as ItemsTarget;
   const index = sheet.index as number;
-  const library = useApp((s) => s.exercises);
+  const library = useApp(libraryOf);
   useApp((s) => s.templates);
   const sessions = useApp((s) => s.sessions);
   const items = itemsOf(target);
@@ -310,7 +320,7 @@ export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
   const up = (p: Partial<PlanItem>) =>
     putItems(
       target,
-      items.map((v, j) => (j === index ? { ...v, ...p, ...(p.weightKg !== undefined ? { previousWeightKg: undefined, why: undefined } : {}) } : v)),
+      items.map((v, j) => (j === index ? redose(v, p) : v)),
     );
   const reorder = (dir: -1 | 1) => {
     putItems(target, moveItem(items, index, dir));
@@ -364,14 +374,16 @@ export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
                   onMinus={() => up({ reps: Math.max(1, (it.reps ?? 10) - 1) })}
                   onPlus={() => up({ reps: Math.min(30, (it.reps ?? 10) + 1) })}
                 />
-                <Stepper
-                  label="Charge"
-                  value={it.weightKg ? kg(it.weightKg) : "Poids du corps"}
-                  raw={it.weightKg ?? 0}
-                  onType={(n) => up({ weightKg: Math.min(300, Math.max(0, Math.round(n * 4) / 4)) })}
-                  onMinus={() => up({ weightKg: Math.max(0, (it.weightKg ?? 0) - 2.5) })}
-                  onPlus={() => up({ weightKg: Math.min(300, (it.weightKg ?? 0) + 2.5) })}
-                />
+                {takesLoad(e) && (
+                  <Stepper
+                    label={e.assisted ? "Aide" : "Charge"}
+                    value={it.weightKg ? kg(it.weightKg) : capitalize(loadText(e, 0))}
+                    raw={it.weightKg ?? 0}
+                    onType={(n) => up({ weightKg: typedLoad(n) })}
+                    onMinus={() => up({ weightKg: bumpLoad(e, it.weightKg ?? 0, -1) })}
+                    onPlus={() => up({ weightKg: bumpLoad(e, it.weightKg ?? 0, 1) })}
+                  />
+                )}
               </>
             )}
           </>
@@ -385,6 +397,12 @@ export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
           />
         )}
       </div>
+      {takesLoad(e) && <StepChips exercise={e} weightKg={it.weightKg ?? 0} />}
+      {it.goal && it.why && (
+        <Note>
+          Objectif : {goalText(e, it)}. {it.why}. {goalNext(it)}
+        </Note>
+      )}
       {last && <Note>Dernière fois : {last.text}, {endDot(formatDate(last.date))}</Note>}
       <Note>{e.tip}</Note>
       {items.length > 1 && (
@@ -419,19 +437,21 @@ export function ExercisePickSheet({ sheet }: { sheet: SheetState }) {
   const library = useApp((s) => s.exercises);
   const [muscle, setMuscle] = useState<Exercise["muscle"] | null>(null);
   const [q, setQ] = useState("");
-  const query = q.trim().toLowerCase();
-  const list = library.filter((e) => (!muscle || e.muscle === muscle) && (!query || e.name.toLowerCase().includes(query)));
+  const list = searchExercises(library, q).filter((e) => !muscle || e.muscle === muscle);
+  const { shown, more } = useChunks(list, `${q}|${muscle}`);
+  const inIt = new Set(itemsOf(target).map((i) => i.exerciseId));
   const back = () => (target.kind === "session" ? openSheet({ kind: "contenu", id: target.id }) : closeSheet());
   return (
     <Sheet open onClose={closeSheet} title="Ajouter un exercice">
       <input className="field" type="search" aria-label="Chercher un exercice" placeholder="Chercher un exercice" value={q} onChange={(e) => setQ(e.target.value)} />
-      <Chips small label="Muscle" items={[{ key: null, label: "Tous" }, ...MUSCLES.map((m) => ({ key: m, label: m }))]} value={muscle} onChange={(v) => setMuscle(v as Exercise["muscle"] | null)} />
+      <Chips small line label="Muscle" items={[{ key: null, label: "Tous" }, ...MUSCLES.map((m) => ({ key: m, label: m }))]} value={muscle} onChange={(v) => setMuscle(v as Exercise["muscle"] | null)} />
       <Options
         label={exercisesLabel(list.length)}
-        items={list.map((e) => ({
+        items={shown.map((e) => ({
           key: e.id,
           title: e.name,
-          detail: `${e.muscle} · ${e.equipment}`,
+          detail: `${e.muscle} · ${e.equipment}${inIt.has(e.id) ? " · Déjà dans la séance" : ""}`,
+          disabled: inIt.has(e.id),
           media: <ExerciseMedia exercise={e} width={60} />,
           onSelect: () => {
             addExerciseTo(target, e);
@@ -439,6 +459,7 @@ export function ExercisePickSheet({ sheet }: { sheet: SheetState }) {
           },
         }))}
       />
+      {more}
       {!list.length && <span className="py-2">Rien à ce nom. Crée-le : il sera à toi.</span>}
       <Button variant="secondary" onClick={() => openSheet({ kind: "exoNew", name: q.trim(), muscle: muscle ?? "Pectoraux", equipment: "Haltères" })}>
         Créer un exercice
@@ -450,9 +471,9 @@ export function ExercisePickSheet({ sheet }: { sheet: SheetState }) {
   );
 }
 
-/** Fiche d'un exercice : démonstration, carte du corps, consigne en étapes. */
+/** Fiche d'un exercice : démonstration, carte du corps, consigne en étapes, records et séances. */
 export function ExerciseSheet({ sheet }: { sheet: SheetState }) {
-  const library = useApp((s) => s.exercises);
+  const library = useApp(libraryOf);
   const templates = useApp((s) => s.templates);
   const e = exerciseOf(sheet.exerciseId as string, library);
   const inTemplates = templates.filter((t) => t.items.some((i) => i.exerciseId === e.id)).map((t) => t.name);
@@ -496,6 +517,8 @@ export function ExerciseSheet({ sheet }: { sheet: SheetState }) {
           ))}
         </ol>
       </div>
+      <ExerciseProgress exercise={e} />
+      {takesLoad(e) && <StepChips exercise={e} weightKg={Infinity} />}
       <Rows rows={[{ k: "Dans tes séances types", v: inTemplates.length ? inTemplates.join(", ") : "Aucune" }]} />
       <Button onClick={() => openSheet({ kind: "exoToTpl", exerciseId: e.id })}>Ajouter à une séance type</Button>
       {e.own && (

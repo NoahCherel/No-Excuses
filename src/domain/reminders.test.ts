@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { notificationSettings } from "@/data/mock";
 import { mk } from "./__fixtures__/session";
-import { applyIntensity, canSend, inQuietHours, intensityOf, overDailyMax, sentReminders } from "./reminders";
+import { applyIntensity, canSend, inQuietHours, intensityOf, overDailyMax, reminderWhen, sentReminders, shiftStep } from "./reminders";
 import type { NotificationSettings } from "./types";
 
 const settings = (p: Partial<NotificationSettings> = {}): NotificationSettings => ({ ...structuredClone(notificationSettings), ...p });
@@ -77,5 +77,41 @@ describe("intensité", () => {
   it("signale un scénario qui dépasse la fréquence maximale", () => {
     expect(overDailyMax(settings({ maxPerDay: 4 }))).toBe(true);
     expect(overDailyMax(settings())).toBe(false);
+  });
+});
+
+describe("les relances suivent la durée de la séance", () => {
+  const long = (min: number) => ({ ...ctx(), durationMin: min });
+
+  it("séance de 2 h : « c'est fait ? » part quand elle passe À valider, pas une heure avant", () => {
+    const s = mk({ status: "a_valider", answeredAt: "2026-11-09T18:30" });
+    expect(sentReminders(s, "2026-11-09T22:01", { ...ctx({ quietFrom: "23:00" }), durationMin: 120 }).at(-1)).toEqual({ key: "bilan", at: "2026-11-09T22:00" });
+    expect(sentReminders(s, "2026-11-09T21:05", long(60)).at(-1)).toEqual({ key: "bilan", at: "2026-11-09T21:00" });
+  });
+
+  it("séance de 30 min : la dernière relance part avant qu'elle soit manquée", () => {
+    expect(sentReminders(mk(), "2026-11-09T20:05", long(30)).at(-1)).toEqual({ key: "derniere", at: "2026-11-09T20:00" });
+  });
+
+  it("dit quand la relance d'une séance partira : à 18 h, la veille, ou jamais", () => {
+    expect(reminderWhen(mk(), settings())).toBe("à 18 h");
+    expect(reminderWhen(mk({ time: "07:00" }), settings())).toBe("la veille à 20 h");
+    expect(reminderWhen(mk(), settings({ enabled: false }))).toBeNull();
+    expect(reminderWhen(mk(), settings({ permission: "denied" }))).toBeNull();
+    expect(reminderWhen(mk(), settings({ mutedWeekdays: [0] }))).toBeNull();
+  });
+});
+
+describe("déplacer une relance sur la frise", () => {
+  const step = (key: string) => settings().scenario.find((r) => r.key === key)!;
+  it("par quart d'heure, de T - 2 h à T + 2 h", () => {
+    expect(shiftStep(step("rappel"), 15, 60)).toBe(-75);
+    expect(shiftStep({ ...step("rappel"), offsetMin: -120 }, -15, 60)).toBe(-120);
+  });
+
+  it("le bilan jamais avant que la séance soit à valider, la dernière jamais après", () => {
+    expect(shiftStep(step("bilan"), -15, 120)).toBe(150);
+    expect(shiftStep(step("bilan"), 15, 120)).toBe(165);
+    expect(shiftStep(step("derniere"), 15, 60)).toBe(60);
   });
 });

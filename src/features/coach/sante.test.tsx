@@ -3,6 +3,8 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useApp } from "@/store/app";
 import { actionContext, coachTiming } from "@/store/coach";
+import { demoStatus } from "@/store/demo";
+import { prepareWorkout, useWorkoutUi } from "@/store/workout";
 import { renderApp } from "@/test/render";
 
 // Un coach IA factice : on vérifie seulement s'il est appelé.
@@ -29,6 +31,79 @@ describe("santé : rien ne part à l'IA", () => {
     expect(reply).not.toHaveBeenCalled();
     say("Crée une séance jambes pour jeudi");
     expect(reply).toHaveBeenCalledTimes(1);
+  });
+
+  it("douleur dite autrement : rien ne part non plus", () => {
+    renderApp("/coach");
+    for (const t of ["Mon épaule me fait mal", "J'ai une tendinite", "Je me suis fait une entorse", "J'ai la crève"]) say(t);
+    expect(reply).not.toHaveBeenCalled();
+  });
+
+  it("en cas de doute, le coach demande ; le message ne part que si ce n'est pas une douleur", () => {
+    renderApp("/coach");
+    say("Mon genou me lance au squat");
+    expect(reply).not.toHaveBeenCalled();
+    expect(screen.getByText("Douleur, ou juste difficile ? Si ça fait mal, on arrête là.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Non, juste difficile" }));
+    expect(reply).toHaveBeenCalledTimes(1);
+    expect((reply.mock.calls[0] as unknown as [{ message: string }])[0].message).toBe("Mon genou me lance au squat");
+  });
+
+  it("le doute confirmé reste dans l'app", () => {
+    renderApp("/coach");
+    say("Mon genou me lance au squat");
+    fireEvent.click(screen.getByRole("button", { name: "Ça fait mal" }));
+    expect(reply).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Oui, marque-la excusée" })).toBeInTheDocument();
+  });
+
+  it("détresse : jamais l'IA, jamais de pression, un numéro d'écoute", () => {
+    renderApp("/coach");
+    say("j'ai plus envie de vivre");
+    expect(reply).not.toHaveBeenCalled();
+    expect(screen.getByText(/3114/)).toBeInTheDocument();
+  });
+
+  it("pendant une séance, une note qui parle de douleur ne part pas", () => {
+    renderApp("/coach");
+    act(() => {
+      demoStatus("en_cours");
+      const id = "s-2026-11-09";
+      prepareWorkout(id);
+      useWorkoutUi.setState({ focus: { sessionId: id, index: 0 } });
+      useApp.setState((s) => ({
+        sessions: s.sessions.map((x) => (x.id === id ? { ...x, plan: { ...x.plan!, items: x.plan!.items.map((i, k) => (k === 0 ? { ...i, note: "Épaule douloureuse" } : i)) } } : x)),
+      }));
+    });
+    const sent = JSON.stringify(actionContext("la suite"));
+    expect(sent).toContain("Développé couché");
+    expect(sent).not.toMatch(/douloureuse/);
+  });
+
+  it("hors ligne, un message de santé est traité tout de suite ; un autre attend", () => {
+    renderApp("/coach");
+    act(() => useApp.setState((s) => ({ conditions: { ...s.conditions, offline: true } })));
+    say("J'ai mal au dos");
+    expect(screen.queryByText("Non envoyé")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Oui, marque-la excusée" })).toBeInTheDocument();
+    say("Crée une séance jambes");
+    expect(screen.getByText("Non envoyé")).toBeInTheDocument();
+  });
+
+  it("engagement, objectif, noms de séance et exercices personnels sont filtrés comme le reste", () => {
+    renderApp("/coach");
+    act(() =>
+      useApp.setState((s) => ({
+        commitment: { ...s.commitment, text: "Trois séances malgré ma tendinite." },
+        profile: { ...s.profile, sportGoal: "Soigner ma hernie" },
+        templates: s.templates.map((t, i) => (i === 0 ? { ...t, name: "Dos après entorse", items: [{ exerciseId: "perso-1", sets: 3, reps: 12 }, ...t.items] } : t)),
+        exercises: [...s.exercises, { ...s.exercises[0]!, id: "perso-1", name: "Rééducation coiffe", tip: "Arrête si douleur.", own: true }],
+      })),
+    );
+    say("Crée une séance jambes pour jeudi");
+    const sent = JSON.stringify(reply.mock.calls[0]);
+    expect(sent).toContain("perso-1 | Exercice personnel");
+    expect(sent).not.toMatch(/tendinite|hernie|entorse|coiffe|si douleur/);
   });
 
   it("un message de santé ne repart pas plus tard dans l'historique, ni la réponse du coach qui le suit", () => {

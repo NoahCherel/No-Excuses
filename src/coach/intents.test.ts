@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mk } from "@/domain/__fixtures__/session";
-import { parseIntent, quickReplies, type QuickContext } from "./intents";
+import { healthSignal, mentionsHealth, parseIntent, parseTopic, quickReplies, type QuickContext } from "./intents";
 
 describe("texte libre reconnu par mots-clés", () => {
   it.each([
@@ -65,5 +65,158 @@ describe("réponses rapides selon la séance du jour", () => {
   it("premier échange et pause", () => {
     expect(labels(ctx({ firstDay: true, silent: true }))[0]).toBe("Pas de routine");
     expect(labels(ctx({ paused: true }))).toEqual(["Reprendre maintenant", "Où j'en suis ?"]);
+  });
+});
+
+describe("santé : ce qui ne part jamais à l'IA", () => {
+  it.each([
+    // Douleur ou blessure, dite clairement
+    ["J'ai mal", "hurt"],
+    ["j’ai encore un peu mal", "hurt"],
+    ["Mon épaule me fait mal", "hurt"],
+    ["ça me fait super mal quand je descends", "hurt"],
+    ["J'ai mal dans l'épaule", "hurt"],
+    ["mal au genou au squat, remplace-le", "hurt"],
+    ["je me suis fait mal", "hurt"],
+    ["J'ai une tendinite au coude", "hurt"],
+    ["Je me suis fait une entorse", "hurt"],
+    ["petite élongation à la cuisse", "hurt"],
+    ["claquage ischio", "hurt"],
+    ["déchirure au mollet", "hurt"],
+    ["j'ai une sciatique", "hurt"],
+    ["hernie discale", "hurt"],
+    ["torticolis ce matin", "hurt"],
+    ["J'ai le dos bloqué", "hurt"],
+    ["je vois mon kiné jeudi", "hurt"],
+    ["je me suis cassé le poignet", "hurt"],
+    ["opéré du ménisque en juin", "hurt"],
+    ["j'ai un gros mal de dos", "hurt"],
+    ["mal de dos ce matin", "hurt"],
+    ["je souffre du genou", "hurt"],
+    ["mon épaule me fait souffrir", "hurt"],
+    ["cheville foulée", "hurt"],
+    ["je me suis tordu la cheville", "hurt"],
+    ["je me suis pété le genou", "hurt"],
+    ["jambe cassée", "hurt"],
+    ["je me suis froissé un muscle", "hurt"],
+    ["je me suis coincé un nerf", "hurt"],
+    ["j'ai de l'arthrose", "hurt"],
+    ["je sors d'une opération du genou", "hurt"],
+    // Maladie
+    ["j'ai le covid", "sick"],
+    ["J'ai la crève", "sick"],
+    ["gros rhume", "sick"],
+    ["une angine", "sick"],
+    ["gastro depuis hier", "sick"],
+    ["j'ai des nausées", "sick"],
+    ["j'ai eu un vertige sous la barre", "sick"],
+    ["migraine", "sick"],
+    ["mal à la tête", "sick"],
+    ["mal au ventre", "sick"],
+    ["je suis sous antibiotiques", "sick"],
+    ["maux de tête depuis hier", "sick"],
+    ["je tousse", "sick"],
+    ["j'ai pris froid", "sick"],
+    ["j'ai le nez qui coule", "sick"],
+    ["je suis patraque", "sick"],
+    ["diarrhée depuis hier", "sick"],
+    ["intoxication alimentaire", "sick"],
+    ["crise d'asthme", "sick"],
+    ["j'ai du diabète", "sick"],
+    ["des palpitations hier soir", "sick"],
+    ["je suis à l'hôpital", "sick"],
+    ["je suis cloué au lit", "sick"],
+    ["problème de coeur", "sick"],
+    // Détresse
+    ["j'ai des idées suicidaires", "distress"],
+    ["j'ai plus envie de vivre", "distress"],
+    ["je fais une dépression", "distress"],
+    ["je suis anorexique", "distress"],
+    ["je fais de la boulimie", "distress"],
+    ["j'ai des idées noires", "distress"],
+    // Doute : le message reste dans l'app et le coach demande
+    ["mon genou me lance", "unsure"],
+    ["Épaule qui tire", "unsure"],
+    ["ça tire dans l'épaule", "unsure"],
+    ["mon coude craque quand je pousse", "unsure"],
+    ["j'ai des courbatures aux jambes", "unsure"],
+    ["comment éviter de me blesser au squat ?", "unsure"],
+    ["j'ai du mal à lever l'épaule", "unsure"],
+    ["je dois voir un médecin", "unsure"],
+    ["j'ai une crampe", "unsure"],
+    ["crampes au mollet", "unsure"],
+    ["mon genou me gêne", "unsure"],
+    ["une gêne à l'épaule", "unsure"],
+    ["problème au genou", "unsure"],
+    ["souci à l'épaule", "unsure"],
+    ["le genou en vrac", "unsure"],
+    ["dos en compote", "unsure"],
+    ["genou qui fait des siennes", "unsure"],
+    ["point de côté", "unsure"],
+    ["je boite", "unsure"],
+    ["je suis pas bien", "unsure"],
+    ["je me sens faible", "unsure"],
+    ["pas dans mon assiette", "unsure"],
+    ["j'ai chopé un truc", "unsure"],
+    ["je suis enceinte", "unsure"],
+    ["j'ai mes règles", "unsure"],
+    ["insomnie", "unsure"],
+    ["je suis tombé", "unsure"],
+    ["chute à vélo", "unsure"],
+    ["accident de voiture", "unsure"],
+    ["je suis allergique", "unsure"],
+    ["tension trop haute", "unsure"],
+    ["mal de hanche", "hurt"],
+    ["ma cicatrice tire", "unsure"],
+    ["j'ai pris un doliprane", "unsure"],
+  ])("« %s » → %s", (text, signal) => {
+    expect(healthSignal(text)).toBe(signal);
+    expect(mentionsHealth(text)).toBe(true);
+  });
+
+  it.each([
+    "j'ai du mal à me motiver",
+    "du mal à finir mes séries",
+    "j'ai du mal avec la presse",
+    "pas mal cette séance",
+    "j'ai pas mal progressé",
+    "mal dormi cette nuit",
+    "j'ai mal dormi",
+    "j'ai mal fait mes tractions, tu m'expliques ?",
+    "je me sens mal à l'aise avec la barre",
+    "séance normale malgré la fatigue",
+    "malheureusement je finis tard",
+    "je suis crevé",
+    "je tire 60 kg au rowing",
+    "je bloque à 60 kg au développé couché",
+    "une séance de malade",
+    "demain je fais quoi ?",
+    "crée une séance épaules pour jeudi",
+    "remplace le squat par la presse",
+    "combien de séries pour le dos ?",
+    "mes biceps ne grossissent pas",
+    "j'ai fait pas mal de dos cette semaine",
+    "le banc est cassé",
+    "la salle est en boîte de nuit",
+    "je suis tombé sur une bonne machine",
+    "je suis pas bien sûr de la charge",
+    "règle mon repos à deux minutes",
+    "quelles sont les règles du programme ?",
+    "gêné par le monde à la salle",
+    "garde la tension sur le muscle",
+    "chute de motivation",
+    "problème de temps ce soir",
+    "je veux casser ma routine",
+    "un problème avec la machine",
+    "remplace les tractions, je les supporte pas",
+    "ma foulée est trop longue en course",
+  ])("« %s » n'est pas un sujet de santé", (text) => {
+    expect(healthSignal(text)).toBeNull();
+    expect(mentionsHealth(text)).toBe(false);
+  });
+
+  it("le doute levé, le message garde son sujet", () => {
+    expect(parseIntent("comment bien faire un squat sans me blesser ?")).toBe("unsure");
+    expect(parseTopic("comment bien faire un squat sans me blesser ?")).toBe("explain");
   });
 });

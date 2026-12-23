@@ -2,6 +2,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { applyTime, useApp } from "@/store/app";
+import { exportData } from "@/store/settings";
 import { renderApp } from "@/test/render";
 
 const click = (name: string | RegExp) => fireEvent.click(screen.getAllByRole("button", { name })[0]!);
@@ -82,10 +83,30 @@ describe("mode pause", () => {
     click("Vacances");
     click("Mettre en pause");
     const s = useApp.getState();
-    expect(s.pause).toEqual({ motive: "Vacances", until: "2026-11-23" });
+    expect(s.pause).toMatchObject({ motive: "Vacances", until: "2026-11-23" });
     expect(s.sessions.filter((x) => x.date >= "2026-11-09" && x.status === "prevue")).toHaveLength(0);
     click("Reprendre maintenant");
     expect(useApp.getState().pause).toBeNull();
+  });
+});
+
+describe("mesures et photos du physique", () => {
+  it("Confidentialité dit où elles sont, et l'export contient les mesures", async () => {
+    renderApp("/parametres/confidentialite");
+    expect(screen.getByText("Poids et mensurations (optionnel)").parentElement).toHaveTextContent("Sur ton compte, tant qu'il existe. Jamais envoyés à l'IA.");
+    expect(screen.getByText("Photos du physique (optionnel)").parentElement).toHaveTextContent(/Sur cet appareil seulement/);
+    let file: Blob | null = null;
+    URL.createObjectURL = (b: Blob | MediaSource) => {
+      file = b as Blob;
+      return "blob:x";
+    };
+    exportData();
+    const text = await new Promise<string>((ok) => {
+      const r = new FileReader();
+      r.onload = () => ok(String(r.result));
+      r.readAsText(file!);
+    });
+    expect(JSON.parse(text).mesures).toEqual(useApp.getState().measures);
   });
 });
 
@@ -108,5 +129,22 @@ describe("compte", () => {
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "123456" } });
     await act(async () => click("Valider le code"));
     expect(useApp.getState().conditions.expired).toBe(false);
+  });
+});
+
+describe("frise des relances", () => {
+  it("suit la vraie heure de séance, et dit que le rappel du matin part la veille", () => {
+    renderApp("/parametres/notifications");
+    act(() => useApp.setState((s) => ({ program: s.program.map((p) => ({ ...p, time: "07:00" })) })));
+    expect(screen.getByRole("heading", { name: "Scénario · séance à 7 h" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rappel, 5 h 30" })).toHaveTextContent("plage silencieuse : envoyé la veille à 20 h");
+    expect(screen.queryByText("19 h 30")).not.toBeInTheDocument();
+  });
+
+  it("deux heures dans la semaine : on choisit laquelle regarder", () => {
+    renderApp("/parametres/notifications");
+    act(() => useApp.setState((s) => ({ program: s.program.map((p, i) => (i === 2 ? { ...p, time: "12:00" } : p)) })));
+    fireEvent.click(screen.getByRole("button", { name: "12 h" }));
+    expect(screen.getByRole("heading", { name: "Scénario · séance à 12 h" })).toBeInTheDocument();
   });
 });

@@ -1,7 +1,9 @@
-import { addMinutes, instant, instantTime, minutesBetween, weekday } from "@/domain/dates";
-import { capitalize, DAY_LONG, endDot, formatDate, formatDuration, formatTime } from "@/domain/format";
+import { loadText } from "@/domain/content";
+import { addDays, addMinutes, instant, instantDate, instantTime, minutesBetween, weekday } from "@/domain/dates";
+import { capitalize, DAY_LONG, endDot, formatDate, formatDuration, formatTime, momentOf } from "@/domain/format";
 import type { ReminderPhase } from "@/domain/today";
-import type { ConstraintMotive, Instant, IsoDate, ReminderKey, Session, Tone } from "@/domain/types";
+import { noShowDeadline } from "@/domain/transitions";
+import type { ConstraintMotive, Exercise, Instant, IsoDate, ReminderKey, Session, Tone } from "@/domain/types";
 
 /**
  * Répliques du coach, préécrites : utilisées sur l'accueil, l'interpellation et les notifications,
@@ -12,16 +14,26 @@ export const ORDINAL = ["", "Premier", "Deuxième", "Troisième", "Quatrième", 
 export const ordinal = (n: number) => ORDINAL[Math.max(1, Math.min(n, 6))]!;
 
 const dayName = (s: Pick<Session, "date">) => DAY_LONG[weekday(s.date)];
-const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
 
 export interface Notification {
   title: string;
   body: string;
 }
 
+/** Heure où une séance sans réponse est notée manquée : début + durée + 30 min. */
+const missedAt = (s: Session, durationMin: number) => formatTime(instantTime(noShowDeadline(s, { durationMin })));
+
+/** « Hier, tu as dit mardi. On est mardi. 19 h 30. » : « hier » seulement si le report date d'hier. */
+function saidLine(s: Session): string {
+  const day = dayName(s);
+  const yesterday = !!s.reportedAt && instantDate(s.reportedAt) === addDays(s.date, -1);
+  return `${yesterday ? "Hier, tu as dit" : "Tu avais dit"} ${day}. On est ${day}. ${formatTime(s.time)}.`;
+}
+
 /** Contenu d'une relance. Titre court, corps de 120 caractères au plus. */
-export function notificationFor(key: ReminderKey, s: Session, at: Instant, tone: Tone = "direct"): Notification {
+export function notificationFor(key: ReminderKey, s: Session, at: Instant, tone: Tone = "direct", durationMin = 60): Notification {
   const h = formatTime(s.time);
+  const moment = momentOf(s.time);
   const start = instant(s.date, s.time);
   if (key === "bilan") {
     if (tone === "pose") return { title: "Séance terminée ?", body: "Valide-la quand tu as cinq secondes." };
@@ -34,12 +46,12 @@ export function notificationFor(key: ReminderKey, s: Session, at: Instant, tone:
     return { title: "Toujours rien.", body: "Ta séance a commencé il y a 30 minutes. Tu y vas ou tu m'expliques ?" };
   }
   if (s.reportedFrom && key === "rappel") {
-    if (tone === "pose") return { title: "Séance reportée ce soir.", body: `On avait déplacé à ${dayName(s)}, ${h}. C'est toujours bon ?` };
+    if (tone === "pose") return { title: `Séance reportée : ${moment}.`, body: `On avait déplacé à ${dayName(s)}, ${h}. C'est toujours bon ?` };
     if (tone === "sansfiltre") return { title: "Pas deux reports.", body: `Tu avais dit ${dayName(s)} ${h}. On y est.` };
-    return { title: "Séance reportée : c'est ce soir.", body: `Hier, tu as dit ${dayName(s)}. On est ${dayName(s)}. ${h}.` };
+    return { title: `Séance reportée : c'est ${moment}.`, body: saidLine(s) };
   }
   if (key === "rappel") {
-    if (tone === "pose") return { title: `Séance prévue à ${h}.`, body: "Tu confirmes que tu maintiens ce soir ?" };
+    if (tone === "pose") return { title: `Séance prévue à ${h}.`, body: `Tu confirmes que tu maintiens ${moment} ?` };
     if (tone === "sansfiltre") return { title: `${h}. Pas de négociation.`, body: "Sac prêt ou excuse prête ? Réponds." };
     return { title: `${h}, toujours d'actualité ?`, body: "Sac prêt ou excuse prête ? Réponds maintenant." };
   }
@@ -54,17 +66,17 @@ export function notificationFor(key: ReminderKey, s: Session, at: Instant, tone:
     if (tone === "sansfiltre") return { title: "Silence radio.", body: "C'est l'heure et tu n'as rien dit. Réponds maintenant." };
     return { title: "Silence radio.", body: "Ta séance commence. Tu y vas ou tu m'expliques." };
   }
-  const deadline = formatTime(instantTime(addMinutes(start, 90)));
+  const deadline = missedAt(s, durationMin);
   if (tone === "pose") return { title: "Dernière vérification.", body: `Sans nouvelle à ${deadline}, la séance passera en manquée.` };
   if (tone === "sansfiltre") return { title: "Dernier avertissement.", body: `À ${deadline}, je la note manquée. Maintenant ou jamais.` };
-  return { title: "Dernière chance pour ce soir.", body: `Sans réponse à ${deadline}, je note cette séance comme manquée.` };
+  return { title: `Dernière chance pour ${moment}.`, body: `Sans réponse à ${deadline}, je note cette séance comme manquée.` };
 }
 
 const PHASE_KEY: Record<1 | 2 | 3 | 4, ReminderKey> = { 1: "rappel", 2: "confirmation", 3: "relance", 4: "derniere" };
 
-export function notificationForPhase(phase: ReminderPhase, s: Session, now: Instant, tone: Tone = "direct"): Notification {
+export function notificationForPhase(phase: ReminderPhase, s: Session, now: Instant, tone: Tone = "direct", durationMin = 60): Notification {
   const p = Math.max(1, Math.min(4, phase)) as 1 | 2 | 3 | 4;
-  return notificationFor(PHASE_KEY[p], s, now, tone);
+  return notificationFor(PHASE_KEY[p], s, now, tone, durationMin);
 }
 
 export const MISSED_NEXT_DAY: Notification = { title: "Hier n'a pas eu lieu.", body: "On en parle deux minutes ?" };
@@ -78,9 +90,14 @@ export function sundayNotification(held: number, goal: number, streak = 0): Noti
   };
 }
 
-/** Fréquence Soutenue : rappel la veille à 20 h. */
-export function eveSessionNotification(s: Session, tone: Tone = "direct"): Notification {
+/** Rappel la veille à 20 h. `silenced` : séance du matin, le rappel du jour même tombe dans la plage silencieuse. */
+export function eveSessionNotification(s: Session, tone: Tone = "direct", silenced = false): Notification {
   const h = formatTime(s.time);
+  if (silenced) {
+    if (tone === "pose") return { title: `Demain, ${h}.`, body: "Je ne t'écris pas la nuit. Tu prépares ton sac et ton réveil ce soir ?" };
+    if (tone === "sansfiltre") return { title: `Demain, ${h}.`, body: "Pas de rappel la nuit, donc pas d'excuse au réveil. Sac prêt, réveil réglé ?" };
+    return { title: `Demain, ${h}.`, body: "Je ne t'écris pas la nuit. Ton sac est prêt, ton réveil est réglé ?" };
+  }
   if (tone === "pose") return { title: `Demain, ${h}.`, body: "Pense à préparer ton sac ce soir." };
   if (tone === "sansfiltre") return { title: `Demain, ${h}.`, body: "Sac prêt ce soir. Zéro excuse demain." };
   return { title: `Demain, ${h}.`, body: "Prépare ton sac ce soir, pas de négociation demain." };
@@ -91,6 +108,11 @@ export function pauseResumeEveNotification(until: IsoDate): Notification {
   return { title: "Reprise demain.", body: `Ta pause s'arrête le ${endDot(formatDate(until))} Séances et relances reprennent.` };
 }
 
+/** Charge jamais atteinte : récapitulatif et message de fin de séance. */
+export function recordLine(e: Pick<Exercise, "name" | "assisted">, weightKg: number): string {
+  return `${e.name} : ${loadText(e, weightKg)}. ${e.assisted ? "Tu n'en avais jamais eu aussi peu." : "Tu n'avais jamais mis autant."}`;
+}
+
 /* ---------- Accueil : réplique du haut, selon la situation ---------- */
 
 export interface WeekdayStat {
@@ -99,21 +121,21 @@ export interface WeekdayStat {
 }
 
 /** Séance Prévue : la réplique monte en tension avec les relances. */
-export function plannedLine(s: Session, phase: ReminderPhase, now: Instant, monday: WeekdayStat): string {
+export function plannedLine(s: Session, phase: ReminderPhase, now: Instant, monday: WeekdayStat, durationMin = 60): string {
   const h = formatTime(s.time);
   const J = capitalize(dayName(s));
   const isMonday = weekday(s.date) === 0;
   if (s.extra && phase <= 1) return `Séance ajoutée. ${J}, ${h}. Tu l'as choisie, tu la tiens.`;
-  if (s.reportedFrom && phase <= 1) return `Hier, tu as dit ${dayName(s)}. On est ${dayName(s)}. ${h}.`;
+  if (s.reportedFrom && phase <= 1) return saidLine(s);
   if (phase === 0) return isMonday ? `Lundi. Ton jour préféré pour trouver une excuse. ${h}, c'est noté.` : `${J}. ${h}, c'est noté.`;
   if (phase === 1) {
     return isMonday && monday.reported >= 2
-      ? `${monday.reported} reports sur tes ${monday.total} derniers lundis. Ce soir, tu y vas ?`
+      ? `${monday.reported} reports sur tes ${monday.total} derniers lundis. ${capitalize(momentOf(s.time))}, tu y vas ?`
       : `${h}, toujours d'actualité ? Sac prêt ou excuse prête ?`;
   }
   if (phase === 2) return `Dans ${minutesBetween(now, instant(s.date, s.time))} minutes, c'est l'heure. Tu pars quand ?`;
   if (phase === 3) return "Silence radio. Ta séance commence. Tu y vas ou tu m'expliques.";
-  return `Dernière chance pour ce soir. Sans réponse à ${formatTime(instantTime(addMinutes(instant(s.date, s.time), 90)))}, je la note manquée.`;
+  return `Dernière chance pour ${momentOf(s.time)}. Sans réponse à ${missedAt(s, durationMin)}, je la note manquée.`;
 }
 
 export function confirmedLine(s: Session, durationMin: number): string {
@@ -172,7 +194,7 @@ export const PAUSE_LINE = "Pause. Je ne t'écris pas. Je reviens la veille de la
 
 export function firstDayLine(firstName: string, first: Session | null, today: string): string {
   if (!first) return `${firstName}. Tu as signé. Première séance à programmer.`;
-  const when = first.date === today ? (first.time >= "18:00" ? "ce soir" : "aujourd'hui") : dayName(first);
+  const when = first.date === today ? momentOf(first.time) : dayName(first);
   return `${firstName}. Tu as signé. Première séance ${when}, ${formatTime(first.time)}.`;
 }
 
@@ -193,5 +215,3 @@ export function countdown(diffMin: number): string {
   if (diffMin === 0) return "commence maintenant";
   return `commencée depuis ${formatDuration(-diffMin)}`;
 }
-
-export { plural };

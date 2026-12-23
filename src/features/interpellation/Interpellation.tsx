@@ -1,7 +1,7 @@
 import { CircleCheck, Minus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { confirmedLine, notificationForPhase } from "@/coach/lines";
+import { confirmedLine, notificationFor, notificationForPhase } from "@/coach/lines";
 import { Badge } from "@/components/Badge";
 import { StatusBadge, statusIcon } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ export function Interpellation() {
   const now = useApp((s) => s.now);
   const sessions = useApp((s) => s.sessions);
   const duration = useApp((s) => s.profile.durationMin);
+  const tone = useApp((s) => s.notifications.tone ?? s.coach.tone);
   const [done, setDone] = useState(false);
   const c = currentSession(sessions, instantDate(now));
   const home = () => navigate("/");
@@ -61,7 +62,7 @@ export function Interpellation() {
   } else if (c && c.status === "prevue") {
     const start = instant(c.date, c.time);
     const started = now >= start;
-    const n = notificationForPhase(Math.max(1, reminderPhase(c, now)) as 1, c, now);
+    const n = notificationForPhase(Math.max(1, reminderPhase(c, now, duration)) as 1, c, now, tone, duration);
     view = {
       badge: <Badge icon={statusIcon("prevue")} label={started ? "Séance commencée" : "Prévue · relance"} tone="tension" />,
       title: n.title,
@@ -82,10 +83,11 @@ export function Interpellation() {
       },
     };
   } else if (c && c.status === "a_valider") {
+    const bilan = notificationFor("bilan", c, now, tone);
     view = {
       badge: <StatusBadge status="a_valider" />,
-      title: "Alors, c'est fait ?",
-      sub: "Valide ta séance, ça prend 5 secondes.",
+      title: bilan.title,
+      sub: bilan.body,
       tone: "text-tension",
       fig: formatTime(c.time),
       cap: "créneau passé, pas de bilan",

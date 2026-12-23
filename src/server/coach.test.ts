@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PROGRAMS } from "@/data/programs";
 import { chatMessages, cleanLongReply, cleanReply, parseCoachReply, sanitizeCoachRequest, systemPrompt, type CoachRequest } from "./coach";
 
 const req: CoachRequest = {
@@ -113,6 +114,8 @@ describe("coach IA", () => {
 
     it("garde une séance longue de 6 exercices et les conseils techniques (< 1 000 car.) mais coupe les abus", () => {
       const longSession = "s-2026-11-09 | lun. 9 nov. 19 h 30 | Prévue | " + "dc 4 × 8 · 60 kg ; ".repeat(30);
+      const many = sanitizeCoachRequest({ message: "Salut", exercises: Array.from({ length: 450 }, (_, i) => `e${i} | Exercice`) });
+      expect(many!.exercises).toHaveLength(400);
       const huge = "x".repeat(2500);
       const out = sanitizeCoachRequest({
         ...req,
@@ -128,5 +131,12 @@ describe("coach IA", () => {
       expect(out!.history).toHaveLength(10);
       expect(out!.history[0]!.content).toHaveLength(1000);
     });
+  });
+});
+
+describe("programmes prêts", () => {
+  it("le coach les reçoit tous, aucun n'est coupé", () => {
+    const programs = PROGRAMS.map((p) => `${p.id} | ${p.name} | ${p.pitch}`);
+    expect(sanitizeCoachRequest({ message: "Un programme ?", programs })!.programs).toEqual(programs);
   });
 });

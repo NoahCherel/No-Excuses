@@ -2,16 +2,17 @@ import { describe, expect, it } from "vitest";
 import { FIG } from "@/components/exercise/figures";
 import { coachAdjustments, exercises, loadProgression, program, templates } from "@/data/mock";
 import { mk } from "./__fixtures__/session";
-import { adjustmentNotes, defaultItem, exerciseNamed, dose, estimatedDuration, exerciseOf, formatVolume, initialLog, kg, muscleCounts, moveItem, musclesOf, planOf, planState, recap } from "./content";
+import { adjustWith } from "./goals";
+import { adjustmentNotes, bumpLoad, defaultItem, exerciseNamed, dose, estimatedDuration, exerciseOf, formatVolume, initialLog, kg, loadStep, loadText, muscleCounts, moveItem, musclesOf, planOf, planState, recap, searchExercises, typedLoad } from "./content";
 
 const t1 = templates[0]!;
 
 describe("bibliothèque et séances types", () => {
-  it("une bibliothèque d'une centaine d'exercices, tous illustrés, et trois séances types de six exercices", () => {
-    expect(exercises.length).toBeGreaterThanOrEqual(160);
+  it("une bibliothèque d'environ trois cents exercices, tous illustrés, et trois séances types de six exercices", () => {
+    expect(exercises.length).toBeGreaterThanOrEqual(300);
     expect(new Set(exercises.map((e) => e.id)).size).toBe(exercises.length);
     expect(exercises.filter((e) => !FIG[e.id]?.a || !FIG[e.id]?.b).map((e) => e.id)).toEqual([]);
-    expect(exercises.filter((e) => e.kind === "force" && e.equipment !== "Poids du corps" && !e.refKg).map((e) => e.id)).toEqual([]);
+    expect(exercises.filter((e) => e.kind === "force" && !["Poids du corps", "Élastique"].includes(e.equipment) && !e.refKg).map((e) => e.id)).toEqual([]);
     expect(templates.map((t) => [t.name, t.items.length])).toEqual([
       ["Haut du corps", 6],
       ["Jambes", 6],
@@ -24,6 +25,9 @@ describe("bibliothèque et séances types", () => {
     expect(dose({ exerciseId: "ga", sets: 3, seconds: 45 }, exerciseOf("ga", exercises))).toBe("3 × 45 s");
     expect(dose({ exerciseId: "ra", minutes: 15, intensity: "Modéré" }, exerciseOf("ra", exercises))).toBe("15 min · modéré");
     expect(kg(62.5)).toBe("62,5 kg");
+    expect(kg(1.25)).toBe("1,25 kg");
+    expect(kg(61.25)).toBe("61,25 kg");
+    expect(kg(60)).toBe("60 kg");
   });
 
   it("durée estimée et muscles", () => {
@@ -41,7 +45,7 @@ describe("séance du jour proposée par le coach", () => {
   const monday = mk({ templateId: "t1" });
 
   it("part de la séance type du jour, avec les ajustements de charge justifiés", () => {
-    const p = planOf(monday, program, templates, coachAdjustments, true)!;
+    const p = planOf(monday, program, templates, adjustWith(coachAdjustments), true)!;
     expect(p.name).toBe("Haut du corps");
     expect(planState(p)).toBe("Proposée par le coach");
     expect(p.items[0]).toMatchObject({ weightKg: 62.5, previousWeightKg: 60 });
@@ -49,13 +53,13 @@ describe("séance du jour proposée par le coach", () => {
   });
 
   it("sans IA, la séance type s'affiche telle quelle", () => {
-    const p = planOf(monday, program, templates, coachAdjustments, false)!;
+    const p = planOf(monday, program, templates, adjustWith({}), false)!;
     expect(planState(p)).toBe("Séance type");
     expect(p.items[0]!.weightKg).toBe(60);
   });
 
   it("une séance exceptionnelle n'a pas de contenu par défaut", () => {
-    expect(planOf(mk({ extra: true, date: "2026-11-10" }), program, templates, coachAdjustments, true)).toBeNull();
+    expect(planOf(mk({ extra: true, date: "2026-11-10" }), program, templates, adjustWith(coachAdjustments), true)).toBeNull();
   });
 });
 
@@ -112,5 +116,93 @@ describe("ordre des exercices", () => {
     const same = ["a", "b"];
     expect(moveItem(same, 0, -1)).toBe(same);
     expect(moveItem(same, 1, 1)).toBe(same);
+  });
+});
+
+describe("recherche d'exercices", () => {
+  const names = (q: string) => searchExercises(exercises, q).map((e) => e.name);
+  const ids = (q: string) => searchExercises(exercises, q).map((e) => e.id);
+
+  it("sans accents ni majuscules, et dans n'importe quel ordre", () => {
+    expect(ids("DEVELOPPE couche")[0]).toBe("dc");
+    expect(ids("couché développé")).toContain("dc");
+    expect(names("souleve").every((n) => /soulevé/i.test(n))).toBe(true);
+    expect(names("souleve").length).toBeGreaterThan(1);
+  });
+
+  it("par surnom, même incomplet", () => {
+    expect(ids("bench")[0]).toBe("dc");
+    expect(ids("ben")).toContain("dc");
+    expect(ids("deadlift")).toContain("sdtc");
+    expect(ids("pull up")).toContain("tr");
+    expect(ids("pullup")).toContain("tr");
+  });
+
+  it("par muscle et par matériel, sans confondre dos et abdos", () => {
+    const back = searchExercises(exercises, "dos");
+    expect(back.some((e) => e.muscle === "Dos")).toBe(true);
+    expect(back.some((e) => e.muscle === "Abdos")).toBe(false);
+    const shoulders = searchExercises(exercises, "épaule haltères");
+    expect(shoulders.slice(0, 8).every((e) => e.muscle === "Épaules" && e.equipment === "Haltères")).toBe(true);
+    // Un surnom qui contient le mot passe après ceux dont c'est le groupe.
+    expect(shoulders.at(-1)!.id).toBe("shr");
+    expect(searchExercises(exercises, "haussement d'épaules")[0]!.id).toBe("shr");
+    expect(searchExercises(exercises, "fesses").some((e) => e.muscle === "Fessiers")).toBe(true);
+  });
+
+  it("le nom passe avant le muscle ; rien de tapé rend tout, dans l'ordre", () => {
+    expect(names("squat")[0]).toMatch(/^Squat/);
+    expect(searchExercises(exercises, "  ")).toEqual(exercises);
+    expect(searchExercises(exercises, "zzz")).toEqual([]);
+  });
+});
+
+describe("poids du corps", () => {
+  it("ne s'écrit jamais « 0 kg »", () => {
+    expect(loadText({}, 0)).toBe("poids du corps");
+    expect(loadText({ assisted: true }, 0)).toBe("sans aide");
+    expect(loadText({}, 60)).toBe("60 kg");
+  });
+});
+
+describe("régler une charge : mêmes pas et mêmes limites partout", () => {
+  const dc = exerciseOf("dc", exercises);
+  const el = exerciseOf("el", exercises);
+  it("un kilo aux haltères, 2,5 kg ailleurs, entre 0 et 400 kg", () => {
+    expect([bumpLoad(dc, 60, 1), bumpLoad(dc, 60, -1), bumpLoad(el, 8, 1), bumpLoad(el, 8, -1)]).toEqual([62.5, 57.5, 9, 7]);
+    expect([bumpLoad(dc, 0, -1), bumpLoad(dc, 400, 1)]).toEqual([0, 400]);
+  });
+  it("au clavier : au quart de kilo, dans les mêmes limites", () => {
+    expect([typedLoad(61.3), typedLoad(-4), typedLoad(900)]).toEqual([61.25, 0, 400]);
+  });
+});
+
+describe("un seul pas de charge", () => {
+  it("celui de l'exercice s'il est réglé ; sinon 1 kg aux haltères et sous 10 kg à la poulie, 2,5 kg ailleurs", () => {
+    const at = (id: string, w: number, step?: number) => loadStep({ ...exerciseOf(id, exercises), ...(step ? { step } : {}) }, w);
+    expect([at("el", 8), at("elp", 6), at("elp", 12.5), at("dc", 60), at("tr", 0), at("tr", 5)]).toEqual([1, 1, 2.5, 2.5, 2.5, 2.5]);
+    expect([at("el", 8, 2), at("elp", 6, 2.5), at("pr", 120, 10)]).toEqual([2, 2.5, 10]);
+  });
+  it("les boutons − et + le suivent, et se rejoignent autour de 10 kg", () => {
+    const pr = { ...exerciseOf("pr", exercises), step: 10 };
+    expect([bumpLoad(pr, 120, 1), bumpLoad(pr, 120, -1), bumpLoad(pr, 5, -1)]).toEqual([130, 110, 0]);
+    const elp = exerciseOf("elp", exercises);
+    expect([bumpLoad(elp, 9, 1), bumpLoad(elp, 10, -1), bumpLoad(elp, 10, 1)]).toEqual([10, 9, 12.5]);
+  });
+});
+
+describe("récapitulatif : objectifs et échauffement", () => {
+  const goal = { kind: "reps", base: 8, sets: 2, reps: 9, repsMax: 10, weightKg: 60 } as const;
+  const item = { exerciseId: "dc", sets: 2, reps: 9, weightKg: 60, goal };
+  const set = (reps: number, p = {}) => ({ reps, weightKg: 60, done: true, ...p });
+  it("l'échauffement ne compte pas dans les séries", () => {
+    const r = recap({ name: "A", items: [item] }, [[set(8, { warmup: true, weightKg: 30 }), set(8, { warmup: true, weightKg: 40, done: false }), set(9), set(9)]], exercises, {});
+    expect([r.done, r.total]).toEqual([2, 2]);
+  });
+  it("compte les objectifs atteints, sans compter les exercices qui n'en ont pas", () => {
+    const items = [item, { ...item, exerciseId: "rb" }, { exerciseId: "dm", sets: 1, reps: 8, weightKg: 30 }];
+    const r = recap({ name: "A", items }, [[set(9), set(9)], [set(9), set(8)], [set(8)]], exercises, {});
+    expect(r.goals).toEqual({ reached: 1, total: 2 });
+    expect(r.items.map((x) => x.reached)).toEqual([true, false, undefined]);
   });
 });

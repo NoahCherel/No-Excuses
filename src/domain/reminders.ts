@@ -1,7 +1,9 @@
 import { addDays, addMinutes, instant, instantDate, instantTime, isBefore, timeToMinutes, weekday } from "./dates";
+import { formatTime } from "./format";
 import { materializeWeek } from "./program";
 import { isHeld } from "./status";
-import type { HourMinute, Instant, IsoDate, NotificationSettings, PausePeriod, ProgramDay, ReminderKey, ReminderStep, Session } from "./types";
+import { sortSessions } from "./today";
+import type { Frequency, HourMinute, Instant, IsoDate, NotificationSettings, PausePeriod, ProgramDay, ReminderKey, ReminderStep, Session } from "./types";
 
 /**
  * Relances (docs/BRIEF.md, « Réglage des notifications » et « Notifications à maquetter »).
@@ -20,6 +22,18 @@ export function inQuietHours(time: HourMinute, from: HourMinute, to: HourMinute)
 export interface SendContext {
   settings: NotificationSettings;
   paused: boolean;
+  /** Durée habituelle d'une séance : elle fixe l'heure où une séance sans réponse passe manquée. */
+  durationMin?: number;
+}
+
+/**
+ * Minutes après l'heure prévue où part une relance. La dernière part avant que la séance passe manquée,
+ * le bilan pas avant qu'elle passe À valider (T + durée + 30 min).
+ */
+export function offsetOf(step: ReminderStep, durationMin = 60): number {
+  if (step.key === "derniere") return Math.min(step.offsetMin, durationMin);
+  if (step.key === "bilan") return Math.max(step.offsetMin, durationMin + 30);
+  return step.offsetMin;
 }
 
 /** Contrôles communs (permission, pause, jour coupé, plage silencieuse). */
@@ -50,14 +64,56 @@ export function canSendPauseEve(at: Instant, ctx: SendContext): boolean {
   return canSendAt(at, ctx, true);
 }
 
+/** Séance du matin : son rappel tomberait dans la plage silencieuse. Sans la veille, elle passerait manquée sans un mot. */
+function reminderSilenced(s: Session, settings: NotificationSettings): boolean {
+  const step = settings.scenario.find((r) => r.key === "rappel");
+  if (!step?.enabled || settings.mutedWeekdays.includes(weekday(s.date))) return false;
+  return inQuietHours(instantTime(addMinutes(instant(s.date, s.time), step.offsetMin)), settings.quietFrom, settings.quietTo);
+}
+
+/** Déplacer une relance de quelques minutes, sans sortir de ses bornes : l'écart à enregistrer. */
+export function shiftStep(step: ReminderStep, delta: number, durationMin = 60): number {
+  const min = step.key === "bilan" ? durationMin + 30 : -120;
+  const max = step.key === "derniere" ? durationMin : Math.max(120, durationMin + 60);
+  return Math.min(Math.max(offsetOf(step, durationMin) + delta, min), max);
+}
+
+/** Quand part la première relance d'une séance : « à 18 h », « la veille à 20 h », ou null si aucune ne part. */
+export function reminderWhen(s: Session, settings: NotificationSettings): string | null {
+  const step = settings.scenario.find((r) => r.key === "rappel");
+  if (!step) return null;
+  const at = addMinutes(instant(s.date, s.time), step.offsetMin);
+  if (canSend("rappel", at, { settings, paused: false })) return `à ${formatTime(instantTime(at))}`;
+  const eve = `${addDays(s.date, -1)}T20:00`;
+  return reminderSilenced(s, settings) && canSendAt(eve, { settings, paused: false }) ? "la veille à 20 h" : null;
+}
+
+export interface EveReminder {
+  session: Session;
+  /** Son rappel du jour même ne partira pas : la veille le remplace. */
+  silenced: boolean;
+}
+
 /**
- * Séance de demain pour la relance de la veille (fréquence Soutenue), seulement si elle est encore prévue.
+ * Relance de la veille, à 20 h, pour une séance de demain encore prévue : en fréquence Soutenue, ou quand le rappel
+ * du jour même tomberait dans la plage silencieuse (séance du matin).
  * Le programme ne sert que si la semaine de demain n'existe pas encore : une séance excusée,
  * reportée ou déplacée ne revient jamais par lui.
  */
-export function eveSession(sessions: Session[], program: ProgramDay[], pauses: PausePeriod[], day: IsoDate, signupDate?: IsoDate): Session | undefined {
+export function eveReminder(
+  sessions: Session[],
+  program: ProgramDay[],
+  pauses: PausePeriod[],
+  day: IsoDate,
+  opts: { frequency: Frequency; settings: NotificationSettings; signupDate?: IsoDate },
+): EveReminder | null {
   const tomorrow = addDays(day, 1);
-  return materializeWeek(program, sessions, `${tomorrow}T00:00`, pauses, signupDate).find((s) => s.date === tomorrow && s.status === "prevue");
+  const list = sortSessions(materializeWeek(program, sessions, `${tomorrow}T00:00`, pauses, opts.signupDate).filter((s) => s.date === tomorrow && s.status === "prevue"));
+  for (const session of list) {
+    const silenced = reminderSilenced(session, opts.settings);
+    if (silenced || opts.frequency === "soutenue") return { session, silenced };
+  }
+  return null;
 }
 
 export interface SentReminder {
@@ -78,7 +134,7 @@ export function sentReminders(s: Session, now: Instant, ctx: SendContext): SentR
     .sort((a, b) => a.offsetMin - b.offsetMin);
   const out: SentReminder[] = [];
   for (const r of steps) {
-    const at = addMinutes(start, r.offsetMin);
+    const at = addMinutes(start, offsetOf(r, ctx.durationMin));
     if (isBefore(now, at)) continue;
     if (stop && !isBefore(at, stop)) continue;
     if (!canSend(r.key, at, ctx)) continue;
@@ -86,7 +142,7 @@ export function sentReminders(s: Session, now: Instant, ctx: SendContext): SentR
   }
   const bilan = ctx.settings.scenario.find((r) => r.key === "bilan");
   if (bilan && s.status === "a_valider") {
-    const at = addMinutes(start, bilan.offsetMin);
+    const at = addMinutes(start, offsetOf(bilan, ctx.durationMin));
     if (!isBefore(now, at) && canSend("bilan", at, ctx)) out.push({ key: "bilan", at });
   }
   return out.slice(0, ctx.settings.maxPerDay);

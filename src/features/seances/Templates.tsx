@@ -34,7 +34,7 @@ export function TemplatesList() {
       </button>
       <ProgramsSheet open={browsing} onClose={() => setBrowsing(false)} />
       {!templates.length && <span className="affiche py-6 text-[40px]">Aucune séance type. Tu improvises à chaque fois ?</span>}
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {templates.map((t) => {
           const days = program.filter((p) => p.templateId === t.id).map((p) => capitalize(DAY_LONG[p.weekday]!));
           return (
@@ -50,7 +50,7 @@ export function TemplatesList() {
                 <span className="text-[13px] text-texte-2">{templateSummary(t, library)}</span>
                 <span className="my-1 flex gap-1">
                   {t.items.slice(0, 6).map((i, k) => (
-                    <ExerciseMedia key={k} exercise={exerciseOf(i.exerciseId, library)} width={42} />
+                    <ExerciseMedia key={k} exercise={exerciseOf(i.exerciseId, library)} width={38} />
                   ))}
                 </span>
                 <span className="text-[13px]">{musclesOf(t.items, library)}</span>
@@ -73,7 +73,9 @@ function ProgramsSheet({ open, onClose }: { open: boolean; onClose: () => void }
   const days = useApp((s) => s.program.length);
   const library = useApp((s) => s.exercises);
   const best = open ? recommendedProgram() : "";
-  const list = [...PROGRAMS].sort((a, b) => Number(b.id === best) - Number(a.id === best));
+  // Le conseillé, puis ceux pensés pour son nombre de séances, puis les autres.
+  const rank = (p: (typeof PROGRAMS)[number]) => (p.id === best ? 0 : p.days.includes(days) ? 1 : 2);
+  const list = [...PROGRAMS].sort((a, b) => rank(a) - rank(b));
   return (
     <Sheet open={open} onClose={onClose} title="Programmes prêts">
       <span className="text-sm text-texte-2">

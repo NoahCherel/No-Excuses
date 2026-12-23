@@ -112,6 +112,11 @@
   .tbtn { min-height: 44px; padding: 0 10px; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
   .scroll { scrollbar-width: none; }
   .scroll::-webkit-scrollbar { display: none; }
+  /* Longs filtres sur téléphone : une ligne qui défile jusqu'aux bords de l'écran (marge des pages et des feuilles : 20 px). */
+  @media (max-width: 1023.98px) {
+    .une-ligne { overflow-x: auto; margin: -3px -20px; padding: 3px 20px; scrollbar-width: none; }
+    .une-ligne::-webkit-scrollbar { display: none; }
+  }
   .hatch { background: repeating-linear-gradient(135deg, var(--hachure) 0 5px, transparent 5px 10px); }
   .contract { padding: 18px 16px; border-radius: 4px; border: 1px dashed var(--texte-2); }
   .signature { font-style: italic; font-weight: 600; font-size: 20px; color: var(--accent); transform: rotate(-4deg); }

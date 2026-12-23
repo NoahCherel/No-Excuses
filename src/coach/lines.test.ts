@@ -11,6 +11,7 @@ import {
   missedLine,
   notificationFor,
   plannedLine,
+  recordLine,
   reportedLine,
 } from "./lines";
 
@@ -68,7 +69,7 @@ describe("notifications (séance à 19 h 30)", () => {
   });
 
   it("jour d'une séance reportée", () => {
-    expect(notificationFor("rappel", mk({ date: "2026-11-10", reportedFrom: "x" }), "2026-11-10T18:00")).toEqual({
+    expect(notificationFor("rappel", mk({ date: "2026-11-10", reportedFrom: "x", reportedAt: "2026-11-09T18:41" }), "2026-11-10T18:00")).toEqual({
       title: "Séance reportée : c'est ce soir.",
       body: "Hier, tu as dit mardi. On est mardi. 19 h 30.",
     });
@@ -111,5 +112,39 @@ describe("voix du coach", () => {
   it("compte à rebours", () => {
     expect(countdown(78)).toBe("dans 1 h 18");
     expect(countdown(-5)).toBe("commencée depuis 5 min");
+  });
+});
+
+describe("charge jamais atteinte", () => {
+  it("dit le record, et l'aide en moins pour un exercice assisté", () => {
+    expect(recordLine({ name: "Développé couché" }, 62.5)).toBe("Développé couché : 62,5 kg. Tu n'avais jamais mis autant.");
+    expect(recordLine({ name: "Tractions assistées", assisted: true }, 20)).toBe("Tractions assistées : 20 kg d'aide. Tu n'en avais jamais eu aussi peu.");
+  });
+});
+
+describe("le bon moment de la journée", () => {
+  const am = mk({ time: "07:00" });
+  const noon = mk({ time: "12:30" });
+
+  it("« ce soir » seulement le soir", () => {
+    expect(plannedLine(am, 1, "2026-11-09T05:45", MONDAY)).toBe("4 reports sur tes 6 derniers lundis. Ce matin, tu y vas ?");
+    expect(plannedLine(noon, 4, "2026-11-09T13:35", MONDAY)).toBe("Dernière chance pour aujourd'hui. Sans réponse à 14 h, je la note manquée.");
+    expect(notificationFor("derniere", am, "2026-11-09T08:00").title).toBe("Dernière chance pour ce matin.");
+    expect(notificationFor("rappel", noon, "2026-11-09T11:00", "pose").body).toBe("Tu confirmes que tu maintiens aujourd'hui ?");
+    expect(notificationFor("rappel", mk({ time: "07:00", reportedFrom: "x" }), "2026-11-09T05:30").title).toBe("Séance reportée : c'est ce matin.");
+  });
+
+  it("« Hier, tu as dit » seulement si c'était hier", () => {
+    const friday = mk({ date: "2026-11-13", reportedFrom: "x", reportedAt: "2026-11-09T18:20" });
+    expect(notificationFor("rappel", friday, "2026-11-13T18:00").body).toBe("Tu avais dit vendredi. On est vendredi. 19 h 30.");
+    expect(plannedLine(friday, 1, "2026-11-13T18:10", MONDAY)).toBe("Tu avais dit vendredi. On est vendredi. 19 h 30.");
+    expect(plannedLine(mk({ date: "2026-11-10", reportedFrom: "x", reportedAt: "2026-11-09T18:20" }), 1, "2026-11-10T18:10", MONDAY)).toBe("Hier, tu as dit mardi. On est mardi. 19 h 30.");
+    // Report d'avant cette version : la date n'est pas connue, on ne l'invente pas.
+    expect(plannedLine(mk({ date: "2026-11-10", reportedFrom: "x" }), 1, "2026-11-10T18:10", MONDAY)).toMatch(/^Tu avais dit mardi/);
+  });
+
+  it("l'heure limite annoncée suit la durée de la séance", () => {
+    expect(notificationFor("derniere", mk(), "2026-11-09T20:30", "direct", 120).body).toBe("Sans réponse à 22 h, je note cette séance comme manquée.");
+    expect(plannedLine(mk(), 4, "2026-11-09T20:20", MONDAY, 45)).toContain("Sans réponse à 20 h 45");
   });
 });

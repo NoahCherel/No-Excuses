@@ -3,7 +3,7 @@ import { weekSummary } from "@/domain/attendance";
 import { addDays, instantDate, instantTime, minutesBetween, timeToMinutes, weekday, weekStart } from "@/domain/dates";
 import { formatDate } from "@/domain/format";
 import { materializeWeek } from "@/domain/program";
-import { canSend, canSendAt, canSendPauseEve, canSendSunday, eveSession, missedCardId, reminderId, sentReminders } from "@/domain/reminders";
+import { canSend, canSendAt, canSendPauseEve, canSendSunday, eveReminder, missedCardId, reminderId, sentReminders } from "@/domain/reminders";
 import { currentStreak } from "@/domain/streak";
 import { currentSession, yesterdayMissed } from "@/domain/today";
 import { advance } from "@/domain/transitions";
@@ -97,7 +97,7 @@ export function planTick(input: TickInput): TickResult {
     return next;
   });
 
-  const ctx = { settings: input.notifications, paused };
+  const ctx = { settings: input.notifications, paused, durationMin: input.durationMin };
 
   // Veille de fin de pause, à 19 h : unique notification autorisée pendant une pause.
   if (paused && input.pauseUntil && day === addDays(input.pauseUntil, -1)) {
@@ -120,7 +120,7 @@ export function planTick(input: TickInput): TickResult {
     for (const r of sentReminders(cur, now, ctx)) {
       const key = `${cur.id}:${r.key}`;
       if (input.sent.has(key) || minutesBetween(r.at, now) > FRESHNESS_MIN) continue;
-      const n = notificationFor(r.key, cur, r.at, effectiveTone);
+      const n = notificationFor(r.key, cur, r.at, effectiveTone, input.durationMin);
       pushes.push({ sessionId: cur.id, key: r.key, title: n.title, body: n.body, url: "/interpellation" });
       thread.push({ kind: "coach", id: reminderId(cur.id, r.key), at: r.at, tag: "Relance", text: `${n.title} ${n.body}` });
     }
@@ -142,9 +142,10 @@ export function planTick(input: TickInput): TickResult {
     thread.push({ kind: "coach", id: reminderId(missed.id, "hier"), at: nine, tag: "Relance", text: `${MISSED_NEXT_DAY.title} ${MISSED_NEXT_DAY.body}` });
   }
 
-  // Fréquence Soutenue : la veille d'une séance prévue, à 20 h (y compris le dimanche soir pour le lundi).
-  if (!paused && input.frequency === "soutenue") {
-    const nextSession = eveSession(sessions, input.program ?? [], input.pauses ?? [], day, input.signupDate);
+  // La veille d'une séance prévue, à 20 h (y compris le dimanche soir pour le lundi) : fréquence Soutenue, ou séance du matin.
+  if (!paused) {
+    const eve = eveReminder(sessions, input.program ?? [], input.pauses ?? [], day, { frequency: input.frequency, settings: input.notifications, signupDate: input.signupDate });
+    const nextSession = eve?.session;
     const eightPm = `${day}T20:00`;
     if (
       nextSession &&
@@ -153,7 +154,7 @@ export function planTick(input: TickInput): TickResult {
       !input.sent.has(`${nextSession.id}:veille`) &&
       canSendAt(eightPm, ctx)
     ) {
-      const n = eveSessionNotification(nextSession, effectiveTone);
+      const n = eveSessionNotification(nextSession, effectiveTone, eve.silenced);
       pushes.push({ sessionId: nextSession.id, key: "veille", ...n, url: "/seances" });
       thread.push({ kind: "coach", id: reminderId(nextSession.id, "veille"), at: eightPm, tag: "Relance", text: `${n.title} ${n.body}` });
     }
@@ -179,6 +180,15 @@ export function planTick(input: TickInput): TickResult {
   }
 
   return { updates, thread, pushes, ...(clearPause ? { clearPause: true } : {}) };
+}
+
+/**
+ * Identifiants des séances du programme, cette semaine et la suivante : à charger en plus de la fenêtre. Une séance
+ * déplacée hors de la semaine existe toujours ; sans elle, le passage la recréerait et écraserait son déplacement.
+ */
+export function weekIds(now: Instant): string[] {
+  const monday = weekStart(instantDate(now));
+  return Array.from({ length: 14 }, (_, i) => `s-${addDays(monday, i)}`);
 }
 
 /**
