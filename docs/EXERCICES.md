@@ -21,7 +21,7 @@ Les textes des licences sont servis avec les fichiers (`public/3d/LICENSES.txt`)
 | | No Excuses | MoveKit |
 | --- | --- | --- |
 | Exercices | 735 | 711 |
-| Exercices communs | 668 au même identifiant, presque tous les autres sous un nom voisin | |
+| Exercices communs | 669 au même identifiant, presque tous les autres sous un nom voisin | |
 | Format | 3D en direct : on tourne autour, on ralentit, on isole un muscle | vidéo, angle fixe |
 | Muscles | deux couleurs selon la part de l'effort, un par un au toucher | en couleur dans la vidéo |
 | Articulations | angle au moment même et amplitude totale | absent |
@@ -35,4 +35,4 @@ Ce que MoveKit a et pas nous : l'éversion de cheville à l'élastique (le squel
 
 ## Vérifié à chaque test
 
-`src/data/library.test.ts` : chaque exercice a son mouvement et ses fichiers pour les deux corps ; le muscle principal de la fiche est celui que la 3D colore ; chaque erreur a son texte français ; chaque exercice a au moins trois remplaçants.
+`src/data/library.test.ts` : chaque exercice a son mouvement et ses fichiers pour les deux corps ; le muscle principal de la fiche est celui que la 3D colore ; chaque erreur a son texte français ; chaque exercice hors étirements a au moins trois remplaçants.

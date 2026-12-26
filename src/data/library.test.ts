@@ -143,7 +143,9 @@ describe("démonstrations 3D", () => {
     expect(alternatives(of("dc"), exercises).every((e) => e.muscle === "Pectoraux" && e.move === "Pousser" && e.id !== "dc")).toBe(true);
     expect(new Set(alternatives(of("dc"), exercises).map((e) => e.equipment)).size).toBeGreaterThanOrEqual(3);
     expect(near("tv")).toContain("tr");
-    expect(exercises.filter((e) => alternatives(e, exercises).length < 3).map((e) => e.id)).toEqual([]);
+    // Les étirements sont rares pour certains muscles : ceux-là restent entre eux.
+    expect(exercises.filter((e) => e.move !== "Mobilité" && alternatives(e, exercises).length < 3).map((e) => e.id)).toEqual([]);
+    expect(exercises.filter((e) => e.move === "Mobilité").flatMap((e) => alternatives(e, exercises)).every((e) => e.move === "Mobilité")).toBe(true);
     // Un étirement ne remplace jamais une série de travail.
     expect(alternatives(of("sq"), exercises).some((e) => e.move === "Mobilité")).toBe(false);
   });
