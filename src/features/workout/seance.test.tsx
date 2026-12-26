@@ -2,7 +2,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it } from "vitest";
 import { warmMotions } from "@/api/motions";
-import { applyTime, setConditions } from "@/store/app";
+import { applyTime, setConditions, toast } from "@/store/app";
 import { coachTiming } from "@/store/coach";
 import { useWorkoutUi } from "@/store/workout";
 import { monday, renderApp } from "@/test/render";
@@ -109,6 +109,13 @@ describe("mode séance : régler en cours de route", () => {
 });
 
 describe("mode séance : passer d'un exercice à l'autre", () => {
+  it("le message qui couvre l'en-tête se ferme d'un toucher", () => {
+    enter();
+    act(() => toast("Développé couché : 62,5 kg. Jamais autant avant."));
+    fireEvent.click(screen.getByText(/Jamais autant avant/));
+    expect(screen.queryByText(/Jamais autant avant/)).not.toBeInTheDocument();
+  });
+
   it("le nouvel exercice s'ouvre en haut, sur sa démonstration entière", () => {
     enter();
     const page = document.querySelector<HTMLElement>("main .scroll")!;

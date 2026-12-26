@@ -26,7 +26,10 @@ export function ToastHost() {
       key={t.id}
       className={`${full ? "anim-down top-[max(52px,env(safe-area-inset-top))]" : "anim-up bottom-[calc(108px+env(safe-area-inset-bottom)/2)]"} fixed inset-x-3 z-[35] mx-auto flex min-h-[52px] max-w-[406px] items-center gap-2 rounded-bouton bg-texte py-1 pr-1.5 pl-4 text-fond lg:top-auto lg:right-8 lg:bottom-8 lg:left-auto lg:w-[420px] lg:max-w-none`}
     >
-      <span className="flex-1 text-sm font-semibold">{t.message}</span>
+      {/* Il passe devant l'en-tête : un toucher le ferme sans attendre. */}
+      <span className="flex min-h-11 flex-1 items-center text-sm font-semibold" onClick={() => useApp.setState({ toast: null })}>
+        {t.message}
+      </span>
       {t.undo && (
         <button type="button" className="min-h-11 px-3 font-bold underline underline-offset-[3px]" onClick={undo}>
           Annuler
