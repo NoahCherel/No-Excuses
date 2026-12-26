@@ -768,7 +768,7 @@ export function applyReply(reply: CoachReply, asked = ""): void {
     else if (d.kind === "week") {
       after.push({
         kind: "proposal",
-        title: `Passer à ${plural(d.days.length, "jour", "jours")} par semaine`,
+        title: d.days.length === get().program.length ? "Changer tes jours" : `Passer à ${plural(d.days.length, "jour", "jours")} par semaine`,
         body: "Ta nouvelle semaine, pour toutes les séances à venir. Celles à moins de 24 h ne bougent pas.",
         lines: d.lines,
         change: { week: { days: d.days, templates: d.templates } },
