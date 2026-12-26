@@ -14,7 +14,7 @@
 
 ## Code
 - React + TypeScript strict + Tailwind + shadcn/ui + lucide-react.
-- Couleurs uniquement via les tokens de rôle (`--fond`, `--accent`, `--tension`…), jamais de hex dans les composants.
+- Couleurs uniquement via les tokens de rôle (`--fond`, `--accent`, `--tension`…), jamais de hex dans les composants. Le rouge (`--muscle`) ne montre que des muscles, l'app reste bleue.
 - Le nom « No Excuses » vient de `src/config/brand.ts` uniquement.
 - Toutes les données fictives dans `src/data/mock.ts` ; les composants passent par `src/api/`. La bibliothèque d'exercices (`src/data/library.ts`, fiches dans `src/data/library/`) et les programmes prêts (`src/data/programs.ts`) ne sont pas fictifs : ils valent pour tous les comptes.
 - Chaque exercice a sa démonstration 3D : fichiers dans `public/3d/`, données dans `src/data/motions.json`, tous deux fabriqués par `scripts/3d/` (jamais à la main, sauf `v`). Ajouter un exercice : `scripts/3d/README.md`. Une démonstration n'est jamais dessinée « à peu près » : si le mouvement est faux, on le corrige ou on ne l'ajoute pas.

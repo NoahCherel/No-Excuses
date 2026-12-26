@@ -57,9 +57,9 @@ fais ce que tu as dit que tu ferais.
 
 ### Voir le geste
 
-<img src="docs/images/demonstrations.webp" alt="La fiche du squat en trois vues : les muscles qui travaillent, les articulations avec leurs angles, et l'erreur des genoux qui rentrent, en rouge" />
+<img src="docs/images/demonstrations.webp" alt="La fiche du squat en trois vues : les muscles qui travaillent, les articulations avec leurs angles, et l'erreur des genoux qui rentrent, en orange" />
 
-- **Muscles** : en bleu ce qui fait le travail, en turquoise ce qui aide. Un toucher en isole un.
+- **Muscles** : en rouge vif ce qui fait le travail, en rouge clair ce qui aide. Un toucher en isole un.
 - **Articulations** : l'angle au moment même, et l'amplitude totale du mouvement.
 - **Erreurs** : le mauvais geste, puis le bon, vus du même endroit, avec la correction.
 - On tourne autour au doigt, on ralentit, on choisit un corps d'homme ou de femme.
@@ -88,7 +88,8 @@ fais ce que tu as dit que tu ferais.
   séance, ni signer un objectif à ta place, ni donner un avis médical.
 - **Douleur, blessure et maladie** sont repérées sur l'appareil, sans passer par l'IA. La réponse :
   repos, jamais de pression, et le numéro à appeler si c'est une urgence.
-- Personnalité, ton et exigence réglables. Ce qu'il retient de toi se consulte et se corrige.
+- Personnalité, ton et exigence réglables. Ce qu'il retient de toi est daté, se consulte et se
+  corrige.
 
 ### Devenir plus fort
 

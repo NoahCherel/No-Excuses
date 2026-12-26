@@ -34,7 +34,7 @@ Les règles complètes tiennent en une page dans [CLAUDE.md](CLAUDE.md) ; le pro
 
 **Code**
 - Logique métier pure et testée dans `src/domain/`. Les composants n'y touchent qu'à travers le store et ne calculent ni l'assiduité ni les transitions.
-- Couleurs uniquement via les tokens de rôle (`--fond`, `--accent`, `--tension`…), jamais de hex dans un composant. Le nom de l'app vient de `src/config/brand.ts`.
+- Couleurs uniquement via les tokens de rôle (`--fond`, `--accent`, `--tension`…), jamais de hex dans un composant. Le rouge `--muscle` ne montre que des muscles. Le nom de l'app vient de `src/config/brand.ts`.
 - Les données fictives restent dans `src/data/mock.ts` ; les composants passent par `src/api/`. Rien de fictif ne doit apparaître dans un vrai compte.
 - Les neuf statuts passent tous par `StatusBadge` / `statusMeta`.
 - Toute action de l'IA passe par `src/domain/coachActions.ts` (validation, bornes). Douleur, blessure, maladie ne partent jamais à l'IA.
