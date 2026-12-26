@@ -22,12 +22,14 @@ export type Intent =
   | "sick"
   | "hurt"
   | "distress"
+  | "urgent"
   | "unsure"
   | "not_health"
   | "excuse_ok"
   | "excuse_force"
   | "keep"
   | "arrive"
+  | "free"
   | "done"
   | "f2"
   | "f3"
@@ -83,6 +85,12 @@ export function parseTopic(text: string): Intent {
 export function mentionsHealth(text: string): boolean {
   return healthSignal(text) !== null;
 }
+
+/** Accord ou refus en un mot, quand une proposition attend. */
+export const YES = /^(oui|ouais|ok|okay|d'accord|dac|vas[- ]?y|go|j'accepte|accepte|accept[ée]e?|c'est bon|parfait|nickel|fais[- ]le|valide|top|carr[ée]ment)( (oui|vas[- ]?y|merci|coach|parfait|go|fais[- ]le|c'est bon|j'accepte))?[ .!]*$/i;
+export const NO = /^(non|nan|nope|je refuse|refuse|laisse tomber|annule|pas [çc]a|oublie)( (merci|coach|laisse tomber|oublie))?[ .!]*$/i;
+/** « Tu sais faire quoi ? » : la liste vient de l'app, elle ne s'invente pas. */
+export const HELP = /^(aide|help|\?)[ ?!.]*$|\b(tu (sais|peux) faire quoi|(qu'est[- ]ce que|que|quoi) (tu |)(sais|peux)[- ]?(tu )?(faire|m'aider)|[àa] quoi tu sers|comment (tu marches|[çc]a marche ici|t'utiliser))/i;
 
 export const MISSED_REPLIES: Suggestion[] = [
   s("En fait, je l'ai faite", "did"),

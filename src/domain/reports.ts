@@ -87,6 +87,7 @@ export function applyReport(
     templateId: s.templateId,
     // Le contenu préparé suit la séance.
     ...(s.plan ? { plan: s.plan } : {}),
+    ...(s.memo ? { memo: s.memo } : {}),
   };
   return { ok: true, trace: res.session, created };
 }

@@ -462,6 +462,9 @@ export function moveItem<T>(items: T[], index: number, dir: -1 | 1): T[] {
  */
 export const loadStep = (e: Exercise, w: number): number => e.step ?? (e.equipment === "Kettlebell" ? 4 : e.equipment === "Haltères" || (w < 10 && (e.equipment === "Machine" || e.equipment === "Poulie")) ? 1 : 2.5);
 /** Pas proposés au réglage : les kettlebells vont par 2, 4 ou 8 kg, le reste suit les disques et les haltères. */
+/** Clé d'un pas de charge qui vaut pour tout un matériel (« les haltères vont de 2 en 2 »), dans `CoachSettings.steps`. */
+export const stepKey = (equipment: string): string => `materiel:${equipment}`;
+
 export const stepChoices = (e: Exercise): number[] => (e.equipment === "Kettlebell" ? [1, 2, 4, 8] : [1, 1.25, 2, 2.5, 5, 10]);
 
 /** Au-delà, c'est une faute de frappe : la même limite à la main et par le coach. */

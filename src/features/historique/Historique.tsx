@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Chips } from "@/components/Choices";
 import { BodyMap } from "@/components/exercise/BodyMap";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
@@ -44,8 +44,10 @@ export function Historique() {
   const cond = state.conditions;
   const st = useStats();
   const [period, setPeriod] = useState<Period>("8");
-  const [tab, setTab] = useState<Tab>("assiduite");
-  const [body, setBody] = useState<"entrainement" | "physique">("entrainement");
+  // Le coach peut ouvrir directement les mesures du corps.
+  const asked = (useLocation().state as { body?: "physique" } | null)?.body;
+  const [tab, setTab] = useState<Tab>(asked ? "corps" : "assiduite");
+  const [body, setBody] = useState<"entrainement" | "physique">(asked ?? "entrainement");
   const cal = calendarOf(state);
   const weeks = useMemo(() => periodWeeks(state.sessions, cal, state.now, period), [state.sessions, state.now, period, cal.program, cal.pauses]);
 

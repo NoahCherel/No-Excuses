@@ -149,6 +149,15 @@ export function Workout() {
     setIndex((a) => Math.min(a + 1, Math.max(0, count - 1)));
     setRest(null);
   }, [skip, count]);
+  // « Série faite », dit au coach : la série se coche comme avec le bouton, repos et enchaînement compris.
+  const check = useWorkoutUi((u) => u.check);
+  const seenCheck = useRef(check);
+  const checkSet = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (check === seenCheck.current) return;
+    seenCheck.current = check;
+    checkSet.current();
+  }, [check]);
   // Fin du repos : deux bips et un flash.
   const restOver = !!rest && rest.end <= Date.now();
   useEffect(() => {
@@ -247,6 +256,7 @@ export function Workout() {
     const pause = q0.warmup ? Math.min(WARM_REST, restSec) : restSec;
     setRest(nav.startRest && e.kind !== "cardio" && !correcting ? { end: Date.now() + pause * 1000, total: pause } : null);
   };
+  checkSet.current = primary;
   const startHold = () => {
     unlockSound();
     setPickedSet(null);

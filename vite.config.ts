@@ -62,6 +62,39 @@ export default defineConfig(({ command }) => {
       },
     },
     {
+      // Essai du coach en local avec la vraie IA (`/?demo=1&ia=1`) : la clé reste ici, dans supabase/functions/.env.
+      // Serveur de développement seulement, et seulement pour les pages de l'app elle-même.
+      name: "coach-dev",
+      apply: "serve",
+      configureServer(server) {
+        server.middlewares.use("/dev-coach", async (req, res) => {
+          const answer = (status: number, body: unknown) => {
+            res.statusCode = status;
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify(body));
+          };
+          if (req.method !== "POST" || req.headers["sec-fetch-site"] !== "same-origin") return answer(403, { error: "refusé" });
+          try {
+            const env = Object.fromEntries(
+              readFileSync("supabase/functions/.env", "utf8")
+                .split(/\r?\n/)
+                .map((l) => /^([A-Z_]+)=(.*)$/.exec(l))
+                .filter((m) => !!m)
+                .map((m) => [m[1], m[2]!.replace(/^"|"$/g, "")]),
+            );
+            const chunks: Buffer[] = [];
+            for await (const c of req) chunks.push(c as Buffer);
+            const { askModel, sanitizeCoachRequest } = (await server.ssrLoadModule("/src/server/coach.ts")) as typeof import("./src/server/coach");
+            const body = sanitizeCoachRequest(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+            if (!body) return answer(400, { error: "requête" });
+            answer(200, await askModel(body, env.NANOGPT_MODEL || "z-ai/glm-5.3", env.NANOGPT_API_KEY ?? ""));
+          } catch (e) {
+            answer(502, { error: e instanceof Error ? e.message : "erreur" });
+          }
+        });
+      },
+    },
+    {
       // Service worker : une version par build (le navigateur voit la mise à jour) et la liste des fichiers à garder hors ligne.
       name: "sw",
       apply: "build",

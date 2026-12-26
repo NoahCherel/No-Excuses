@@ -9,6 +9,7 @@ import { weekSummary } from "@/domain/attendance";
 import { addDays, addMinutes, instant, instantDate, instantTime, isBefore, localInstant, timeToMinutes, weekday, weekStart } from "@/domain/dates";
 import { hasNews, type Seen } from "@/domain/conversations";
 import { excusedReview } from "@/domain/excuses";
+import { resumeDay, startingPause } from "@/domain/pauses";
 import { materializeWeek } from "@/domain/program";
 import { DAY_LONG, endDot, formatDate, formatTime } from "@/domain/format";
 import { canSend, canSendAt, canSendPauseEve, canSendSunday, eveReminder, missedCardId, offsetOf, reminderId } from "@/domain/reminders";
@@ -66,6 +67,8 @@ export interface Undo {
   memories?: Memory[];
   /** Mesures du corps, quand l'action les a touchées. */
   measures?: Measure[];
+  /** Séances types, quand l'action en a créé. */
+  templates?: Template[];
 }
 
 export interface Banner {
@@ -376,6 +379,7 @@ export function restore(u: Undo) {
     pauses: u.pauses,
     profile: { ...s.profile, durationMin: u.durationMin },
     ...(u.memories ? { memories: u.memories } : {}),
+    ...(u.templates ? { templates: u.templates } : {}),
   }));
 }
 
@@ -533,12 +537,16 @@ function through(base: Session, events: SessionEvent[]): Session | null {
   return cur;
 }
 
+/** La séance faite hors planning, pas encore enregistrée (le coach peut y joindre ce qui a été fait). */
+export const doneExtra = (x: { date: IsoDate; time: HourMinute; durationMin: number } & Pick<Session, "plan" | "log">): Session | null =>
+  through({ id: newId("x"), date: x.date, time: x.time, status: "a_valider", extra: true, ...(x.plan && x.log ? { plan: x.plan, log: x.log } : {}) }, [{ type: "declarer_faite", durationMin: x.durationMin }]);
+
 /**
  * Séance faite hors planning, déclarée après coup : une séance en plus, tenue, preuve « déclarée après coup ».
  * Elle compte dans l'assiduité, comme toute séance en plus tenue.
  */
 export function logDoneExtra(date: IsoDate, time: HourMinute, durationMin: number) {
-  const done = through({ id: newId("x"), date, time, status: "a_valider", extra: true }, [{ type: "declarer_faite", durationMin }]);
+  const done = doneExtra({ date, time, durationMin });
   if (!done) return toast("Impossible de l'ajouter.");
   commit((st) => ({ sessions: [...st.sessions, done], sheet: null }), `Séance faite ajoutée : ${endDot(formatDate(date))} Elle compte.`, snapshotUndo());
 }
@@ -576,11 +584,13 @@ export function applyTime(now: Instant, silent = false) {
   const prevNow = s.now;
   const day = instantDate(now);
   const prevDay = instantDate(prevNow);
-  // Fin automatique de pause lorsque la date de reprise est atteinte.
-  const pause = s.pause && day >= s.pause.until ? null : s.pause;
+  // Une pause prévue commence toute seule le jour venu ; elle finit à sa date de reprise.
+  const due = s.pause ? null : startingPause(s.pauses, day);
+  const pauses = due ? s.pauses.map((p) => (p === due ? { from: p.from, to: p.to, motive: p.motive } : p)) : s.pauses;
+  const pause = due ? { motive: due.motive, until: resumeDay(due), suspended: due.suspended } : s.pause && day >= s.pause.until ? null : s.pause;
   const pauseEnded = !!s.pause && !pause;
   // Une nouvelle semaine commence (ou une pause s'achève) : ses séances naissent du programme.
-  const base = (silent || pauseEnded || weekStart(day) !== weekStart(prevDay)) && !pause ? materializeWeek(s.program, s.sessions, now, s.pauses, s.profile.signupDate) : s.sessions;
+  const base = (silent || pauseEnded || weekStart(day) !== weekStart(prevDay)) && !pause ? materializeWeek(s.program, s.sessions, now, pauses, s.profile.signupDate) : s.sessions;
   const sessions = base.map((x) => advance(x, now, timing(s)));
   const cur = currentSession(sessions, day);
   const ctx = { settings: s.notifications, paused: !!pause };
@@ -653,7 +663,7 @@ export function applyTime(now: Instant, silent = false) {
       bannerId = reminderId(yesterdayMissed(sessions, day)!.id, "hier");
     }
     if (!banner && !pause && weekday(day) === 6 && s.coach.frequency !== "min" && nowMin >= 1140 && prevMin < 1140 && canSendSunday(`${day}T19:00`, ctx)) {
-      const cal = calendarOf(s);
+      const cal = calendarOf({ ...s, pauses });
       const monday = weekStart(day);
       const sum = weekSummary(monday, sessions, cal, now);
       const st = currentStreak(sessions, cal, now).weeks;
@@ -662,7 +672,7 @@ export function applyTime(now: Instant, silent = false) {
       bannerId = reminderId(`w-${monday}`, "dimanche");
     }
     if (!banner && !pause && nowMin >= 1200 && prevMin < 1200 && canSendAt(`${day}T20:00`, ctx)) {
-      const eve = eveReminder(sessions, s.program, s.pauses, day, { frequency: s.coach.frequency, settings: s.notifications, signupDate: s.profile.signupDate });
+      const eve = eveReminder(sessions, s.program, pauses, day, { frequency: s.coach.frequency, settings: s.notifications, signupDate: s.profile.signupDate });
       if (eve) {
         const n = eveSessionNotification(eve.session, tone, eve.silenced);
         banner = { title: n.title, body: n.body, to: "seances" };
@@ -675,6 +685,7 @@ export function applyTime(now: Instant, silent = false) {
   set({
     now,
     pause,
+    pauses,
     firstDay: stillFirstDay(s.firstDay, day, s.profile.signupDate, sessions),
     sessions,
     thread,

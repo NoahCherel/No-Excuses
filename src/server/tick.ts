@@ -2,6 +2,7 @@ import { eveSessionNotification, MISSED_NEXT_DAY, notificationFor, pauseResumeEv
 import { weekSummary } from "@/domain/attendance";
 import { addDays, instantDate, instantTime, minutesBetween, timeToMinutes, weekday, weekStart } from "@/domain/dates";
 import { formatDate } from "@/domain/format";
+import { resumeDay, startingPause } from "@/domain/pauses";
 import { materializeWeek } from "@/domain/program";
 import { canSend, canSendAt, canSendPauseEve, canSendSunday, eveReminder, missedCardId, reminderId, sentReminders } from "@/domain/reminders";
 import { currentStreak } from "@/domain/streak";
@@ -69,6 +70,14 @@ export function sundayStreak(sessions: Session[], ctx: CalendarContext, now: Ins
   return currentStreak(sessions, ctx, now).weeks;
 }
 
+/** En pause aujourd'hui ? La pause du compte, ou une pause prévue dont le jour est venu. */
+export function pauseNow(paused: boolean, until: IsoDate | null, pauses: PausePeriod[], day: IsoDate): { paused: boolean; pauseUntil: IsoDate | null; clearPause: boolean } {
+  const clearPause = !!(paused && until && day >= until);
+  if (paused && !clearPause) return { paused: true, pauseUntil: until, clearPause };
+  const due = startingPause(pauses, day);
+  return { paused: !!due, pauseUntil: due ? resumeDay(due) : null, clearPause };
+}
+
 export function planTick(input: TickInput): TickResult {
   const { now } = input;
   const day = instantDate(now);
@@ -77,9 +86,8 @@ export function planTick(input: TickInput): TickResult {
   const thread: ThreadItem[] = [];
   const pushes: Push[] = [];
 
-  // Fin automatique de la pause le jour de reprise.
-  const clearPause = !!(input.paused && input.pauseUntil && day >= input.pauseUntil);
-  const paused = clearPause ? false : input.paused;
+  // Une pause prévue commence sans que l'app soit ouverte ; la pause finit le jour de reprise.
+  const { paused, pauseUntil, clearPause } = pauseNow(input.paused, input.pauseUntil ?? null, input.pauses ?? [], day);
   const effectiveTone: Tone = input.notifications.tone ?? input.tone ?? "direct";
 
   // Nouvelle semaine : les séances naissent du programme, même si l'app n'a pas été ouverte.
@@ -100,16 +108,16 @@ export function planTick(input: TickInput): TickResult {
   const ctx = { settings: input.notifications, paused, durationMin: input.durationMin };
 
   // Veille de fin de pause, à 19 h : unique notification autorisée pendant une pause.
-  if (paused && input.pauseUntil && day === addDays(input.pauseUntil, -1)) {
+  if (paused && pauseUntil && day === addDays(pauseUntil, -1)) {
     const eveAt = `${day}T19:00`;
-    const pid = `pause-${input.pauseUntil}`;
+    const pid = `pause-${pauseUntil}`;
     if (
       timeToMinutes(instantTime(now)) >= 1140 &&
       minutesBetween(eveAt, now) <= FRESHNESS_MIN &&
       !input.sent.has(`${pid}:veille`) &&
       canSendPauseEve(eveAt, ctx)
     ) {
-      const n = pauseResumeEveNotification(input.pauseUntil);
+      const n = pauseResumeEveNotification(pauseUntil);
       pushes.push({ sessionId: pid, key: "veille", ...n, url: "/" });
       thread.push({ kind: "coach", id: reminderId(pid, "veille"), at: eveAt, tag: "Relance", text: `${n.title} ${n.body}` });
     }

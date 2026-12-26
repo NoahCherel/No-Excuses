@@ -1,7 +1,7 @@
 // Passage toutes les 5 minutes (pg_cron) : transitions automatiques et relances push de chaque compte.
 // Protégé par l'en-tête x-cron-secret. Secrets : CRON_SECRET, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT.
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { addDays, instantDate, isSundayRecapWindow, localInstant, planTick, sendPush, sundayStreak, tickWindow, weekIds, weekStart } from "../_shared/core.js";
+import { addDays, instantDate, isSundayRecapWindow, localInstant, pauseNow, planTick, sendPush, sundayStreak, tickWindow, weekIds, weekStart } from "../_shared/core.js";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const enc = new TextEncoder();
@@ -33,6 +33,7 @@ Deno.serve(async (req) => {
       const day = instantDate(now);
       const monday = weekStart(day);
       const win = tickWindow(now);
+      const pausing = pauseNow(!!p.pause, p.pause?.until ?? null, p.pauses ?? [], day);
       // La fenêtre, plus les séances du programme déplacées ailleurs : sinon elles renaîtraient à leur ancienne date.
       const { data: rows, error: rowsError } = await db
         .from("sessions")
@@ -46,13 +47,12 @@ Deno.serve(async (req) => {
         ...sessions.map((s: { id: string }) => s.id),
         `s-${addDays(day, 1)}`,
         `w-${monday}`,
-        ...(p.pause?.until ? [`pause-${p.pause.until}`] : []),
+        ...(pausing.pauseUntil ? [`pause-${pausing.pauseUntil}`] : []),
       ];
       const { data: already } = await db.from("sent_reminders").select("session_id, key").eq("user_id", p.user_id).in("session_id", ids.length ? ids : ["-"]);
       // Uniquement le dimanche entre 19 h et 19 h 15 : charge l'historique récent pour calculer la vraie série.
-      const effectivePaused = !!(p.pause && (!p.pause.until || day < p.pause.until));
       let streak = 0;
-      if (!effectivePaused && p.notifications?.sundayRecap && (p.coach?.frequency ?? "normale") !== "min" && isSundayRecapWindow(now)) {
+      if (!pausing.paused && p.notifications?.sundayRecap && (p.coach?.frequency ?? "normale") !== "min" && isSundayRecapWindow(now)) {
         const { data: histRows } = await db.from("sessions").select("data").eq("user_id", p.user_id).gte("date", addDays(monday, -364)).lte("date", win.to);
         const hist = (histRows ?? []).map((r: { data: unknown }) => r.data);
         streak = sundayStreak(

@@ -56,6 +56,7 @@ export const R = {
   hurt: "Blessé, on arrête là. Pas d'entraînement, et montre ça à un professionnel de santé si ça dure. Je marque la séance comme excusée. D'accord ?",
   unsure: "Douleur, ou juste difficile ? Si ça fait mal, on arrête là.",
   distress: "Là, la séance passe après. Parle à quelqu'un aujourd'hui : un proche, ton médecin, ou le 3114, gratuit, jour et nuit. Je peux tout mettre en pause. Tu veux ?",
+  urgent: "Arrête tout, assieds-toi. Poitrine qui serre, souffle court, malaise, douleur dans le bras ou la mâchoire : appelle le 15 ou le 112, maintenant. Si tu n'es pas seul, préviens quelqu'un. La séance ne compte pas, toi oui.",
   healthNothingToCancel: "Santé d'abord. Rien à annuler aujourd'hui. Repose-toi, et si ça dure, on met l'app en pause.",
   thirdExcused: (rank: number) =>
     `Santé d'abord, toujours. C'est ta ${rank === 3 ? "troisième" : `${rank}e`} séance excusée en 30 jours. Tu me dis ce qui se passe ? Si ça dure, la pause est faite pour ça.`,
@@ -106,6 +107,27 @@ export const R = {
   resumed: (next: string) => `On reprend. Prochaine : ${next}.`,
   other: (s: Session | null, next: string) =>
     s && s.status === "prevue" ? `Je note. Mais la question reste : ${formatTime(s.time)}, tu y vas ?` : `Reçu. Prochaine séance : ${next}.`,
+  help: [
+    "Tout ce que font les boutons, en une phrase.",
+    "- **Ta séance** : « allège ce soir », « j'ai que 35 minutes », « remplace le squat ».",
+    "- **Ton planning** : « passe à 4 jours », « ajoute samedi 10 h », « pause du 20 au 30 ».",
+    "- **À la salle** : « série faite, 8 à 60 », « trop lourd », « repos 2 minutes ».",
+    "- **Tes chiffres** : « j'ai progressé au développé couché ? », « je pèse 78 kg ».",
+    "- **Un exercice** : « comment faire un rowing barre ? », « un exercice pour les ischios ».",
+    "- **Moi** : « sois plus dur », « rien après 21 h », « rappelle-moi ma ceinture vendredi ».",
+    "Par quoi on commence ?",
+  ].join("\n"),
+  measured: (what: string, trend: string | null) => `Noté : ${what}. ${trend ? `${trend}. ` : ""}Un chiffre, pas un verdict. On remesure dans deux semaines ?`,
+  nothingToUndo: "Rien à annuler ici. Dis-moi ce que tu veux changer.",
+  nothingPending: "Aucune proposition n'attend ta réponse. Tu veux changer quoi ?",
+  weekSet: (days: string, next: string) => `C'est en place : ${days}. Prochaine : ${next}.`,
+  weekSetGoal: (days: string, n: number, goal: number) => `C'est en place : ${days}. Ton objectif, lui, est resté à ${goal}. Tu signes pour ${n} ?`,
+  pauseSet: (until: string) => `En pause. Reprise le ${until} Je t'écris la veille, pas avant.`,
+  pausePlanned: (from: string, to: string, until: string) => `C'est prévu. Rien du ${from} au ${to} Reprise le ${until} Je t'écris la veille.`,
+  pauseKept: "Pas de pause, alors. Tes séances restent.",
+  arrivedReady: "Tu y es. Ta séance est prête : ouvre-la, je me tais.",
+  freeReady: (duration: string) => `Séance lancée, environ ${duration}. Ouvre-la, je me tais.`,
+  freeStarted: "Séance libre lancée. Choisis tes exercices, ou dis-moi quoi travailler.",
   noCoach: "Toujours pas de coach. Les réponses rapides marchent.",
 };
 

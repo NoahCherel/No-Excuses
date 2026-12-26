@@ -3,7 +3,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it } from "vitest";
 import { warmMotions } from "@/api/motions";
 import { useApp } from "@/store/app";
-import { actionContext, applyReply, coachTiming } from "@/store/coach";
+import { actionContext, aiHistory, applyReply, coachTiming, runIntent } from "@/store/coach";
 import { proposedPlan } from "@/store/planning";
 import { monday, renderApp } from "@/test/render";
 
@@ -58,9 +58,19 @@ describe("le coach modifie une séance", () => {
 
   it("rien d'applicable : le coach dit le refus, pas un changement qui n'existe pas", () => {
     renderApp("/coach");
-    act(() => applyReply({ text: "C'est déplacé à demain.", actions: [{ type: "move_session", session: "s-2026-11-09", date: "2026-11-10" }] }));
+    act(() => applyReply({ text: "C'est déplacé à hier.", actions: [{ type: "move_session", session: "s-2026-11-11", date: "2026-11-08" }] }));
+    expect(lastCoach()).toMatchObject({ text: "Je ne déplace pas une séance dans le passé." });
+  });
+
+  it("déplacer la séance du soir, c'est un report : le vrai parcours, avec le jour demandé", () => {
+    renderApp("/coach");
+    act(() => applyReply({ text: "C'est déplacé à demain 18 h.", actions: [{ type: "move_session", session: "s-2026-11-09", date: "2026-11-10", time: "18:00" }] }));
     expect(monday()).toMatchObject({ date: "2026-11-09", status: "prevue" });
-    expect(lastCoach()).toMatchObject({ text: "À moins de 24 h de la séance, c'est un report. Passe par « Je reporte » : je veux la raison." });
+    act(() => runIntent("rr_temps"));
+    expect(screen.getByRole("button", { name: "Reporter à mardi 18 h" })).toBeInTheDocument();
+    act(() => applyReply({ text: "Reporté.", actions: [{ type: "intent", name: "confirm_report" }] }));
+    expect(useApp.getState().sessions.find((x) => x.id === "s-2026-11-09")).toMatchObject({ status: "reportee" });
+    expect(useApp.getState().sessions.find((x) => x.date === "2026-11-10")).toMatchObject({ time: "18:00", status: "prevue" });
   });
 
   it("une action qui terminerait ou excuserait une séance est ignorée", () => {
@@ -85,8 +95,12 @@ describe("le coach modifie une séance", () => {
   it("le contexte envoyé à l'IA décrit les séances à venir, les séances types et les exercices", () => {
     renderApp("/coach");
     const c = actionContext();
-    expect(c.sessions![0]).toMatch(/^s-2026-11-09 \| lundi 2026-11-09 19 h 30 \| Prévue \| Haut du corps : dc 4 × 8 · /);
-    expect(c.sessions).toHaveLength(3);
+    expect(c.sessions![0]).toMatch(/^s-2026-11-09 \| lundi 2026-11-09 19 h 30 \| Prévue \| Haut du corps \(environ [^)]+\) : dc 4 × 8 · /);
+    // Deux semaines, celle qui n'existe pas encore comprise.
+    expect(c.sessions).toHaveLength(7);
+    expect(c.sessions!.at(-1)).toMatch(/^s-2026-11-23 \| /);
+    expect(c.calendar).toMatch(/^lundi 2026-11-09 \(aujourd'hui\) ; mardi 2026-11-10 \(demain\)/);
+    expect(c.progress!.join(" ")).toMatch(/Objectif signé : 3 séances par semaine/);
     expect(c.templates).toHaveLength(3);
     expect(c.exercises![0]).toMatch(/^dc \| Développé couché \| Pectoraux \| Barre \| dernière fois 4 × 10 à 60 kg \| objectif [^|]+ \| conseil : /);
     expect(c.program).toBe("0 lundi 19 h 30 ; 2 mercredi 19 h 30 ; 4 vendredi 19 h 30");
@@ -183,7 +197,8 @@ describe("conversations à part", () => {
     expect(quick()).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Comment bien faire un squat ?" }));
     const added = useApp.getState().thread.slice(before);
-    expect(added.map((x) => x.kind)).toEqual(["me", "coach"]);
+    expect(added.map((x) => x.kind)).toEqual(["me", "coach", "link"]);
+    expect(added[2]).toMatchObject({ screen: "exercice", target: "sq" });
     // Sans IA, l'exercice nommé dans la question est expliqué avec son conseil.
     expect(added[1]).toMatchObject({ kind: "coach", text: ["**Squat**", "- Pieds largeur d'épaules.", "- Les hanches descendent sous les genoux, dos gainé.", "- **Muscles** : quadriceps, fessiers, adducteurs.", "- **Erreur courante** : les genoux rentrent vers l'intérieur. Pousse-les vers les petits orteils, à la descente comme à la montée."].join("\n") });
     expect(new Set(added.map((x) => x.conv)).size).toBe(1);
@@ -239,5 +254,90 @@ describe("la bibliothèque envoyée au coach", () => {
     const head = ids.slice(0, mine.size + 4);
     for (const id of [...mine, "htsm", "perso-9"]) expect(head, id).toContain(id);
     expect(JSON.stringify(c).length).toBeLessThan(60_000);
+  });
+});
+
+describe("ce que le coach comprend seul, sans IA et sans réseau", () => {
+  it("une mesure du corps est notée ici, hors ligne aussi, et ne part jamais à l'IA", () => {
+    renderApp("/coach");
+    act(() => useApp.setState((s) => ({ conditions: { ...s.conditions, offline: true } })));
+    say("Je pèse 78,4 kg ce matin");
+    expect(useApp.getState().measures.find((m) => m.date === "2026-11-09")).toMatchObject({ values: { poids: 78.4 } });
+    expect(lastCoach()).toMatchObject({ text: expect.stringContaining("Noté : 78,4 kg.") });
+    act(() => useApp.setState((s) => ({ conditions: { ...s.conditions, offline: false } })));
+    expect(JSON.stringify([aiHistory(useApp.getState().thread), actionContext("autre question")])).not.toMatch(/78,4|78\.4/);
+  });
+
+  it("« oui » accepte la proposition qui attend, « non » la refuse", () => {
+    renderApp("/coach");
+    const offer = () => act(() => applyReply({ text: "Je te propose 55 kg. D'accord ?", actions: [{ type: "update_template", template: "t1", exercise: "dc", weightKg: 55 }] }));
+    const dc = () => useApp.getState().templates.find((t) => t.id === "t1")!.items[0]!.weightKg;
+    offer();
+    say("non merci");
+    expect(dc()).toBe(60);
+    offer();
+    say("ok");
+    expect(dc()).toBe(55);
+  });
+
+  it("« tu sais faire quoi ? » : la liste vient de l'app", () => {
+    renderApp("/coach");
+    say("Tu sais faire quoi ?");
+    expect(lastCoach()).toMatchObject({ text: expect.stringContaining("Tout ce que font les boutons") });
+  });
+
+  it("une douleur passe avant tout le reste, même avec un chiffre dans la phrase", () => {
+    renderApp("/coach");
+    say("je pèse 78 kg et j'ai une douleur vive à la poitrine");
+    expect(useApp.getState().measures.some((m) => m.date === "2026-11-09")).toBe(false);
+    expect(lastCoach()).toMatchObject({ text: expect.stringMatching(/15|112/) });
+  });
+});
+
+describe("le coach règle tout le reste", () => {
+  it("passer à quatre jours : une proposition, puis le programme, les séances et la page à signer", () => {
+    renderApp("/coach");
+    act(() =>
+      applyReply({
+        text: "C'est fait : quatre jours.",
+        actions: [{ type: "set_program", days: [{ weekday: "lundi" }, { weekday: "mercredi" }, { weekday: "vendredi" }, { weekday: "samedi", time: "10:00", template: "t1" }] }],
+      }),
+    );
+    // Rien n'est fait tant qu'il n'a pas accepté : le coach ne l'annonce pas.
+    expect(lastCoach()).toMatchObject({ text: "Proposition prête : quatre jours." });
+    expect(useApp.getState().program).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Accepter" }));
+    expect(useApp.getState().program.map((p) => p.weekday)).toEqual([0, 2, 4, 5]);
+    expect(useApp.getState().sessions.some((x) => x.date === "2026-11-14" && x.time === "10:00")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Signer 4 séances par semaine" }));
+    expect(useApp.getState().sheet).toEqual({ kind: "engage", goal: 4 });
+    act(() => applyReply({ text: "Annulé.", actions: [{ type: "intent", name: "undo" }] }));
+    expect(useApp.getState().program).toHaveLength(3);
+  });
+
+  it("des vacances annoncées : la pause se prévoit, sans arrêter la semaine en cours", () => {
+    renderApp("/coach");
+    act(() => applyReply({ text: "Pause du 20 au 30.", actions: [{ type: "set_pause", from: "2026-11-20", to: "2026-11-30", motive: "Vacances" }] }));
+    fireEvent.click(screen.getByRole("button", { name: "Accepter" }));
+    expect(useApp.getState().pause).toBeNull();
+    expect(useApp.getState().pauses.at(-1)).toMatchObject({ from: "2026-11-20", to: "2026-11-30", planned: true });
+    expect(monday().status).toBe("prevue");
+    act(() => applyReply({ text: "Annulé.", actions: [{ type: "intent", name: "undo" }] }));
+    expect(useApp.getState().pauses.some((p) => p.planned)).toBe(false);
+  });
+
+  it("une séance de la semaine prochaine se change, même si elle n'existait pas encore", () => {
+    renderApp("/coach");
+    expect(useApp.getState().sessions.some((x) => x.id === "s-2026-11-18")).toBe(false);
+    act(() => applyReply({ text: "Noté.", actions: [{ type: "remind", session: "s-2026-11-18", text: "Prendre ta ceinture" }] }));
+    expect(useApp.getState().sessions.find((x) => x.id === "s-2026-11-18")).toMatchObject({ memo: "Prendre ta ceinture" });
+    expect(screen.getByText("Pense-bête : Prendre ta ceinture")).toBeInTheDocument();
+  });
+
+  it("une proposition refaite remplace la précédente", () => {
+    renderApp("/coach");
+    for (const kg of [55, 57.5]) act(() => applyReply({ text: "Voilà.", actions: [{ type: "update_template", template: "t1", exercise: "dc", weightKg: kg }] }));
+    expect(screen.getByText("Remplacée")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Accepter" })).toHaveLength(1);
   });
 });

@@ -20,6 +20,7 @@ import { askConfirm, markRead, openSheet, setConditions, useApp } from "@/store/
 import { answerProposal, canUndo, chat, deleteConversation, newConversation, openConversation, retry, sendDraft, undoCard } from "@/store/coach";
 import { useStats, type Stats } from "@/store/derived";
 import { useHomeTop } from "../accueil/useHomeTop";
+import { LinkCard } from "./LinkCard";
 import { PlanCard } from "./PlanCard";
 import { useCoachUi } from "./ui";
 
@@ -223,7 +224,7 @@ export function Coach() {
   );
 }
 
-const STARTERS = ["Comment bien faire un squat ?", "Propose-moi une séance pour les épaules", "Quel échauffement avant une séance haut du corps ?"];
+const STARTERS = ["Tu sais faire quoi ?", "Comment bien faire un squat ?", "Propose-moi une séance pour les épaules", "Fais le bilan de mon dernier mois"];
 
 /** Les conversations : le suivi, les questions à part, et une nouvelle conversation. */
 function ConversationsSheet({ open, onClose, list, current }: { open: boolean; onClose: () => void; list: Conversation[]; current: string | null }) {
@@ -438,7 +439,7 @@ function Item({ it, time, stats }: { it: ThreadItem; time: string; stats: Stats 
               </Button>
             </div>
           ) : (
-            <Badge icon={it.state === "ok" ? Check : X} label={it.state === "ok" ? "Acceptée" : "Refusée"} tone={it.state === "ok" ? "accent" : "neutre"} />
+            <Badge icon={it.state === "ok" ? Check : X} label={it.state === "ok" ? "Acceptée" : it.state === "old" ? "Remplacée" : "Refusée"} tone={it.state === "ok" ? "accent" : "neutre"} />
           )}
         </div>
       );
@@ -464,6 +465,8 @@ function Item({ it, time, stats }: { it: ThreadItem; time: string; stats: Stats 
       );
     case "plan":
       return <PlanCard sessionId={it.sessionId} />;
+    case "link":
+      return <LinkCard link={it} />;
     case "sys":
       return <span className="self-center text-center text-[13px] text-texte-2">{it.text}</span>;
   }

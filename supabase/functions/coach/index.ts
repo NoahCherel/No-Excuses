@@ -3,7 +3,7 @@
 // ALLOWED_ORIGIN (défaut *). Le quota journalier est COACH_DAILY_LIMIT (src/server/coach.ts), le même que l'app affiche.
 // La clé ne quitte jamais le serveur ; en cas d'échec, l'app répond avec ses répliques de secours.
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { chatMessages, COACH_DAILY_LIMIT, parseCoachReply, sanitizeCoachRequest } from "../_shared/core.js";
+import { askModel, COACH_DAILY_LIMIT, ModelError, sanitizeCoachRequest } from "../_shared/core.js";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const MAX_BODY_BYTES = 98_304;
@@ -51,20 +51,12 @@ Deno.serve(async (req) => {
   // 5. Appel à NanoGPT.
   const model = env("NANOGPT_MODEL") || "z-ai/glm-5.3";
   try {
-    const res = await fetch("https://nano-gpt.com/api/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, messages: chatMessages(body), temperature: 0.5, max_tokens: 1400 }),
-      signal: AbortSignal.timeout(25000),
-    });
-    if (res.status === 429) return Response.json({ error: "limite" }, { status: 429, headers: cors });
-    if (!res.ok) return Response.json({ error: "fournisseur", status: res.status }, { status: 502, headers: cors });
-    const data = await res.json();
     // Les actions repartent telles quelles : l'app les valide avant d'en appliquer une seule.
-    const reply = parseCoachReply(data.choices?.[0]?.message?.content ?? "");
-    if (!reply.text) return Response.json({ error: "vide" }, { status: 502, headers: cors });
+    const reply = await askModel(body, model, key);
     return Response.json({ text: reply.text, actions: reply.actions, model }, { headers: cors });
   } catch (e) {
+    if (e instanceof ModelError && e.status === 429) return Response.json({ error: "limite" }, { status: 429, headers: cors });
+    if (e instanceof ModelError) return Response.json({ error: "fournisseur", status: e.status }, { status: 502, headers: cors });
     console.error(e);
     return Response.json({ error: "indisponible" }, { status: 503, headers: cors });
   }

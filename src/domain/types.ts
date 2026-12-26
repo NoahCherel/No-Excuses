@@ -67,6 +67,8 @@ export interface Session {
   gpsStatus?: "a_la_salle" | "hors_zone" | "indisponible";
   /** Preuve photo optionnelle : seule la trace horodatée part en base, la vignette reste sur l'appareil. */
   photoProof?: { takenAt: Instant; imported: boolean };
+  /** Pense-bête demandé au coach (« prendre ta ceinture ») : rappelé sur l'accueil et dans la relance du jour. */
+  memo?: string;
   templateId?: string;
   plan?: SessionPlan;
   log?: SetLog[][];
@@ -231,6 +233,10 @@ export interface PausePeriod {
   /** Dernier jour inclus. */
   to: IsoDate;
   motive: "Vacances" | "Blessure" | "Maladie" | "Autre";
+  /** Pause prévue, pas encore commencée : elle se lance toute seule le jour venu. */
+  planned?: boolean;
+  /** Séances déjà posées qu'une pause prévue a mises de côté : elles reviennent si elle est annulée. */
+  suspended?: Session[];
 }
 
 export interface GoalChange {
@@ -281,6 +287,39 @@ export interface NotificationSettings {
   sundayRecap: boolean;
 }
 
+/** Écrans que le coach peut ouvrir. */
+export type CoachScreen =
+  | "exercice"
+  | "bibliotheque"
+  | "seance"
+  | "entrainement"
+  | "recap"
+  | "seances"
+  | "seance_type"
+  | "programme"
+  | "programmes_prets"
+  | "historique"
+  | "bilan"
+  | "mesures"
+  | "photos"
+  | "objectif"
+  | "relances"
+  | "coach"
+  | "memoire"
+  | "profil"
+  | "pause"
+  | "confidentialite"
+  | "compte";
+
+export interface CoachLink {
+  screen: CoachScreen;
+  /** Exercice, séance, séance type ou muscle visé. */
+  target?: string;
+  /** Objectif à signer. */
+  goal?: number;
+  label: string;
+}
+
 /** Élément du fil du coach. `conv` : la conversation à part à laquelle il appartient (absent : le fil principal). */
 export type ThreadItem = ThreadEntry & { conv?: string };
 
@@ -312,11 +351,18 @@ type ThreadEntry =
         /** Changer l'horaire d'un jour (ou de tous les jours) du programme. */
         | { programTime: { weekday?: Weekday; time: HourMinute } }
         /** Un programme prêt à l'emploi à mettre en place. */
-        | { programId: string };
+        | { programId: string }
+        /** Toute la semaine d'un coup : jours, heures, séances types (`created` : rang dans `templates`, à créer). */
+        | { week: { days: { weekday: Weekday; time: HourMinute; templateId?: string; created?: number }[]; templates: { name: string; items: PlanItem[] }[] } }
+        /** Une pause, tout de suite ou plus tard. `to` : dernier jour inclus. */
+        | { pause: { from: IsoDate; to: IsoDate; motive: PausePeriod["motive"] } };
       lines?: string[];
-      state?: "ok" | "no";
+      /** « old » : une proposition plus récente la remplace. */
+      state?: "ok" | "no" | "old";
     }
   | { kind: "plan"; id: string; at: Instant; sessionId: string }
+  /** Un écran ouvert d'un toucher, ou la fiche d'un exercice avec sa démonstration. */
+  | ({ kind: "link"; id: string; at: Instant } & CoachLink)
   | { kind: "sys"; id: string; at: Instant; text: string };
 
 /** Ce dont le domaine a besoin pour juger une semaine. */

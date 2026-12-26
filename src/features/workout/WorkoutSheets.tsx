@@ -1,3 +1,4 @@
+import { LinkCard } from "@/features/coach/LinkCard";
 import { ArrowUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CoachText } from "@/components/CoachText";
@@ -132,7 +133,7 @@ export function CoachSheet({ open, onClose, exerciseName, sessionId }: { open: b
   };
   const items = threadOf(all, conv)
     .slice(-12)
-    .filter((x) => x.kind === "coach" || x.kind === "me" || x.kind === "action" || x.kind === "sys");
+    .filter((x) => x.kind === "coach" || x.kind === "me" || x.kind === "action" || x.kind === "sys" || (x.kind === "link" && x.screen === "exercice"));
   return (
     <Sheet open={open} onClose={onClose} title="Coach">
       <span className="text-sm text-texte-2">En cours : {exerciseName}. Demande, je règle la suite.</span>
@@ -163,6 +164,8 @@ export function CoachSheet({ open, onClose, exerciseName, sessionId }: { open: b
                 </button>
               )}
             </div>
+          ) : it.kind === "link" ? (
+            <LinkCard key={it.id} link={it} onOpen={onClose} />
           ) : (
             <span key={it.id} className="text-[13px] text-texte-2">
               {it.kind === "sys" && it.text}

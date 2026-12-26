@@ -30,8 +30,13 @@ function saidLine(s: Session): string {
   return `${yesterday ? "Hier, tu as dit" : "Tu avais dit"} ${day}. On est ${day}. ${formatTime(s.time)}.`;
 }
 
-/** Contenu d'une relance. Titre court, corps de 120 caractères au plus. */
+/** Contenu d'une relance. Titre court, corps de 120 caractères au plus. Le premier rappel porte le pense-bête de la séance. */
 export function notificationFor(key: ReminderKey, s: Session, at: Instant, tone: Tone = "direct", durationMin = 60): Notification {
+  const n = reminderText(key, s, at, tone, durationMin);
+  return key === "rappel" && s.memo ? { ...n, body: `Pense-bête : ${s.memo}. Tu y vas ?` } : n;
+}
+
+function reminderText(key: ReminderKey, s: Session, at: Instant, tone: Tone, durationMin: number): Notification {
   const h = formatTime(s.time);
   const moment = momentOf(s.time);
   const start = instant(s.date, s.time);
@@ -93,6 +98,7 @@ export function sundayNotification(held: number, goal: number, streak = 0): Noti
 /** Rappel la veille à 20 h. `silenced` : séance du matin, le rappel du jour même tombe dans la plage silencieuse. */
 export function eveSessionNotification(s: Session, tone: Tone = "direct", silenced = false): Notification {
   const h = formatTime(s.time);
+  if (s.memo) return { title: `Demain, ${h}.`, body: `Prépare ton sac ce soir. Pense-bête : ${s.memo}.` };
   if (silenced) {
     if (tone === "pose") return { title: `Demain, ${h}.`, body: "Je ne t'écris pas la nuit. Tu prépares ton sac et ton réveil ce soir ?" };
     if (tone === "sansfiltre") return { title: `Demain, ${h}.`, body: "Pas de rappel la nuit, donc pas d'excuse au réveil. Sac prêt, réveil réglé ?" };

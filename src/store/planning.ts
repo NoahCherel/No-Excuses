@@ -71,6 +71,17 @@ export function moveAll(from: Weekday, to: Weekday, time: HourMinute) {
   commit({ program: change.program, sessions: change.sessions }, `Programme modifié : ${what}.`, before);
 }
 
+/** Un nouveau programme et les séances à venir qui le suivent. L'appelant l'applique et le confirme. */
+export function withProgram(program: ProgramDay[]): { program: ProgramDay[]; sessions: Session[] } {
+  const s = get();
+  let sessions = applyProgram(program, s.sessions, s.now, () => newId("p"), { pauses: s.pauses });
+  // Un jour dont la séance type change : ses séances à venir suivent.
+  for (const p of program) {
+    if (p.templateId !== s.program.find((x) => x.weekday === p.weekday)?.templateId) sessions = followTemplate(sessions, p.weekday, p.templateId, instantDate(s.now));
+  }
+  return { program, sessions };
+}
+
 /** Programme habituel : jours, heures et durée. Il vaut pour toutes les séances à venir. */
 export function saveProgram(days: Partial<Record<Weekday, HourMinute>>, durationMin: number, templates?: Partial<Record<Weekday, string>>) {
   const s = get();
@@ -80,16 +91,8 @@ export function saveProgram(days: Partial<Record<Weekday, HourMinute>>, duration
     .map(Number)
     .sort((a, b) => a - b)
     .map((d) => ({ weekday: d as Weekday, time: days[d as Weekday]!, templateId: tplOf(d as Weekday) }));
-  let sessions = applyProgram(program, s.sessions, s.now, () => newId("p"), { pauses: s.pauses });
-  // Un jour dont la séance type change : ses séances à venir suivent.
-  for (const p of program) {
-    if (p.templateId !== s.program.find((x) => x.weekday === p.weekday)?.templateId) sessions = followTemplate(sessions, p.weekday, p.templateId, instantDate(s.now));
-  }
-  commit(
-    (st) => ({ program, sessions, profile: { ...st.profile, durationMin } }),
-    "Programme enregistré. Il vaut pour toutes les séances à venir.",
-    before,
-  );
+  const next = withProgram(program);
+  commit((st) => ({ ...next, profile: { ...st.profile, durationMin } }), "Programme enregistré. Il vaut pour toutes les séances à venir.", before);
   const goal = currentGoal();
   if (program.length && program.length !== goal) openSheet({ kind: "mismatch" });
 }

@@ -240,7 +240,7 @@ export function exerciseStats(sessions: Session[], library: Exercise[], exercise
 }
 
 /** Les séries d'une séance : « 60 kg × 10, 10, 9 », « 10 × 50 kg, 8 × 55 kg », « 45 s, 40 s ». */
-function setsText(e: Exercise, sets: SetLog[]): string {
+export function setsText(e: Exercise, sets: SetLog[]): string {
   if (e.kind === "cardio") return sets.map((q) => `${q.minutes} min`).join(", ");
   if (e.kind === "temps") return sets.map((q) => `${q.seconds} s`).join(", ");
   const w = hardestOf(e, sets.map((q) => q.weightKg ?? 0));

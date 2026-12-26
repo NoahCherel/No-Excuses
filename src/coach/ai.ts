@@ -12,8 +12,21 @@ export interface AiCoach {
 
 const TIMEOUT_MS = 28000;
 
-export const aiCoach: AiCoach | null =
-  !demoMode && supabase
+/** Développement seulement : la démo parle à la vraie IA avec `?demo=1&ia=1` (serveur Vite, voir vite.config.ts). Absent du site en ligne. */
+const devCoach: AiCoach | null =
+  import.meta.env.DEV && import.meta.env.MODE !== "test" && demoMode && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("ia") === "1"
+    ? {
+        async reply(input) {
+          const res = await fetch("/dev-coach", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) });
+          if (!res.ok) throw new Error(`coach : ${res.status}`);
+          return (await res.json()) as CoachReply;
+        },
+      }
+    : null;
+
+export const aiCoach: AiCoach | null = devCoach
+  ? devCoach
+  : !demoMode && supabase
     ? {
         async reply(input) {
           const call = supabase!.functions.invoke<{ text?: string; actions?: unknown[] }>("coach", { body: input });

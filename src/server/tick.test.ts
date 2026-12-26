@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { notificationSettings } from "@/data/mock";
 import { localInstant } from "@/domain/dates";
 import { mk } from "@/domain/__fixtures__/session";
-import { planTick, tickWindow, weekIds, type TickInput } from "./tick";
+import { pauseNow, planTick, tickWindow, weekIds, type TickInput } from "./tick";
 
 const input = (p: Partial<TickInput> = {}): TickInput => ({
   now: "2026-11-09T18:02",
@@ -174,5 +174,27 @@ describe("séance de plus d'une heure", () => {
     expect(planTick(input({ ...base, now: "2026-11-09T21:32", sessions: [s] })).pushes.map((p) => p.key)).toEqual(["bilan"]);
     const last = planTick(input({ ...base, now: "2026-11-09T20:31", sent: new Set(["lun:rappel", "lun:confirmation", "lun:relance"]) }));
     expect(last.pushes[0]!.body).toBe("Sans réponse à 21 h 30, je note cette séance comme manquée.");
+  });
+});
+
+describe("pause prévue", () => {
+  const pauses = [{ from: "2026-11-20", to: "2026-11-30", motive: "Vacances" as const, planned: true }];
+  const program = [{ weekday: 4 as const, time: "19:30" }];
+
+  it("commence le jour dit, même si l'app n'est pas ouverte, et prévient la veille de la reprise", () => {
+    expect(pauseNow(false, null, pauses, "2026-11-19")).toMatchObject({ paused: false });
+    expect(pauseNow(false, null, pauses, "2026-11-20")).toEqual({ paused: true, pauseUntil: "2026-12-01", clearPause: false });
+    const eve = planTick(input({ now: "2026-11-30T19:02", sessions: [], pauses, program }));
+    expect(eve.pushes).toMatchObject([{ key: "veille", title: "Reprise demain." }]);
+  });
+
+  it("aucune séance ne naît et aucune relance ne part pendant", () => {
+    const r = planTick(input({ now: "2026-11-27T18:02", sessions: [mk({ id: "ven", date: "2026-11-27" })], pauses, program }));
+    expect(r.pushes).toEqual([]);
+    expect(planTick(input({ now: "2026-11-23T08:00", sessions: [], pauses, program })).updates).toEqual([]);
+  });
+
+  it("le pense-bête est dans le rappel", () => {
+    expect(planTick(input({ sessions: [mk({ id: "lun", memo: "Prendre ta ceinture" })] })).pushes[0]!.body).toBe("Pense-bête : Prendre ta ceinture. Tu y vas ?");
   });
 });

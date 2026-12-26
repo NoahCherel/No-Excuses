@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PROGRAMS } from "@/data/programs";
-import { chatMessages, cleanLongReply, cleanReply, parseCoachReply, sanitizeCoachRequest, systemPrompt, type CoachRequest } from "./coach";
+import { askModel, chatMessages, cleanLongReply, coachBody, ModelError, cleanReply, parseCoachReply, sanitizeCoachRequest, systemPrompt, type CoachRequest } from "./coach";
 
 const req: CoachRequest = {
   message: "J'ai pas trop envie ce soir",
@@ -34,6 +34,17 @@ describe("coach IA", () => {
       "Pas envie. C'est 1 sur 8. Tu y vas ? Ou tu reportes ?",
     );
     expect(cleanReply("Allez !!!")).toBe("Allez !");
+  });
+
+  it("une date abrégée ne coupe pas la phrase, et la question finale survit à la coupe", () => {
+    const t = "Pause du ven. 20 nov. au lun. 30 nov. inclus. Reprise le mar. 1 déc. à 19 h 30.";
+    expect(cleanReply(t)).toBe(t);
+    expect(cleanReply("Une. Deux. Trois. Quatre. Cinq. Tu y vas ?")).toBe("Une. Deux. Trois. Tu y vas ?");
+  });
+
+  it("le calendrier, les chiffres, l'historique cité et ce qui attend à l'écran sont dans le prompt", () => {
+    const p = systemPrompt({ ...req, today: "lundi 2026-11-09, 18 h 12", sessions: [], calendar: "lundi 2026-11-09 (aujourd'hui)", progress: ["Objectif signé : 3 séances par semaine."], details: ["Développé couché | records : 80 kg"], pending: ["Proposition sans réponse : « Pause »."] });
+    for (const x of ["Calendrier : lundi 2026-11-09", "Objectif signé : 3 séances", "Développé couché | records", "Proposition sans réponse"]) expect(p).toContain(x);
   });
 
   it("sans séances en contexte, le coach ne modifie rien", () => {
@@ -138,5 +149,45 @@ describe("programmes prêts", () => {
   it("le coach les reçoit tous, aucun n'est coupé", () => {
     const programs = PROGRAMS.map((p) => `${p.id} | ${p.name} | ${p.pitch}`);
     expect(sanitizeCoachRequest({ message: "Un programme ?", programs })!.programs).toEqual(programs);
+  });
+});
+
+describe("appel du modèle", () => {
+  const acting: CoachRequest = { ...req, sessions: ["s-1 | lundi | Prévue"] };
+  const answer = (text: string, status = 200) => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ text, actions: [] }) } }] }), { status });
+  const later = (ms: number, res: Response, signal?: AbortSignal | null) =>
+    new Promise<Response>((ok, no) => {
+      const t = setTimeout(() => ok(res), ms);
+      signal?.addEventListener("abort", () => (clearTimeout(t), no(new DOMException("arrêt", "AbortError"))));
+    });
+
+  it("le format JSON est imposé dès que le coach peut agir", () => {
+    expect(coachBody(acting, "m")).toMatchObject({ model: "m", response_format: { type: "json_object" } });
+    expect(coachBody(acting, "m").messages.at(-1)).toMatchObject({ role: "system" });
+    expect(coachBody(req, "m")).not.toHaveProperty("response_format");
+  });
+
+  it("une panne ou une réponse vide se retente une fois", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(answer("", 500)).mockResolvedValueOnce(answer("Tu y vas ?"));
+    await expect(askModel(acting, "m", "k", { fetcher })).resolves.toMatchObject({ text: "Tu y vas ?" });
+    const empty = vi.fn<typeof fetch>().mockImplementation(async () => answer(""));
+    await expect(askModel(acting, "m", "k", { fetcher: empty })).rejects.toBeInstanceOf(ModelError);
+    expect(empty).toHaveBeenCalledTimes(2);
+  });
+
+  it("limite atteinte ou clé refusée : pas de seconde demande", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => answer("", 429));
+    await expect(askModel(acting, "m", "k", { fetcher })).rejects.toMatchObject({ status: 429 });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("une réponse qui traîne est doublée, et la première arrivée gagne", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockImplementationOnce((_u, i) => later(5000, answer("lente"), i?.signal)).mockImplementationOnce(async () => answer("rapide"));
+    await expect(askModel(acting, "m", "k", { fetcher, slowMs: 10 })).resolves.toMatchObject({ text: "rapide" });
+  });
+
+  it("au bout du délai, on abandonne", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockImplementation((_u, i) => later(5000, answer("trop tard"), i?.signal));
+    await expect(askModel(acting, "m", "k", { fetcher, slowMs: 10, timeoutMs: 40 })).rejects.toBeTruthy();
   });
 });

@@ -11,6 +11,7 @@ import type { Session } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { openSheet, setConditions, useApp } from "@/store/app";
 import { useStats } from "@/store/derived";
+import { Memo } from "@/components/Memo";
 import { PlanRow } from "./PlanRow";
 import { useHomeTop } from "./useHomeTop";
 
@@ -78,6 +79,7 @@ export function Accueil() {
         </div>
 
         {!pause && <PlanRow session={st.current} />}
+        {!pause && st.current?.memo && ["prevue", "confirmee", "en_cours"].includes(st.current.status) && <Memo text={st.current.memo} className="px-1" />}
 
         <div className="flex flex-col gap-2">
           <Button onClick={top.primary.run}>{top.primary.label}</Button>

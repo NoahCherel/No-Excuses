@@ -4,9 +4,10 @@ import { useWorkoutUi } from "./workout";
 import { clearAllLocalVerification } from "@/api/localVerification";
 import { addDays, instant, instantDate, isBefore, weekday, weekStart } from "@/domain/dates";
 import { endDot, formatDate } from "@/domain/format";
+import { replacedBy, runningPause, stoppedBy } from "@/domain/pauses";
 import { applyProgram } from "@/domain/program";
 import { scaleTemplates, type Level } from "@/domain/progression";
-import type { Memory, MemoryCategory, PausePeriod, Session } from "@/domain/types";
+import type { IsoDate, Memory, MemoryCategory, PausePeriod, Session } from "@/domain/types";
 import { commit, newId, snapshotUndo, toast, useApp, type AppState } from "./app";
 import { deleteAccountEverywhere, logoutAccount } from "./account";
 import { erasePhotos, photoOwner } from "./physique";
@@ -45,29 +46,42 @@ export function nextGoal(): { now: number; next: number | null } {
 const isFree = (x: Session, sessions: Session[]) => !sessions.some((y) => y.id === x.id || (y.date === x.date && y.status !== "reportee"));
 
 /**
- * Mode pause : séances et relances suspendues, jusqu'à une date de reprise. Tout ce qui était à venir s'arrête,
- * séances confirmées et en plus comprises : aucune ne doit devenir manquée pendant la pause. Elles sont gardées
- * de côté, pour revenir telles quelles si la pause est levée avant.
+ * Mode pause aux dates choisies (dernier jour compris) : tout de suite, ou prévue. Elle remplace les pauses prévues
+ * qu'elle chevauche. Tout ce qui tombe dedans s'arrête, séances confirmées et en plus comprises : aucune ne doit devenir
+ * manquée. Elles sont gardées de côté, pour revenir telles quelles si la pause est levée ou annulée avant.
  */
-export function startPause(motive: PausePeriod["motive"], days: number) {
+export function setPause(motive: PausePeriod["motive"], from: IsoDate, to: IsoDate, quiet = false) {
   const s = get();
   const today = instantDate(s.now);
-  const until = addDays(today, days);
   const before = snapshotUndo();
+  // Prévue pendant une pause en cours, elle la prolonge.
+  const starts = from <= today || (!!s.pause && from <= s.pause.until);
   // Déjà en pause : la nouvelle date remplace l'ancienne, et ce qui était de côté y reste, ou revient s'il est après.
-  const running = s.pause && s.pauses.at(-1)?.to && s.pauses.at(-1)!.to >= today ? s.pauses.at(-1)! : null;
-  const back = (s.pause?.suspended ?? []).filter((x) => isFree(x, s.sessions));
+  const running = starts && s.pause ? runningPause(s.pauses, today) : null;
+  const period = { from: starts ? (running?.from ?? today) : from, to, motive };
+  const replaced = replacedBy(s.pauses, period);
+  const back = [...(starts ? (s.pause?.suspended ?? []) : []), ...replaced.flatMap((p) => p.suspended ?? [])].filter((x) => isFree(x, s.sessions));
   const all = [...s.sessions, ...back];
-  const stopped = (x: Session) => (x.status === "prevue" || x.status === "confirmee") && x.date >= today && x.date < until && isBefore(s.now, instant(x.date, x.time));
-  commit(
-    {
-      pause: { motive, until, suspended: all.filter(stopped) },
-      pauses: [...(running ? s.pauses.slice(0, -1) : s.pauses), { from: running?.from ?? today, to: addDays(until, -1), motive }],
-      sessions: all.filter((x) => !stopped(x) && (s.sessions.includes(x) || isBefore(s.now, instant(x.date, x.time)))),
-    },
-    `Pause jusqu'au ${endDot(formatDate(until))} Séances et relances suspendues.`,
-    before,
-  );
+  const stopped = (x: Session) => stoppedBy(x, starts ? today : from, to, s.now);
+  const suspended = all.filter(stopped);
+  const patch = {
+    ...(starts ? { pause: { motive, until: addDays(to, 1), suspended } } : {}),
+    pauses: [...s.pauses.filter((p) => p !== running && !replaced.includes(p)), starts ? period : { ...period, planned: true, suspended }].sort((a, b) => a.from.localeCompare(b.from)),
+    sessions: all.filter((x) => !stopped(x) && (s.sessions.includes(x) || isBefore(s.now, instant(x.date, x.time)))),
+  };
+  const until = endDot(formatDate(addDays(to, 1)));
+  if (quiet) set(patch);
+  else commit(patch, starts ? `Pause jusqu'au ${until} Séances et relances suspendues.` : `Pause prévue du ${formatDate(from)} au ${endDot(formatDate(to))}`, before);
+}
+
+/** Pause prévue annulée : les séances mises de côté reviennent, le programme reprend ses jours. */
+export function cancelPause(from: IsoDate) {
+  const s = get();
+  const p = s.pauses.find((x) => x.planned && x.from === from);
+  if (!p) return;
+  const pauses = s.pauses.filter((x) => x !== p);
+  const back = (p.suspended ?? []).filter((x) => isBefore(s.now, instant(x.date, x.time)) && isFree(x, s.sessions));
+  commit({ pauses, sessions: applyProgram(s.program, [...s.sessions, ...back], s.now, () => newId("p"), { pauses }) }, "Pause annulée. Tes séances reviennent.", snapshotUndo());
 }
 
 /** Reprendre maintenant : la pause s'arrête hier, les séances à venir reviennent, celle de ce soir comprise. */
@@ -80,7 +94,8 @@ export function resumeNow(quiet?: unknown) {
   const slot = s.program.find((p) => p.weekday === weekday(today));
   const lost = !!slot && !isBefore(s.now, instant(today, slot.time)) && !s.sessions.some((x) => x.date === today && x.status !== "reportee");
   const end = lost ? today : addDays(today, -1);
-  const pauses = s.pauses.map((p, i) => (i === s.pauses.length - 1 && p.to >= today ? { ...p, to: end } : p)).filter((p) => p.to >= p.from);
+  const running = runningPause(s.pauses, today);
+  const pauses = s.pauses.map((p) => (p === running ? { ...p, to: end } : p)).filter((p) => p.to >= p.from);
   const patch = {
     pause: null,
     pauses,

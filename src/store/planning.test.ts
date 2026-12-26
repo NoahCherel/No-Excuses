@@ -1,11 +1,17 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { addDays, instantDate } from "@/domain/dates";
 import { addExtra, applyTime, doReport, sessionById, useApp } from "./app";
 import { demoStatus, preset } from "./demo";
 import { deriveStats } from "./derived";
 import { materialize, renameSession, reportChoices, saveProgram, weekView } from "./planning";
-import { resumeNow, startPause } from "./settings";
+import { cancelPause, resumeNow, setPause } from "./settings";
 
 const st = () => useApp.getState();
+/** Pause qui commence aujourd'hui, pour tant de jours. */
+const startPause = (motive: Parameters<typeof setPause>[0], days: number) => {
+  const today = instantDate(st().now);
+  setPause(motive, today, addDays(today, days - 1));
+};
 const from = (d: string) =>
   st()
     .sessions.filter((s) => s.date >= d)
@@ -139,5 +145,39 @@ describe("pause prolongée ou refaite", () => {
     startPause("Vacances", 3);
     expect(st().sessions.some((x) => x.id === "x-2")).toBe(true);
     expect(st().pause!.suspended!.some((x) => x.id === "x-2")).toBe(false);
+  });
+});
+
+describe("pause prévue", () => {
+  const planned = () => st().pauses.filter((p) => p.planned);
+
+  it("met de côté les séances de ses dates, puis commence et finit toute seule", () => {
+    setPause("Vacances", "2026-11-11", "2026-11-15");
+    expect(st().pause).toBeNull();
+    expect(planned()).toHaveLength(1);
+    expect(from("2026-11-09")).toEqual(["2026-11-09 prevue"]);
+    applyTime("2026-11-11T08:00");
+    expect(st().pause).toMatchObject({ motive: "Vacances", until: "2026-11-16" });
+    expect(planned()).toEqual([]);
+    applyTime("2026-11-16T08:00");
+    expect(st().pause).toBeNull();
+    expect(from("2026-11-16")).toEqual(["2026-11-16 prevue", "2026-11-18 prevue", "2026-11-20 prevue"]);
+  });
+
+  it("annulée avant, elle rend ses séances telles quelles", () => {
+    renameSession("s-2026-11-13", "Ma séance");
+    const before = from("2026-11-09");
+    setPause("Vacances", "2026-11-11", "2026-11-15");
+    cancelPause("2026-11-11");
+    expect(from("2026-11-09")).toEqual(before);
+    expect(sessionById("s-2026-11-13")?.plan?.name).toBe("Ma séance");
+    expect(planned()).toEqual([]);
+  });
+
+  it("plus tard dans l'année : les semaines naissent sans les jours de pause", () => {
+    setPause("Vacances", "2026-11-20", "2026-11-30");
+    applyTime("2026-11-16T00:05");
+    expect(from("2026-11-16")).toEqual(["2026-11-16 prevue", "2026-11-18 prevue"]);
+    expect(weekView("2026-11-23")).toEqual([]);
   });
 });

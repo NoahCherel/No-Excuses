@@ -37,12 +37,15 @@ function savedRest(): Record<string, number> {
 export const useWorkoutUi = create<{
   focus: { sessionId: string; index: number } | null;
   skip: number;
+  /** Série cochée par la voix du coach : l'écran la coche comme avec son bouton. */
+  check: number;
   rest: Record<string, number>;
   /** Repos en cours : il continue quand on change d'exercice ou qu'on quitte l'écran de la séance. */
   timer: { sessionId: string; end: number; total: number } | null;
 }>(() => ({
   focus: null,
   skip: 0,
+  check: 0,
   rest: savedRest(),
   timer: null,
 }));

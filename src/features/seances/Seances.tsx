@@ -146,6 +146,7 @@ function WeekView() {
   useApp((s) => s.sessions);
   useApp((s) => s.program);
   const signup = useApp((s) => s.profile.signupDate);
+  const pauses = useApp((s) => s.pauses);
   const today = instantDate(now);
   const loggable = doneDays(useApp.getState().sessions, today, signup);
   const current = weekStart(today);
@@ -206,7 +207,7 @@ function WeekView() {
                 {items.filter((s) => s.status !== "reportee").length > 1 && <span className="text-[13px] text-tension">Deux séances le même jour. Si c'est voulu, tiens les deux.</span>}
                 {!items.length && (
                   <div className="flex min-h-11 items-center justify-between gap-2 text-sm text-texte-2">
-                    <span>{future ? "Repos" : "Rien ce jour-là."}</span>
+                    <span>{pauses.some((p) => date >= p.from && date <= p.to) ? "En pause" : future ? "Repos" : "Rien ce jour-là."}</span>
                     {future && (
                       <button type="button" aria-label={`Ajouter une séance ${formatDate(date)}`} onClick={() => openSheet({ kind: "addDay", date })} className="flex size-11 items-center justify-center rounded-full text-texte-2">
                         <Plus size={18} aria-hidden="true" />

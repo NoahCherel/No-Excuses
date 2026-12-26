@@ -3,7 +3,7 @@
  * Règle du projet : ces textes ne partent jamais à l'IA, ni comme message, ni dans l'historique, la mémoire ou les notes.
  * En cas de doute, le texte est retenu et le coach demande. Mieux vaut une question de trop qu'une douleur envoyée.
  */
-export type HealthSignal = "sick" | "hurt" | "distress" | "unsure";
+export type HealthSignal = "urgent" | "sick" | "hurt" | "distress" | "unsure";
 
 const plain = (t: string) =>
   t
@@ -17,6 +17,14 @@ const plain = (t: string) =>
 const IDIOMS = [/\bdu mal (a |avec |pour )(?!l'?(epaule|aine))/g, /\bmal a l'aise\b/g, /\bpas mal\b/g, /\bde malades?\b/g];
 
 const DISTRESS = /suicid|envie de mourir|plus envie de vivre|en finir avec (la|ma) vie|me faire du mal|\bdepressi(on|f|ve)\b|je (suis|me sens) (tres |completement )?deprim|burn ?-?out|crise d'(angoisse|panique)|attaque de panique|\bidees noires\b|anorexi|boulimi|scarifi|automutil|trouble(s)? (du comportement )?alimentaire/;
+
+/** Signes d'urgence : poitrine qui serre, souffle coupé, perte de connaissance. Le coach donne le numéro, tout de suite. */
+const URGENT = [
+  /\b(douleurs?|mal|oppressions?|oppresse\w*|serre\w*|brulures?|pointe)\b.{0,24}\b(poitrine|thorax|thoracique)\b|\bpoitrine\b.{0,16}\b(serre|serree|oppressee|brule|fait mal|douloureuse)\b/,
+  /\b(mal|peine|n'arrive (pas|plus)|arrive (pas|plus)) a respirer\b|\brespire (plus|tres mal)\b|\b(j'|je m')etouffe\b/,
+  /\b(evanoui|fait un malaise|un malaise la|perdu connaissance|tourne de l'oeil|infarctus|crise cardiaque|\bavc\b)/,
+  /\b(paralyse|sens plus) (le |mon |la |ma )?(bras|jambe|visage|moitie)/,
+];
 
 const SICK =
   /malad|gripp|fievre|fievreu|\bcovid|angine|gastro|\brhume|enrhum|\b(la|une) creve\b|bronchit|sinusit|\botite|vomi|nausee|migraine|vertige|\bmalaise|antibio|\binfect|\b(mal|maux) (a la |a l'|au |aux |de |d')(tete|gorge|ventre|estomac|coeur|crane)\b|\btouss|\btoux\b|(pris|attrape) froid|\bnez (qui (coule|saigne)|bouche)|patraque|diarrhee|indigestion|intoxication|insolation|asthm|diabet|\bcancer|\bchimio|epilep|\banemi|palpitation|cardiaque|\b(problemes?|soucis?|douleurs?) (au|de|du) coeur\b|hopital|hospital|cloue(e|s|es)? au lit|commotion|evanoui|perdu connaissance/;
@@ -60,6 +68,7 @@ const UNSURE = [
 export function healthSignal(text: string): HealthSignal | null {
   const raw = plain(text);
   if (DISTRESS.test(raw)) return "distress";
+  if (URGENT.some((re) => re.test(raw))) return "urgent";
   // Prévention (« éviter de me blesser », « sans me blesser ») : une question, pas une blessure. On demande.
   const prevention = /(evit\w*|sans|risque\w*|preveni\w*|peur|pour ne pas|pour pas)( [a-z']+){0,3} bless/.test(raw);
   const t = IDIOMS.reduce((s, re) => s.replace(re, " "), raw);

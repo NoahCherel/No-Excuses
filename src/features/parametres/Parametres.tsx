@@ -35,14 +35,15 @@ import { Button } from "@/components/ui/button";
 import { brand } from "@/config/brand";
 import { useStats } from "@/store/derived";
 import { addDays, instantDate, minutesToTime, timeToMinutes } from "@/domain/dates";
-import { capitalize, DAY_LONG, DAY_SHORT, formatDate, formatDateYear, formatDuration, formatTime, plural } from "@/domain/format";
+import { plannedPauses, resumeDay } from "@/domain/pauses";
+import { capitalize, DAY_LONG, DAY_SHORT, endDot, formatDate, formatDateYear, formatDuration, formatTime, plural } from "@/domain/format";
 import { LEVELS } from "@/domain/progression";
 import { applyIntensity, inQuietHours, intensityOf, offsetOf, overDailyMax, shiftStep } from "@/domain/reminders";
 import type { MemoryCategory, NotificationSettings, ReminderStep, Weekday } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { askConfirm, openSheet, setConditions, toast, useApp } from "@/store/app";
 import { erasePhotos, loadPhotos, usePhotos } from "@/store/physique";
-import { deleteAccount, deleteMemory, exportData, logout, nextGoal, resetLoads, resetMemories, resumeNow, saved, startPause } from "@/store/settings";
+import { cancelPause, deleteAccount, deleteMemory, exportData, logout, nextGoal, resetLoads, resetMemories, resumeNow, saved, setPause } from "@/store/settings";
 
 const VERSION = demoMode ? "0.5 · prototype" : "1.0";
 
@@ -839,21 +840,36 @@ function Verification() {
   );
 }
 
-/** Formulaire de pause : motif et date de reprise (onglet Paramètres et feuille ouverte par le coach). */
+/** Formulaire de pause : motif, début et reprise (onglet Paramètres et feuille ouverte par le coach). */
 export function PauseForm() {
   const now = useApp((s) => s.now);
+  const paused = useApp((s) => !!s.pause);
+  const today = instantDate(now);
   const [motive, setMotive] = useState<(typeof PAUSE_MOTIVES)[number] | null>(null);
+  const [wait, setWait] = useState(0);
   const [days, setDays] = useState(14);
   const health = motive === "Blessure" || motive === "Maladie";
+  const from = addDays(today, wait);
   return (
     <div className="flex flex-col gap-5">
       <p className="m-0 text-texte-2">
         Séances et relances suspendues. Les semaines en pause ne comptent ni dans l'assiduité ni dans la série. Je t'écris une seule fois : la veille de la reprise.
       </p>
       <Chips label="Motif" items={PAUSE_MOTIVES.map((m) => ({ key: m, label: m }))} value={motive ?? undefined} onChange={setMotive} />
+      {!paused && (
+        <Stepper
+          label="Début"
+          value={wait ? capitalize(formatDate(from)) : "Aujourd'hui"}
+          size={28}
+          minusLabel="Commencer un jour plus tôt"
+          plusLabel="Commencer un jour plus tard"
+          onMinus={() => setWait(Math.max(0, wait - 1))}
+          onPlus={() => setWait(Math.min(90, wait + 1))}
+        />
+      )}
       <Stepper
         label="Reprise"
-        value={capitalize(formatDate(addDays(instantDate(now), days)))}
+        value={capitalize(formatDate(addDays(from, days)))}
         size={28}
         minusLabel="Un jour plus tôt"
         plusLabel="Un jour plus tard"
@@ -864,8 +880,8 @@ export function PauseForm() {
         {days} jour{days > 1 ? "s" : ""} de pause
       </span>
       {health && <Note>Santé d'abord. Repos, et un professionnel de santé si ça dure. Je ne te pousserai pas.</Note>}
-      <Button disabled={!motive} onClick={() => motive && startPause(motive, days)}>
-        Mettre en pause
+      <Button disabled={!motive} onClick={() => motive && setPause(motive, from, addDays(from, days - 1))}>
+        {wait ? "Prévoir la pause" : "Mettre en pause"}
       </Button>
     </div>
   );
@@ -873,13 +889,34 @@ export function PauseForm() {
 
 function PauseSection() {
   const pause = useApp((s) => s.pause);
-  if (!pause) return <PauseForm />;
+  const pauses = useApp((s) => s.pauses);
+  const now = useApp((s) => s.now);
+  const planned = plannedPauses(pauses, instantDate(now));
   return (
-    <div className="flex flex-col gap-4 rounded-carte border border-tension bg-surface-1 p-4">
-      <Badge icon={Pause} label="En pause" tone="tension" />
-      <span className="affiche text-[40px]">Jusqu'au {formatDate(pause.until)}</span>
-      <span className="text-texte-2">Motif : {pause.motive.toLowerCase()}. Je t'écris la veille de la reprise, pas avant.</span>
-      <Button onClick={resumeNow}>Reprendre maintenant</Button>
+    <div className="flex flex-col gap-6">
+      {pause && (
+        <div className="flex flex-col gap-4 rounded-carte border border-tension bg-surface-1 p-4">
+          <Badge icon={Pause} label="En pause" tone="tension" />
+          <span className="affiche text-[40px]">Jusqu'au {formatDate(pause.until)}</span>
+          <span className="text-texte-2">Motif : {pause.motive.toLowerCase()}. Je t'écris la veille de la reprise, pas avant.</span>
+          <Button onClick={resumeNow}>Reprendre maintenant</Button>
+        </div>
+      )}
+      {planned.map((p) => (
+        <div key={p.from} className="flex flex-col gap-3 rounded-carte border border-contour bg-surface-1 p-4">
+          <Badge icon={Pause} label="Pause prévue" tone="neutre" />
+          <span className="affiche text-[30px]">
+            {capitalize(formatDate(p.from))} – {formatDate(p.to)}
+          </span>
+          <span className="text-texte-2">
+            Motif : {p.motive.toLowerCase()}. Reprise le {endDot(formatDate(resumeDay(p)))}
+          </span>
+          <Button variant="secondary" onClick={() => cancelPause(p.from)}>
+            Annuler cette pause
+          </Button>
+        </div>
+      ))}
+      {!pause && <PauseForm />}
     </div>
   );
 }

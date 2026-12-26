@@ -7,6 +7,7 @@ import {
   weekSummary,
   type WeekSummary,
 } from "@/domain/attendance";
+import { stepKey } from "@/domain/content";
 import { addDays, instant, instantDate, isoWeek, weekStart } from "@/domain/dates";
 import { capitalize, DAY_LONG, formatTime } from "@/domain/format";
 import { bestLoads, historyOf, loadsFromSessions, type History } from "@/domain/progression";
@@ -136,7 +137,10 @@ let libraryCache: { exercises: Exercise[]; steps: Record<string, number> | undef
 export function libraryOf(s: LibraryState): Exercise[] {
   const { steps } = s.coach;
   if (libraryCache?.exercises !== s.exercises || libraryCache.steps !== steps) {
-    const value = steps && Object.keys(steps).length ? s.exercises.map((e) => (steps[e.id] ? { ...e, step: steps[e.id] } : e)) : s.exercises;
+    const value = steps && Object.keys(steps).length ? s.exercises.map((e) => {
+            const step = steps[e.id] ?? steps[stepKey(e.equipment)];
+            return step ? { ...e, step } : e;
+          }) : s.exercises;
     libraryCache = { exercises: s.exercises, steps, value };
   }
   return libraryCache.value;

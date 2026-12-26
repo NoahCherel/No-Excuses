@@ -111,7 +111,9 @@ describe("actions du coach", () => {
     expect(r.changes[0]!.session).toMatchObject({ date: "2026-11-12", time: "18:00", moved: true });
     expect(r.changes[0]!.session.plan).toBeUndefined();
     expect(r.changes[0]!.lines).toEqual(["mer. 11 nov., 19 h 30 → jeu. 12 nov., 18 h"]);
-    expect(run([{ type: "move_session", session: "soir", date: "2026-11-10" }]).rejected[0]).toMatch(/c'est un report/);
+    // À moins de 24 h : le parcours de report s'ouvre, avec le jour déjà demandé. Aucun changement direct.
+    const late = run([{ type: "move_session", session: "soir", date: "2026-11-10", time: "18:00" }]);
+    expect(late).toMatchObject({ changes: [], intent: "report", report: { date: "2026-11-10", time: "18:00" } });
     expect(run([{ type: "move_session", session: "mer", date: "2026-11-08" }]).rejected[0]).toMatch(/passé/);
     const jeudi = mk({ id: "jeu", date: "2026-11-12" });
     expect(run([{ type: "move_session", session: "mer", date: "2026-11-12" }], { sessions: [mercredi, jeudi] }).rejected[0]).toMatch(/déjà une séance/);
@@ -192,7 +194,7 @@ describe("actions du coach", () => {
       { type: "build_session", session: "soir", items: [{ exercise: "inconnu" }] },
     ]);
     expect(r.changes[0]!.session.plan).toMatchObject({ name: "Force", accepted: true, items: [{ exerciseId: "sq", sets: 5, reps: 5, weightKg: 80 }, { exerciseId: "ga", sets: 3, seconds: 60 }] });
-    expect(r.changes[0]!.lines).toEqual(["Nouveau contenu : Force", "Squat : 5 × 5 · 80 kg", "Gainage : 3 × 60 s"]);
+    expect(r.changes[0]!.lines).toEqual([expect.stringMatching(/^Nouveau contenu : Force, environ \d+ min$/), "Squat : 5 × 5 · 80 kg", "Gainage : 3 × 60 s"]);
     expect(r.durable[0]).toMatchObject({ kind: "newTemplate", name: "Force" });
     expect(r.rejected).toEqual(["Je ne connais pas un des exercices. Demande-moi de le créer d'abord."]);
   });
@@ -208,7 +210,7 @@ describe("actions du coach", () => {
     ]);
     expect(r.settings).toEqual({ tone: "pose", quietFrom: "21:30", durationMin: 75 });
     expect(r.settingLines).toEqual(["Ton : posé", "Silence à partir de : 21 h 30", "Durée d'une séance : 75 min"]);
-    expect(r.rejected).toEqual(["Ton : je ne connais pas ce choix.", "Ton objectif hebdomadaire se signe : Paramètres, Profil.", "Ce réglage ne se change pas d'ici."]);
+    expect(r.rejected).toEqual(["Ton : je ne connais pas ce choix.", "Ton objectif hebdomadaire se signe : c'est ta main, pas la mienne.", "Ce réglage ne se change pas d'ici."]);
   });
 
   it("propose un programme prêt à l'emploi, s'il existe", () => {
@@ -407,5 +409,173 @@ describe("séance allégée", () => {
     const s = mk({ id: "soir", date: "2026-11-09", plan: { name: "Haut", items: [{ exerciseId: "dc", sets: 4, reps: 8, weightKg: 62.5, previousWeightKg: 60, why: "tenu", goal }] } });
     const p = planActions([{ type: "set_item", session: "soir", exercise: "dc", weightKg: 55 }], { now: "2026-11-09T18:12", sessions: [s], templates: [], program: [], exercises, memoryIds: [], programs: [] }, (x) => x.plan ?? null).changes[0]!.session.plan!;
     expect(p.items[0]).toEqual({ exerciseId: "dc", sets: 4, reps: 8, weightKg: 55 });
+  });
+});
+
+describe("tout ce que l'app sait faire, dit au coach", () => {
+  it("le jour nommé l'emporte sur une date mal comptée", () => {
+    const r = run([{ type: "move_session", session: "mer", day: "jeudi", date: "2026-11-13", time: "18:00" }]);
+    expect(r.changes[0]!.session.date).toBe("2026-11-12");
+  });
+
+  it("deux séances s'échangent dans le même message ; si l'une ne peut pas bouger, l'autre reste", () => {
+    const ven = mk({ id: "ven", date: "2026-11-13" });
+    const swap: CoachAction[] = [
+      { type: "move_session", session: "mer", date: "2026-11-13" },
+      { type: "move_session", session: "ven", date: "2026-11-11" },
+    ];
+    expect(run(swap, { sessions: [mercredi, ven] }).changes.map((c) => c.session.date)).toEqual(["2026-11-13", "2026-11-11"]);
+    const half = run([swap[0]!, { ...swap[1]!, date: "2026-11-08" } as CoachAction], { sessions: [mercredi, ven] });
+    expect(half.changes).toEqual([]);
+    expect(half.rejected).toContain("Tu as déjà une séance ce jour-là.");
+  });
+
+  it("un jour déjà pris par le programme n'est pas libre, même si sa semaine n'existe pas encore", () => {
+    expect(run([{ type: "add_session", date: "2026-11-18", time: "19:30" }], { busy: ["2026-11-18"] }).rejected[0]).toMatch(/déjà une séance/);
+  });
+
+  it("pense-bête : posé, remplacé, retiré", () => {
+    expect(run([{ type: "remind", session: "mer", text: "Prendre ta ceinture." }]).changes[0]).toMatchObject({ session: { memo: "Prendre ta ceinture" }, lines: ["Pense-bête : Prendre ta ceinture"] });
+    const kept = { ...mercredi, memo: "Ceinture" };
+    expect(run([{ type: "remind", session: "mer", text: "" }], { sessions: [kept] }).changes[0]!.session.memo).toBeUndefined();
+  });
+
+  it("superset et ordre des exercices", () => {
+    const r = run([
+      { type: "superset", session: "soir", exercise: "el", with: "et" },
+      { type: "reorder", session: "soir", exercises: ["rb"] },
+    ]);
+    const items = r.changes[0]!.session.plan!.items;
+    expect(items[0]!.exerciseId).toBe("rb");
+    const el = items.findIndex((i) => i.exerciseId === "el");
+    expect(items[el]!.superset).toBe(true);
+    expect(items[el + 1]!.exerciseId).toBe("et");
+  });
+
+  it("renomme une séance, retire une séance en plus, jamais une séance du programme", () => {
+    expect(run([{ type: "rename_session", session: "mer", name: "Jambes lourdes" }]).changes[0]!.session.plan!.name).toBe("Jambes lourdes");
+    const extra = mk({ id: "plus", date: "2026-11-14", extra: true });
+    const r = run([{ type: "remove_session", session: "plus" }, { type: "remove_session", session: "mer" }], { sessions: [mercredi, extra] });
+    expect(r.removedSessions.map((x) => x.id)).toEqual(["plus"]);
+    expect(r.rejected[0]).toMatch(/ne se retire pas/);
+  });
+
+  it("saisie dictée après la séance : ce qui a été fait, et le ressenti", () => {
+    const done = mk({ id: "fait", date: "2026-11-09", time: "12:00", status: "terminee", arrivedAt: "2026-11-09T12:00", endedAt: "2026-11-09T13:00", durationMin: 60 });
+    const r = run(
+      [
+        { type: "log_session", items: [{ exercise: "dc", done: [{ reps: 8, weightKg: 62.5 }, { reps: 7 }] }] },
+        { type: "rate_session", feel: 2, note: "Épaules lourdes" },
+      ],
+      { sessions: [done, mercredi] },
+    );
+    expect(r.changes).toHaveLength(1);
+    expect(r.changes[0]!.session).toMatchObject({ status: "terminee", feel: 2, note: "Épaules lourdes", log: [[{ reps: 8, weightKg: 62.5, done: true }, { reps: 7, weightKg: 62.5, done: true }]] });
+    expect(r.changes[0]!.session.plan!.items.map((i) => i.exerciseId)).toEqual(["dc"]);
+    expect(run([{ type: "log_session", items: [{ exercise: "dc", sets: 3 }] }]).rejected[0]).toMatch(/Je ne trouve pas de séance/);
+  });
+
+  it("une séance terminée depuis plus de 24 h ne se modifie plus", () => {
+    const old = mk({ id: "vieux", date: "2026-11-05", status: "terminee", arrivedAt: "2026-11-05T19:30", endedAt: "2026-11-05T20:30", durationMin: 60 });
+    expect(run([{ type: "rate_session", feel: 3 }], { sessions: [old] }).rejected[0]).toMatch(/plus de 24 h/);
+  });
+
+  it("une séance faite hors planning s'ajoute sur un jour libre des sept derniers jours, jamais dans le futur", () => {
+    const ok = run([{ type: "add_done_session", day: "dimanche", date: "2026-11-08", time: "09:00", minutes: 40, name: "Footing", items: [{ exercise: "cou", minutes: 40 }] }], { signupDate: "2026-06-01" });
+    expect(ok.doneSessions[0]).toMatchObject({ date: "2026-11-08", time: "09:00", minutes: 40, plan: { name: "Footing" }, log: [[{ minutes: 40, done: true }]] });
+    expect(run([{ type: "add_done_session", date: "2026-10-01" }], { signupDate: "2026-06-01" }).rejected[0]).toMatch(/sept derniers jours/);
+    expect(run([{ type: "add_done_session", date: "2026-11-09", time: "18:00", minutes: 60 }], { sessions: [], signupDate: "2026-06-01" }).rejected[0]).toMatch(/pas encore finie/);
+  });
+
+  it("nouvelle semaine complète : une seule proposition, avec ses séances types", () => {
+    const r = run([
+      { type: "create_template", id: "neuf", name: "Dos", items: [{ exercise: "rb", sets: 4, reps: 8, weightKg: 50 }] },
+      { type: "set_program", days: [{ weekday: "lundi", template: "t1" }, { weekday: "mercredi" }, { weekday: "jeudi", time: "18:00", template: "neuf" }, { weekday: "vendredi" }] },
+    ]);
+    expect(r.durable).toHaveLength(1);
+    expect(r.durable[0]).toMatchObject({ kind: "week", templates: [{ name: "Dos" }] });
+    const days = (r.durable[0] as { days: { weekday: number; time: string; created?: number }[] }).days;
+    expect(days.map((d) => d.weekday)).toEqual([0, 2, 3, 4]);
+    expect(days[2]).toMatchObject({ time: "18:00", created: 0 });
+    expect(r.changes).toEqual([]);
+  });
+
+  it("une pause datée se propose ; des dates à l'envers, passées ou trop longues, non", () => {
+    expect(run([{ type: "set_pause", from: "2026-11-20", to: "2026-11-30", motive: "vacances" }]).durable).toEqual([{ kind: "pause", from: "2026-11-20", to: "2026-11-30", motive: "Vacances" }]);
+    for (const [from, to] of [["2026-11-30", "2026-11-20"], ["2026-11-01", "2026-11-05"], ["2026-11-20", "2027-03-01"], ["2026-02-30", "2026-11-20"]] as const)
+      expect(run([{ type: "set_pause", from, to }]).durable).toEqual([]);
+  });
+
+  it("l'objectif se signe : le coach prépare la page, il ne l'écrit pas", () => {
+    const r = run([{ type: "set_goal", perWeek: 4 }], { goal: 3 });
+    expect(r.links).toEqual([{ screen: "objectif", goal: 4, label: "Signer 4 séances par semaine" }]);
+    expect(r.settings).toEqual({});
+    expect(run([{ type: "set_goal", perWeek: 3 }], { goal: 3 }).rejected[0]).toMatch(/déjà de 3 séances/);
+  });
+
+  it("relances, pas de charge et repos se règlent dans leurs bornes", () => {
+    const r = run([
+      { type: "set_reminder", key: "rappel", minutesBefore: 120 },
+      { type: "set_reminder", key: "relance", enabled: false },
+      { type: "set_step", equipment: "Haltères", step: 2 },
+      { type: "set_step", exercise: "sq", step: 5 },
+      { type: "set_rest", exercise: "sq", seconds: 120 },
+      { type: "set_reminder", key: "rappel", minutesBefore: 600 },
+      { type: "set_step", exercise: "sq", step: 90 },
+    ]);
+    expect(r.settings).toEqual({ reminders: [{ key: "rappel", enabled: true, offsetMin: -120 }, { key: "relance", enabled: false }], steps: { "materiel:Haltères": 2, sq: 5 }, rests: { sq: 120 } });
+    expect(r.settingLines).toEqual(["Rappel : 2 h avant", "Relance : coupé", "Haltères : de 2 kg en 2 kg", "Squat : de 5 kg en 5 kg", "Repos, Squat : 2 min"]);
+    expect(r.rejected).toHaveLength(2);
+  });
+
+  it("« plus rien après 21 h » rangé en fin de silence par erreur : corrigé, jamais une journée muette", () => {
+    const quiet = { from: "22:00", to: "08:00" };
+    const r = run([{ type: "set_setting", key: "quietTo", value: "21:00" }], { quiet });
+    expect(r.settings).toEqual({ quietFrom: "21:00" });
+    expect(r.settingLines).toEqual(["Silence à partir de : 21 h"]);
+    const all = run([{ type: "set_setting", key: "quietFrom", value: "09:00" }], { quiet });
+    expect(all.settings).toEqual({});
+    expect(all.rejected[0]).toMatch(/plus de 14 heures/);
+  });
+
+  it("n'ouvre que des écrans et des éléments qui existent", () => {
+    const r = run([
+      { type: "open", screen: "exercice", exercise: "dc" },
+      { type: "open", screen: "exercice", exercise: "inconnu" },
+      { type: "open", screen: "banque" },
+      { type: "open", screen: "bibliotheque", muscle: "Dos" },
+      { type: "open", screen: "recap", session: "mer" },
+      { type: "open", screen: "exercice", exercise: "dc" },
+    ]);
+    expect(r.links).toEqual([{ screen: "exercice", target: "dc", label: "Développé couché" }, { screen: "bibliotheque", target: "Dos", label: "Exercices : dos" }]);
+  });
+
+  it("un parcours garde ce qui est déjà dit ; une raison inconnue est ignorée", () => {
+    expect(run([{ type: "intent", name: "report", reason: "temps", day: "mardi", date: "2026-11-10", time: "18:00" }]).report).toEqual({ reason: "Manque de temps", date: "2026-11-10", time: "18:00" });
+    expect(run([{ type: "intent", name: "report", reason: "toString" }]).report).toEqual({});
+    expect(run([{ type: "intent", name: "free", title: "Dos", items: [{ exercise: "rb", sets: 3 }] }]).free).toMatchObject({ name: "Dos", accepted: true, items: [{ exerciseId: "rb", sets: 3 }] });
+  });
+});
+
+describe("série cochée par la voix", () => {
+  const live = (): Session => {
+    const plan = { templateId: "t1", name: t1.name, items: t1.items.map((i) => ({ ...i })) };
+    return mk({ id: "soir", date: "2026-11-09", status: "en_cours", arrivedAt: "2026-11-09T18:00", plan, log: initialLog(plan, exercises) });
+  };
+  const go = (actions: CoachAction[]) => run(actions, { sessions: [live()], workout: { sessionId: "soir", index: 0 } });
+
+  it("la série à l'écran se coche par l'écran, avec ce qu'il vient de dire", () => {
+    const r = go([{ type: "w_done", reps: 7, weightKg: 62.5 }]);
+    expect(r.workout.check).toBe(true);
+    expect(r.workout.session!.log![0]![0]).toMatchObject({ reps: 7, weightKg: 62.5, done: false });
+    expect(r.workout.lines).toEqual(["Développé couché · série 1 : 62,5 kg × 7"]);
+  });
+
+  it("plusieurs séries d'un coup, ou un autre exercice : cochées directement", () => {
+    const two = go([{ type: "w_done", done: [{ reps: 8 }, { reps: 6 }] }]);
+    expect(two.workout.session!.log![0]!.slice(0, 2)).toMatchObject([{ reps: 8, done: true }, { reps: 6, done: false }]);
+    const other = go([{ type: "w_done", exercise: "rb", reps: 8 }]);
+    expect(other.workout.check).toBe(false);
+    expect(other.workout.session!.log![1]![0]).toMatchObject({ reps: 8, done: true });
   });
 });
