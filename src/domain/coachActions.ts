@@ -30,14 +30,14 @@ export type CoachAction =
   | { type: "superset"; session: string; exercise: string; with?: string }
   | { type: "reorder"; session: string; exercises: string[] }
   | { type: "rename_session"; session: string; name: string }
-  | { type: "remind"; session: string; text: string }
+  | { type: "remind"; session: string; text?: string; eve?: boolean }
   | { type: "remove_session"; session: string }
   | { type: "rate_session"; session?: string; feel?: number; note?: string }
   | { type: "log_session"; session?: string; items: ({ exercise: string } & Said)[] }
   | { type: "add_done_session"; date: IsoDate; day?: string; time?: HourMinute; minutes?: number; name?: string; items?: ({ exercise: string } & Said)[] }
   | { type: "move_session"; session: string; date: IsoDate; day?: string; time?: HourMinute }
   | { type: "add_session"; date: IsoDate; day?: string; time: HourMinute; template?: string; name?: string; items?: ({ exercise: string } & Dose)[] }
-  | ({ type: "update_template"; template: string; exercise: string } & Dose)
+  | ({ type: "update_template"; template: string; exercise: string; add?: boolean; remove?: boolean; with?: string } & Dose)
   | { type: "edit_template"; template: string; name?: string; items?: ({ exercise: string } & Dose)[] }
   | { type: "delete_template"; template: string }
   | { type: "assign_template"; weekday: Weekday; template: string }
@@ -228,7 +228,15 @@ const MAX_MEMO = 80;
 /** Garde ce qui ressemble à une action ; le reste est ignoré. Vingt actions au plus par message. */
 export function parseActions(raw: unknown): CoachAction[] {
   if (!Array.isArray(raw)) return [];
-  return raw.filter((a): a is CoachAction => !!a && typeof a === "object" && TYPES.includes((a as { type?: string }).type ?? "")).slice(0, MAX_ACTIONS);
+  const intents = COACH_INTENTS as readonly unknown[];
+  // Un parcours nommé sans son enveloppe ({"intent":"nope"}) se comprend quand même.
+  const fixed = raw.map((a: unknown) => {
+    const o = a && typeof a === "object" ? (a as Record<string, unknown>) : null;
+    if (!o || TYPES.includes(o.type as string)) return a;
+    const name = [o.type, o.intent, o.name].find((x) => intents.includes(x));
+    return name ? { ...o, type: "intent", name } : a;
+  });
+  return fixed.filter((a): a is CoachAction => !!a && typeof a === "object" && TYPES.includes((a as { type?: string }).type ?? "")).slice(0, MAX_ACTIONS);
 }
 
 export interface ActionState {
@@ -394,7 +402,14 @@ interface Work {
   time?: HourMinute;
   /** Pense-bête : vide, il s'efface. */
   memo?: string;
+  eve?: boolean;
 }
+
+/** « 10h », « 9:05 », « 18 h 30 » : l'heure au format de l'app ; le reste ne change pas et sera refusé. */
+const timeOf = (t: unknown): unknown => {
+  const m = typeof t === "string" ? /^\s*(\d{1,2})\s*(?:h|:)\s*(\d{2})?(?::\d{2})?\s*$/i.exec(t) : null;
+  return m ? `${m[1]!.padStart(2, "0")}:${m[2] ?? "00"}` : t;
+};
 
 const validTime = (t: unknown): t is HourMinute => typeof t === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
 
@@ -655,6 +670,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
     // Un exercice créé dans ce message se désigne par l'identifiant provisoire donné par l'IA.
     const a = { ...raw, ...("exercise" in raw ? { exercise: real(raw.exercise) } : {}), ...("with" in raw ? { with: real(raw.with) } : {}) } as CoachAction;
     // Les jours se disent aussi en toutes lettres.
+    if ("time" in a && a.time != null) a.time = timeOf(a.time) as HourMinute;
     if ("weekday" in a && a.weekday != null) a.weekday = weekdayNamed(a.weekday) ?? a.weekday;
     if (a.type === "move_program_day") Object.assign(a, { from: weekdayNamed(a.from) ?? a.from, to: weekdayNamed(a.to) ?? a.to });
     if (a.type.startsWith("w_")) {
@@ -764,10 +780,14 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
         const w = open(a.session);
         const text = typeof a.text === "string" ? a.text.trim().replace(/\s+/g, " ").replace(/[.!]+$/, "").slice(0, MAX_MEMO) : "";
         if (typeof w === "string") out.rejected.push(w);
-        else if (text || w.session.memo) {
+        else if (text || (a.text !== undefined && w.session.memo)) {
           if (w.memo !== undefined) w.lines = w.lines.filter((l) => !l.startsWith("Pense-bête"));
           w.memo = text;
           w.lines.push(text ? `Pense-bête : ${text}` : "Pense-bête retiré");
+        }
+        if (typeof w !== "string" && typeof a.eve === "boolean" && a.eve !== !!(w.eve ?? w.session.eve)) {
+          w.eve = a.eve;
+          w.lines.push(a.eve ? "Rappel la veille, à 20 h" : "Plus de rappel la veille");
         }
         break;
       }
@@ -821,6 +841,11 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
         const minutes = inRange(a.minutes, 5, 300) ? Math.round(a.minutes / 5) * 5 : (st.durationMin ?? 60);
         if (!date) {
           out.rejected.push("Il me faut le jour de cette séance.");
+          break;
+        }
+        // « J'y étais hier soir » : la séance manquée se corrige, elle ne se double pas.
+        if (date < today && st.sessions.some((x) => x.date === date && x.status === "manquee")) {
+          out.intent ??= "did";
           break;
         }
         const time = validTime(a.time) ? a.time : date === today ? null : weekdayNamed(a.day) !== null && [5, 6].includes(weekdayNamed(a.day)!) ? "10:00" : "18:00";
@@ -1164,14 +1189,42 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
           const prev = out.durable.find((x) => x.kind === "template" && x.templateId === t.id) as Extract<DurableChange, { kind: "template" }> | undefined;
           const items = prev?.items ?? t.items;
           const k = items.findIndex((i) => i.exerciseId === a.exercise);
-          if (k < 0) {
+          if (k < 0 && !(a.add && known(a.exercise))) {
             out.rejected.push(`${known(a.exercise) ? name(a.exercise) : "Cet exercice"} n'est pas dans ${t.name}.`);
             break;
           }
-          const e = exerciseOf(items[k]!.exerciseId, library);
-          const next = { ...items[k]!, ...fit(e, d) };
-          const line = `${e.name} : ${dose(items[k]!, e)} → ${dose(next, e)}`;
-          const changed = items.map((i, j) => (j === k ? next : i));
+          let changed: PlanItem[];
+          let line: string;
+          if (k < 0) {
+            const e = exerciseOf(a.exercise, library);
+            if (items.length >= MAX_ITEMS) {
+              out.rejected.push(`Pas plus de ${MAX_ITEMS} exercices dans une séance.`);
+              break;
+            }
+            const added = { ...startItem(e, factor), ...fit(e, d) };
+            changed = [...items, added];
+            line = `Ajouté : ${e.name}, ${dose(added, e)}`;
+          } else {
+            const e = exerciseOf(items[k]!.exerciseId, library);
+            if (a.remove) {
+              if (items.length === 1) {
+                out.rejected.push(`${e.name} est le seul exercice de ${t.name}.`);
+                break;
+              }
+              changed = keepPairs(items, items.filter((_, j) => j !== k));
+              line = `Retiré : ${e.name}`;
+            } else {
+              if (a.with !== undefined && (!known(a.with) || items.some((i) => i.exerciseId === a.with))) {
+                out.rejected.push(known(a.with) ? `${name(a.with)} est déjà dans ${t.name}.` : "Je ne connais pas l'exercice de remplacement.");
+                break;
+              }
+              const n = a.with !== undefined ? exerciseOf(a.with, library) : e;
+              const base = n === e ? items[k]! : n.kind === e.kind && n.kind === "force" ? { ...startItem(n, factor), sets: items[k]!.sets, reps: items[k]!.reps } : startItem(n, factor);
+              const next = { ...base, ...fit(n, d) };
+              changed = items.map((i, j) => (j === k ? next : i));
+              line = n === e ? `${e.name} : ${dose(items[k]!, e)} → ${dose(next, e)}` : `${e.name} → ${n.name}, ${dose(next, n)}`;
+            }
+          }
           if (prev) {
             prev.items = changed;
             prev.lines.push(line);
@@ -1317,15 +1370,24 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
   }
 
   if (week) planWeek(week);
+  // Semaine refusée : les jours qu'elle aurait ouverts n'existent pas, une séance type ne s'y place pas.
+  if (!out.durable.some((d) => d.kind === "week"))
+    for (const d of out.durable)
+      if (d.kind === "newTemplate" && d.weekdays) {
+        const days = d.weekdays.filter((w) => st.program.some((p) => p.weekday === w));
+        if (days.length) d.weekdays = days;
+        else delete d.weekdays;
+      }
   checkQuiet();
 
   for (const w of work.values()) {
     if (!w.lines.length) continue;
-    const contentChanged = w.lines.length > (w.date ? 1 : 0) + (w.memo !== undefined ? 1 : 0);
+    const contentChanged = w.lines.length > (w.date ? 1 : 0) + (w.memo !== undefined ? 1 : 0) + (w.eve !== undefined ? 1 : 0);
     const session: Session = {
       ...w.session,
       ...(w.date ? { date: w.date, time: w.time!, moved: true } : {}),
       ...(w.memo !== undefined ? { memo: w.memo || undefined } : {}),
+      ...(w.eve !== undefined ? { eve: w.eve || undefined } : {}),
       ...(contentChanged ? { templateId: w.plan.templateId ?? w.session.templateId, plan: { ...w.plan, items: w.items, accepted: true, source: "coach+" as const } } : {}),
     };
     out.changes.push({ session, lines: w.lines });
@@ -1368,7 +1430,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
       if (wd === null) return void out.rejected.push("Un des jours de cette semaine n'est pas clair.");
       if (days.some((d) => d.weekday === wd)) continue;
       const old = st.program.find((p) => p.weekday === wd);
-      const time = r.time ?? old?.time ?? usual;
+      const time = timeOf(r.time) ?? old?.time ?? usual;
       if (!validTime(time)) return void out.rejected.push("Il me faut une heure valide, comme 18:30.");
       const ref = (r.template ?? weekTemplates.get(wd))?.toString().trim().toLowerCase();
       const made = ref ? created.find((d) => d.aliasId?.toLowerCase() === ref || d.name.toLowerCase() === ref) : created.find((d) => d.weekdays?.includes(wd));
@@ -1392,7 +1454,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
       lines: [
         ...days.map((d) => `${capitalize(DAY_LONG[d.weekday])}, ${formatTime(d.time)} : ${label(d)}`),
         ...(gone.length ? [`Plus de séance le ${gone.map((p) => DAY_LONG[p.weekday]).join(", le ")}`] : []),
-        ...used.map((d) => `${d.name} (nouvelle, environ ${estimatedDuration(d.items, library)}) : ${d.items.map((i) => `${name(i.exerciseId)} ${dose(i, exerciseOf(i.exerciseId, library))}`).join(", ")}`),
+        ...used.flatMap((d) => [`Nouvelle séance : ${d.name}, environ ${estimatedDuration(d.items, library)}`, ...listOf(d.items).map((l) => `- ${l}`)]),
       ],
     });
   }

@@ -88,6 +88,7 @@ export function applyReport(
     // Le contenu préparé suit la séance.
     ...(s.plan ? { plan: s.plan } : {}),
     ...(s.memo ? { memo: s.memo } : {}),
+    ...(s.eve ? { eve: true } : {}),
   };
   return { ok: true, trace: res.session, created };
 }

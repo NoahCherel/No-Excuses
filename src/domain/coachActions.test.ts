@@ -440,6 +440,37 @@ describe("tout ce que l'app sait faire, dit au coach", () => {
     expect(run([{ type: "remind", session: "mer", text: "" }], { sessions: [kept] }).changes[0]!.session.memo).toBeUndefined();
   });
 
+  it("rappel la veille, pour cette séance seulement", () => {
+    expect(run([{ type: "remind", session: "mer", eve: true }]).changes[0]).toMatchObject({ session: { eve: true }, lines: ["Rappel la veille, à 20 h"] });
+    // Un pense-bête posé ne s'efface pas parce qu'on ajoute la veille.
+    expect(run([{ type: "remind", session: "mer", eve: true }], { sessions: [{ ...mercredi, memo: "Ceinture" }] }).changes[0]!.session.memo).toBe("Ceinture");
+  });
+
+  it("une séance type se retouche exercice par exercice, sans toucher aux autres charges", () => {
+    const r = run([
+      { type: "update_template", template: "t1", exercise: "el", remove: true },
+      { type: "update_template", template: "t1", exercise: "sq", add: true, sets: 3, reps: 8, weightKg: 60 },
+      { type: "update_template", template: "t1", exercise: "rb", with: "th" },
+    ]);
+    const d = r.durable[0] as { items: { exerciseId: string }[]; lines: string[] };
+    expect(r.durable).toHaveLength(1);
+    expect(d.lines).toEqual(["Retiré : Élévations latérales", "Ajouté : Squat, 3 × 8 · 60 kg", expect.stringMatching(/^Rowing barre → Tirage horizontal, 4 × 8/)]);
+    expect(d.items.find((i) => i.exerciseId === "dc")).toEqual(t1.items.find((i) => i.exerciseId === "dc"));
+  });
+
+  it("« j'y étais hier » : la séance manquée se corrige, elle ne se double pas", () => {
+    const missed = mk({ id: "hier", date: "2026-11-08", status: "manquee" });
+    const r = run([{ type: "add_done_session", date: "2026-11-08", time: "19:30", minutes: 60 }], { sessions: [missed], signupDate: "2026-06-01" });
+    expect(r).toMatchObject({ intent: "did", doneSessions: [] });
+  });
+
+  it("un parcours nommé sans son enveloppe se comprend", () => {
+    expect(parseActions([{ intent: "nope", name: "nope" }, { type: "report", reason: "fatigue" }, { type: "danse" }])).toEqual([
+      { intent: "nope", name: "nope", type: "intent" },
+      { type: "intent", name: "report", reason: "fatigue" },
+    ]);
+  });
+
   it("superset et ordre des exercices", () => {
     const r = run([
       { type: "superset", session: "soir", exercise: "el", with: "et" },
@@ -498,6 +529,19 @@ describe("tout ce que l'app sait faire, dit au coach", () => {
     expect(days.map((d) => d.weekday)).toEqual([0, 2, 3, 4]);
     expect(days[2]).toMatchObject({ time: "18:00", created: 0 });
     expect(r.changes).toEqual([]);
+  });
+
+  it("une heure écrite « 10h » se comprend ; une semaine refusée ne place aucune séance type", () => {
+    const week = (time: string) =>
+      run([
+        { type: "create_template", id: "neuf", name: "Dos", weekdays: [5], items: [{ exercise: "rb", sets: 4 }] },
+        { type: "set_program", days: [{ weekday: "lundi" }, { weekday: "samedi", time, template: "neuf" }] },
+      ]).durable;
+    expect(week("10h")[0]).toMatchObject({ kind: "week", days: [{ weekday: 0 }, { weekday: 5, time: "10:00" }] });
+    const [t] = week("bientôt");
+    expect(t).toMatchObject({ kind: "newTemplate", name: "Dos" });
+    expect(t).not.toHaveProperty("weekdays");
+    expect(run([{ type: "move_session", session: "mer", date: "2026-11-12", time: "9 h 05" }]).changes[0]!.session.time).toBe("09:05");
   });
 
   it("une pause datée se propose ; des dates à l'envers, passées ou trop longues, non", () => {

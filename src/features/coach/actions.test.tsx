@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { warmMotions } from "@/api/motions";
 import { useApp } from "@/store/app";
-import { actionContext, aiHistory, applyReply, coachTiming, runIntent } from "@/store/coach";
+import { actionContext, aiHistory, applyReply, coachTiming, openConversation, runIntent } from "@/store/coach";
 import { proposedPlan } from "@/store/planning";
 import { monday, renderApp } from "@/test/render";
 
@@ -95,7 +95,7 @@ describe("le coach modifie une séance", () => {
   it("le contexte envoyé à l'IA décrit les séances à venir, les séances types et les exercices", () => {
     renderApp("/coach");
     const c = actionContext();
-    expect(c.sessions![0]).toMatch(/^s-2026-11-09 \| lundi 2026-11-09 19 h 30 \| Prévue \| Haut du corps \(environ [^)]+\) : dc 4 × 8 · /);
+    expect(c.sessions![0]).toMatch(/^s-2026-11-09 \| lundi 2026-11-09 19 h 30 \(aujourd'hui\) \| Prévue \| Haut du corps \(environ [^)]+\) : dc 4 × 8 · /);
     // Deux semaines, celle qui n'existe pas encore comprise.
     expect(c.sessions).toHaveLength(7);
     expect(c.sessions!.at(-1)).toMatch(/^s-2026-11-23 \| /);
@@ -339,5 +339,51 @@ describe("le coach règle tout le reste", () => {
     for (const kg of [55, 57.5]) act(() => applyReply({ text: "Voilà.", actions: [{ type: "update_template", template: "t1", exercise: "dc", weightKg: kg }] }));
     expect(screen.getByText("Remplacée")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Accepter" })).toHaveLength(1);
+  });
+});
+
+describe("explication", () => {
+  it("annoncée mais pas donnée par l'IA : l'app donne la sienne, avec la démonstration", () => {
+    renderApp("/coach");
+    say("Explique-moi le squat");
+    const own = lastCoach();
+    act(() => applyReply({ text: "Le squat, voilà tout ce qu'il faut savoir.", actions: [{ type: "open", screen: "exercice", exercise: "sq" }] }, "Explique-moi le squat"));
+    expect(lastCoach()).toMatchObject({ text: (own as { text: string }).text });
+    expect((own as { text: string }).text).toContain("**Erreur courante**");
+  });
+});
+
+describe("il répond pendant que le coach écrit encore", () => {
+  it("la proposition se pose d'un coup, et « oui » l'accepte", () => {
+    vi.useFakeTimers();
+    coachTiming.typing = 650;
+    try {
+      renderApp("/coach");
+      act(() => applyReply({ text: "Je te propose 55 kg au développé couché. D'accord ?", actions: [{ type: "update_template", template: "t1", exercise: "dc", weightKg: 55 }] }));
+      act(() => void vi.advanceTimersByTime(700));
+      expect(screen.queryByRole("button", { name: "Accepter" })).not.toBeInTheDocument();
+      say("oui");
+      expect(useApp.getState().templates.find((t) => t.id === "t1")!.items[0]!.weightKg).toBe(55);
+      expect(screen.getByText("Acceptée")).toBeInTheDocument();
+    } finally {
+      coachTiming.typing = 0;
+      vi.useRealTimers();
+    }
+  });
+
+  it("changer de conversation ne perd pas la carte annoncée", () => {
+    vi.useFakeTimers();
+    coachTiming.typing = 650;
+    try {
+      renderApp("/coach");
+      act(() => applyReply({ text: "Je te propose 55 kg. D'accord ?", actions: [{ type: "update_template", template: "t1", exercise: "dc", weightKg: 55 }] }));
+      act(() => openConversation("v-1"));
+      const p = useApp.getState().thread.at(-1)!;
+      expect(p).toMatchObject({ kind: "proposal" });
+      expect(p.conv).toBeUndefined();
+    } finally {
+      coachTiming.typing = 0;
+      vi.useRealTimers();
+    }
   });
 });

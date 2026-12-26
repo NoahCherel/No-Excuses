@@ -110,6 +110,11 @@ describe("coach IA", () => {
       expect(parseCoachReply(JSON.stringify({ text: "Un.\n- Deux.\nTrois. Quatre. Cinq." })).text).toBe("Un. - Deux. Trois. Quatre.");
     });
 
+    it("une vraie liste n'est jamais coupée, même si « long » a été oublié", () => {
+      const text = "Le rowing barre travaille le dos.\n- **Placement** : dos plat.\n- **Mouvement** : tire vers le nombril.\nTu essaies ce soir ?";
+      expect(parseCoachReply(JSON.stringify({ text })).text).toBe(text);
+    });
+
     it("jamais plus de vingt actions, et « actions » absent vaut aucune", () => {
       expect(parseCoachReply(JSON.stringify({ text: "Ok.", actions: Array(29).fill(action) })).actions).toHaveLength(20);
       expect(parseCoachReply('{"text":"Ok."}').actions).toEqual([]);
@@ -175,10 +180,12 @@ describe("appel du modèle", () => {
     expect(empty).toHaveBeenCalledTimes(2);
   });
 
-  it("limite atteinte ou clé refusée : pas de seconde demande", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => answer("", 429));
-    await expect(askModel(acting, "m", "k", { fetcher })).rejects.toMatchObject({ status: 429 });
-    expect(fetcher).toHaveBeenCalledTimes(1);
+  it("clé refusée : pas de seconde demande ; trop de demandes : une seule, un peu plus tard", async () => {
+    const refused = vi.fn<typeof fetch>().mockImplementation(async () => answer("", 401));
+    await expect(askModel(acting, "m", "k", { fetcher: refused })).rejects.toMatchObject({ status: 401 });
+    expect(refused).toHaveBeenCalledTimes(1);
+    const busy = vi.fn<typeof fetch>().mockResolvedValueOnce(answer("", 429)).mockResolvedValueOnce(answer("Tu y vas ?"));
+    await expect(askModel(acting, "m", "k", { fetcher: busy, busyMs: 5 })).resolves.toMatchObject({ text: "Tu y vas ?" });
   });
 
   it("une réponse qui traîne est doublée, et la première arrivée gagne", async () => {

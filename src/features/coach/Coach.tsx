@@ -13,7 +13,7 @@ import { conversations, threadOf, type Conversation } from "@/domain/conversatio
 import { WeekCases } from "@/components/WeekCases";
 import { addDays, instantDate, instantTime, weekStart } from "@/domain/dates";
 import { countOnWeekday, excuseLocker } from "@/domain/excuses";
-import { capitalize, DAY_LONG, formatDate, formatDateYear, formatPercent, formatTime } from "@/domain/format";
+import { capitalize, DAY_LONG, formatDate, formatDateYear, formatPercent, formatTime, typo } from "@/domain/format";
 import type { ThreadItem } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { askConfirm, markRead, openSheet, setConditions, useApp } from "@/store/app";
@@ -181,9 +181,10 @@ export function Coach() {
 
         <div className="flex flex-col gap-2 border-t border-bordure bg-surface-1 px-3 pt-2 pb-2.5">
           {chips.length > 0 && (
-            <div className="flex flex-wrap gap-2">
+            // Une réponse attendue se voit en entier ; les réponses rapides, elles, tiennent sur une rangée qui défile.
+            <div className={cn("flex gap-2", suggestions ? "flex-wrap" : "une-ligne lg:flex-wrap")}>
               {chips.map((k) => (
-                <button key={k.label} type="button" className={cn("chip", suggestions ? "border-texte" : "border-contour")} onClick={() => chat(k.label, k.intent)}>
+                <button key={k.label} type="button" className={cn("chip flex-none", suggestions ? "border-texte" : "border-contour")} onClick={() => chat(k.label, k.intent)}>
                   {k.label}
                 </button>
               ))}
@@ -318,7 +319,7 @@ function Item({ it, time, stats }: { it: ThreadItem; time: string; stats: Stats 
     case "me":
       return (
         <div className="flex max-w-[88%] flex-col items-end gap-1 self-end">
-          <div className={cn("rounded-[20px_20px_6px_20px] bg-texte px-3.5 py-3 font-medium text-fond", it.failed && "opacity-60")}>{it.text}</div>
+          <div className={cn("rounded-[20px_20px_6px_20px] bg-texte px-3.5 py-3 font-medium text-fond", it.failed && "opacity-60")}>{typo(it.text)}</div>
           {it.failed ? (
             <span className="flex items-center gap-1 text-[13px] text-echec">
               <CircleAlert size={14} aria-hidden="true" />
@@ -337,25 +338,27 @@ function Item({ it, time, stats }: { it: ThreadItem; time: string; stats: Stats 
       const tone = statusText(it.status);
       const border = tone.replace("text-", "border-");
       return (
-        <div className={cn("flex gap-3 rounded-bouton border bg-surface-1 py-2.5 pr-1.5 pl-3.5", it.lines ? "items-start" : "items-center", border)}>
-          <Icon size={20} aria-hidden="true" className={cn(tone, it.lines && "mt-1 flex-none")} />
-          <div className="flex min-w-0 flex-1 flex-col gap-px py-0.5">
-            <span className={cn("font-semibold", it.undone && "line-through")}>{it.title}</span>
-            <span className="text-[13px] text-texte-2">{it.detail}</span>
-            {it.lines && (
-              <ul className={cn("m-0 mt-1.5 flex list-none flex-col gap-1 p-0 text-sm", it.undone && "text-texte-2 line-through")}>
-                {it.lines.map((l, k) => (
-                  <ChangeLine key={k} line={l} />
-                ))}
-              </ul>
+        <div className={cn("flex flex-col gap-1.5 rounded-bouton border bg-surface-1 py-2.5 pr-1.5 pl-3.5", border)}>
+          <div className="flex items-center gap-3">
+            <Icon size={20} aria-hidden="true" className={cn(tone, "flex-none")} />
+            <div className="flex min-w-0 flex-1 flex-col gap-px py-0.5">
+              <span className={cn("font-semibold", it.undone && "line-through")}>{it.title}</span>
+              <span className="text-[13px] text-texte-2">{typo(it.detail)}</span>
+            </div>
+            {canUndo(it.id) && !it.undone && (
+              <button type="button" className="tbtn" onClick={() => undoCard(it.id)}>
+                Annuler
+              </button>
             )}
+            {it.undone && <span className="pr-2.5 text-[13px] text-texte-2">Annulée</span>}
           </div>
-          {canUndo(it.id) && !it.undone && (
-            <button type="button" className="tbtn" onClick={() => undoCard(it.id)}>
-              Annuler
-            </button>
+          {it.lines && (
+            <ul className={cn("m-0 flex list-none flex-col gap-1 p-0 pr-2 pl-8 text-sm", it.undone && "text-texte-2 line-through")}>
+              {it.lines.map((l, k) => (
+                <ChangeLine key={k} line={l} />
+              ))}
+            </ul>
           )}
-          {it.undone && <span className="pr-2.5 text-[13px] text-texte-2">Annulée</span>}
         </div>
       );
     }
@@ -421,7 +424,7 @@ function Item({ it, time, stats }: { it: ThreadItem; time: string; stats: Stats 
         <div className="flex flex-col gap-2.5 rounded-carte border border-contour bg-surface-1 p-4">
           <span className="libelle">Proposition</span>
           <span className="affiche text-[28px]">{it.title}</span>
-          <span className="text-sm text-texte-2">{it.body}</span>
+          <span className="text-sm text-texte-2">{typo(it.body)}</span>
           {it.lines && (
             <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
               {it.lines.map((l, k) => (
@@ -534,7 +537,9 @@ function ContextPanel({ stats }: { stats: Stats }) {
 /** « Squat : 4 × 8 · 70 kg → 3 × 8 · 62,5 kg » : le nom au-dessus, le changement dessous, sans coupure au milieu d'une dose. */
 function ChangeLine({ line }: { line: string }) {
   const cut = line.indexOf(" : ");
-  if (cut < 0 || !line.includes("→")) return <li>{line}</li>;
+  // Contenu d'une nouvelle séance : en retrait sous son nom.
+  if (line.startsWith("- ")) return <li className="ml-3 text-texte-2">{typo(line.slice(2))}</li>;
+  if (cut < 0 || !line.includes("→")) return <li>{typo(line)}</li>;
   return (
     <li className="flex flex-col">
       <span className="text-[13px] text-texte-2">{line.slice(0, cut)}</span>

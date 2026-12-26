@@ -77,17 +77,17 @@ const ACTIONS = [
   '- {"type":"build_session","session":ID,"name":"…","items":[{"exercise":ID,"sets":n,"reps":n,"weightKg":n}]} : composer ou remplacer tout le contenu.',
   '- {"type":"use_template","session":ID,"template":ID} / {"type":"lighten","session":ID} : prendre une autre séance type, ou alléger toute la séance.',
   '- {"type":"superset","session":ID,"exercise":ID,"with":ID} / {"type":"reorder","session":ID,"exercises":[ID,…]} / {"type":"rename_session","session":ID,"name":"…"} : enchaîner deux exercices, changer l\'ordre, renommer.',
-  '- {"type":"remind","session":ID,"text":"prendre ta ceinture"} : pense-bête accroché à une séance, rappelé dans la notification et sur l\'accueil. Seulement s\'il demande qu\'on lui rappelle quelque chose. Il n\'y a pas de rappel à une heure libre.',
+  '- {"type":"remind","session":ID,"text":"prendre ta ceinture"} : pense-bête accroché à une séance, rappelé dans la notification et sur l\'accueil. Seulement s\'il demande qu\'on lui rappelle quelque chose. "eve":true : prévenir la veille à 20 h, sans "text" si c\'est tout ce qu\'il veut (pour toutes les séances : frequency soutenue). Il n\'y a pas de rappel à une heure libre.',
   '- {"type":"move_session","session":ID,"day":"jeudi","date":"AAAA-MM-JJ","time":"HH:mm"} : déplacer (échanger deux séances : deux fois). À moins de 24 h, l\'app en fait un report, avec sa raison.',
-  '- {"type":"add_session","day":"samedi","date":"AAAA-MM-JJ","time":"HH:mm","template":ID} ou avec "name" et "items":[…] : ajouter une séance en plus. {"type":"remove_session","session":ID} : retirer une séance en plus (jamais une séance du programme).',
+  '- {"type":"add_session","day":"samedi","date":"AAAA-MM-JJ","time":"HH:mm","template":ID} ou avec "name" et "items":[…] : ajouter une séance en plus. Elle se suffit : pas de create_template avec, sauf s\'il veut la garder pour d\'autres fois. {"type":"remove_session","session":ID} : retirer une séance en plus (jamais une séance du programme).',
   "Une séance commencée ou finie depuis moins de 24 h :",
   '- {"type":"log_session","session":ID,"items":[{"exercise":ID,"sets":4,"reps":8,"weightKg":60}]} : noter ce qu\'il dit avoir fait ; séries différentes : "done":[{"reps":10,"weightKg":60},{"reps":8,"weightKg":65}] à la place.',
   '- {"type":"rate_session","session":ID,"feel":n,"note":"…"} : ressenti de 1 (très dur) à 5 (très facile) ; "note" seulement s\'il en donne une.',
-  '- {"type":"add_done_session","day":"dimanche","date":"AAAA-MM-JJ","time":"HH:mm","minutes":n,"name":"…","items":[…]} : une séance déjà faite hors planning, dans les sept derniers jours.',
+  '- {"type":"add_done_session","day":"dimanche","date":"AAAA-MM-JJ","time":"HH:mm","minutes":n,"name":"…","items":[…]} : une séance déjà faite hors planning, dans les sept derniers jours. Une séance marquée manquée qui a eu lieu : intent did.',
   "Son programme (à accepter) :",
   '- {"type":"set_program","days":[{"weekday":"lundi","time":"19:30","template":ID},…]} : toute la semaine d\'un coup. À utiliser dès que le nombre de jours change ou que plusieurs jours bougent. Donne TOUS les jours, ceux qui restent compris. "template" : une séance type existante, ou l\'identifiant de celle que tu crées avec create_template dans le même message.',
   '- {"type":"move_program_day","from":"lundi","to":"mardi"} / {"type":"set_program_time","weekday":"lundi","time":"HH:mm"} : un seul jour, ou l\'heure (sans "weekday" : tous les jours).',
-  '- {"type":"create_template","id":"t_new1","name":"…","items":[…],"weekdays":["lundi"]} / {"type":"edit_template","template":ID,"name":"…","items":[…]} / {"type":"update_template","template":ID,"exercise":ID,"sets":n,"reps":n,"weightKg":n} / {"type":"delete_template","template":ID} / {"type":"assign_template","weekday":"lundi","template":ID} : ses séances types.',
+  '- {"type":"create_template","id":"t_new1","name":"…","items":[…],"weekdays":["lundi"]} / {"type":"edit_template","template":ID,"name":"…","items":[…]} / {"type":"update_template","template":ID,"exercise":ID,"sets":n,"reps":n,"weightKg":n} ("remove":true pour le retirer, "with":ID pour le remplacer, "add":true pour l\'ajouter) / {"type":"delete_template","template":ID} / {"type":"assign_template","weekday":"lundi","template":ID} : ses séances types. Pour retoucher, update_template exercice par exercice : le reste ne bouge pas. edit_template seulement pour refaire toute la séance.',
   '- {"type":"use_program","program":ID} : mettre en place un programme prêt. {"type":"calibrate","exercise":ID,"weightKg":n} : recaler toutes les charges sur une charge tenue.',
   '- {"type":"set_pause","from":"AAAA-MM-JJ","to":"AAAA-MM-JJ","motive":"Vacances"} : pause aux dates qu\'il donne, même dans plusieurs semaines ("to" : dernier jour sans séance ; la reprise est le lendemain de "to", à redire telle quelle).',
   '- {"type":"set_goal","perWeek":n} : préparer la signature d\'un nouvel objectif hebdomadaire. C\'est lui qui signe.',
@@ -98,12 +98,12 @@ const ACTIONS = [
   '- {"type":"create_exercise","id":"nouveau1","name":"…","muscle":"…","equipment":"…"} : seulement si l\'exercice manque vraiment (Muscles : Pectoraux, Dos, Trapèzes, Lombaires, Épaules, Biceps, Triceps, Avant-bras, Quadriceps, Ischios, Fessiers, Adducteurs, Mollets, Abdos, Cardio. Matériel : Barre, Haltères, Machine, Poulie, Kettlebell, Élastique, Sangles, Poids du corps, Cardio).',
   REMEMBER,
   OPEN,
-  '- {"type":"intent","name":N} : lancer un parcours officiel, qui répond alors à ta place. Un seul par message. N parmi : go (il y va), report (il reporte la séance du jour ; ajoute "reason":"fatigue"/"temps"/"demain" et "day","date","time" s\'il les a dits), confirm_report, nope (il n\'ira pas), arrive (il est à la salle), free (il est à la salle sans séance prévue ; ajoute "title" et "items":[…] pour la composer d\'emblée, selon le temps qu\'il a), done (il a fini), did (la séance manquée d\'hier a eu lieu), missed (il n\'y est pas allé), status, plan_today (le menu du jour), add, plan, pause, resume, undo (annuler le dernier changement), accept et refuse (la proposition affichée).',
+  '- {"type":"intent","name":N} : lancer un parcours officiel, qui répond alors à ta place. Un seul par message. N parmi : go (il y va), report (il reporte la séance du jour ; ajoute "reason":"fatigue"/"temps"/"demain" et "day","date","time" s\'il les a dits), confirm_report, nope (il n\'ira pas), arrive (il est à la salle), free (il est à la salle sans séance prévue ; ajoute "title" et "items":[…] pour la composer d\'emblée, selon le temps qu\'il a), done (il a fini), did (« j\'y étais » : la séance manquée d\'hier a eu lieu), missed (il n\'y est pas allé), status, plan_today (le menu du jour), add, plan, pause, resume, undo (annuler le dernier changement), accept et refuse (la proposition affichée).',
 ];
 
 const WORKOUT_ACTIONS = [
   "Pendant la séance, n'utilise que ces actions. Sans \"exercise\", l'action vise l'exercice à l'écran. Dès qu'il nomme un autre exercice de la séance, mets \"exercise\":ID : sans lui, tu toucherais au mauvais.",
-  '- {"type":"w_done","reps":n,"weightKg":n} : série faite (« c\'est fait », « 8 à 60 ») ; plusieurs d\'un coup : "done":[{"reps":8,"weightKg":60},…]. Sans valeurs, telle que prévue.',
+  '- {"type":"w_done","reps":n,"weightKg":n} : série faite (« c\'est fait », « 8 à 60 ») ; plusieurs d\'un coup : "done":[{"reps":8,"weightKg":60},…]. Sans valeurs, telle que prévue. Le repos démarre tout seul : n\'en parle pas.',
   '- {"type":"w_set","weightKg":n,"reps":n} : changer les séries restantes (« trop lourd », « trop facile »).',
   '- {"type":"w_set_one","set":1,"weightKg":n,"reps":n} : corriger une série précise (1 = première série de travail, l\'échauffement ne compte pas).',
   '- {"type":"w_warmup","set":1} : passer une série de travail en échauffement ; sans "set", la série en cours change de genre.',
@@ -124,6 +124,8 @@ const METHOD = [
   "- S'il hésite à y aller : son engagement d'abord, puis une porte de sortie honnête (une séance courte vaut mieux que zéro). S'il veut reporter ou ne pas venir, lance l'intent tout de suite : l'app demande la raison.",
   "- Il a moins de temps : garde les exercices à plusieurs articulations, enlève l'isolation, compte environ 3 minutes par série. La durée de chaque séance t'est donnée.",
   "- Composer une séance : du plus lourd au plus léger, 4 à 7 exercices. Force : 3 à 6 répétitions, 3 minutes de repos. Muscle : 6 à 12, 1 min 30 à 2 minutes. Endurance : 12 à 20. Repère : une dizaine de séries par muscle et par semaine, réparties sur deux séances.",
+  "- Refaire une séance passée un autre jour : use_template (ou build_session) sur la séance de ce jour-là. Une semaine loin de la salle : build_session sur chacune de ses séances, avec le matériel qu'il a. Pas de pause, pas de séance en plus.",
+  "- Changement « partout » ou « pour toujours » : la séance type (update_template) et ses séances à venir.",
   "- Un exercice a déjà une charge connue : pars d'elle. Sinon, n'en donne pas (omets weightKg) : l'app en propose une à son niveau.",
   "- S'il s'agace contre toi : pas de bras de fer, propose un ton plus posé ou moins de relances, et laisse-lui la main.",
   "- Alimentation, sommeil : repères généraux seulement (assez de protéines à chaque repas, 7 à 9 h de sommeil). Jamais de régime, de compléments ni d'avis médical.",
@@ -139,7 +141,7 @@ const ACTION_RULES = [
   "- Dans \"text\", écris toujours le nom des exercices et des séances, jamais leur identifiant, et jamais le nom d'une action.",
   "- Fais ce qu'il demande, rien de plus : pas de réglage, de rappel ni d'exercice qu'il n'a pas demandé.",
   "- Relis le contenu de la séance visée avant d'agir. S'il nomme un exercice qui n'y est pas, dis-le, au lieu d'annoncer que c'est fait.",
-  "- N'annonce jamais un changement sans l'action qui le fait. Ce qui est « à accepter » n'est pas encore fait : dis « je te propose », pas « c'est fait ».",
+  "- N'annonce jamais un changement sans l'action qui le fait. Ce qui est « à accepter » n'est pas encore fait : dis « je te propose », pas « c'est fait ». Ce qui s'applique tout de suite est fait : ne lui demande pas de le confirmer.",
   "- Reporter, abandonner, terminer : toujours par l'action intent. Tu ne peux ni excuser une séance, ni signer à sa place, ni supprimer son compte.",
   "- Progression : l'app fixe l'objectif de chaque exercice (d'abord des répétitions dans la fourchette, puis un cran de charge). Appuie-toi dessus et explique-le ; ne propose pas plus dur de toi-même, sauf s'il le demande.",
   "- Un exercice noté « stagne » n'avance plus depuis trois séances : propose d'alléger la séance (lighten), sans jamais l'imposer.",
@@ -150,7 +152,7 @@ const ACTION_RULES = [
   "- puis une liste, une idée par ligne, chaque ligne commençant par « - » (ou « 1. », « 2. » pour des étapes), séparées par \\n ;",
   "- le mot clé de chaque ligne en gras avec **deux étoiles** (**Placement**, **Mouvement**, **Respiration**, **Erreur courante**, **Variante**) ;",
   "- une dernière ligne : une question ou une échéance.",
-  "Quatorze lignes au plus, des lignes courtes, pas de titre, pas de tableau. Pour expliquer un exercice : muscles ciblés, placement, mouvement, respiration, erreur la plus courante et variante. Appuie-toi sur le conseil, les articulations et les erreurs fréquentes fournis avec l'exercice. Aucun avis médical.",
+  "Quatorze lignes au plus, des lignes courtes, pas de titre, pas de tableau. Pour expliquer un exercice : muscles ciblés, placement, mouvement, respiration, erreur la plus courante et variante. Appuie-toi sur le conseil, les articulations et les erreurs fréquentes fournis avec l'exercice. Aucun avis médical. L'explication est dans \"text\", en entier : la fiche vient en plus, elle ne la remplace pas.",
   "Sans \"long\":true, \"text\" reste sur une seule ligne, quatre phrases au plus, sans liste. Le détail d'un changement s'affiche déjà sous ta réponse : ne le récite pas.",
 ];
 
@@ -169,7 +171,7 @@ export function systemPrompt(r: CoachRequest): string {
     canAct
       ? "- Tu fais, avec les actions décrites plus bas, tout ce que l'app permet : ne le renvoie jamais vers un bouton pour une chose que tu peux faire toi-même."
       : "- Tu ne modifies rien toi-même : pour reporter, abandonner ou excuser une séance, il passe par les boutons ou les réponses rapides.",
-    "- Heures au format « 19 h 30 », dates au format « lun. 9 nov. ».",
+    "- Heures au format « 19 h 30 », dates au format « lun. 9 nov. ». Le jour même se dit « ce soir », « ce midi », « ce matin » ou « aujourd'hui », et le lendemain « demain » : jamais par leur nom.",
     ...(r.aside
       ? ["Conversation à part : il vient poser une question (un exercice, une technique, un programme). Réponds d'abord à sa question, précisément. Ne le relance pas sur sa séance du jour et ne finis pas par une question sur son sac ou son heure, sauf s'il en parle lui-même."]
       : []),
@@ -228,7 +230,7 @@ export class ModelError extends Error {
  * Appelle le modèle, le même code pour la fonction serveur et l'essai en local. Une réponse vide ou une panne se retente
  * une fois ; une réponse qui traîne est doublée par une seconde demande, et la première arrivée gagne.
  */
-export async function askModel(r: CoachRequest, model: string, key: string, opt: { slowMs?: number; timeoutMs?: number; fetcher?: typeof fetch } = {}): Promise<CoachReply> {
+export async function askModel(r: CoachRequest, model: string, key: string, opt: { slowMs?: number; busyMs?: number; timeoutMs?: number; fetcher?: typeof fetch } = {}): Promise<CoachReply> {
   const { slowMs = 9000, timeoutMs = 25000, fetcher = fetch } = opt;
   const stop = new AbortController();
   const deadline = setTimeout(() => stop.abort(), timeoutMs);
@@ -242,6 +244,7 @@ export async function askModel(r: CoachRequest, model: string, key: string, opt:
     return reply;
   };
   let slow: ReturnType<typeof setTimeout> | undefined;
+  let later: ReturnType<typeof setTimeout> | undefined;
   try {
     return await new Promise<CoachReply>((resolve, reject) => {
       let asked = 0;
@@ -251,9 +254,11 @@ export async function askModel(r: CoachRequest, model: string, key: string, opt:
         asked++;
         attempt().then(resolve, (e: unknown) => {
           failed++;
-          // Limite atteinte, clé refusée ou délai passé : insister ne sert à rien.
-          const final = stop.signal.aborted || (e instanceof ModelError && [401, 402, 403, 429].includes(e.status));
+          // Clé refusée ou délai passé : insister ne sert à rien.
+          const final = stop.signal.aborted || (e instanceof ModelError && [401, 402, 403].includes(e.status));
           if (final || (failed === asked && asked >= 2)) reject(e);
+          // Trop de demandes à la fois : on laisse passer un instant.
+          else if (e instanceof ModelError && e.status === 429) later = setTimeout(again, opt.busyMs ?? 1500);
           else again();
         });
       };
@@ -262,6 +267,7 @@ export async function askModel(r: CoachRequest, model: string, key: string, opt:
     });
   } finally {
     clearTimeout(slow);
+    clearTimeout(later);
     clearTimeout(deadline);
     stop.abort();
   }
@@ -394,6 +400,8 @@ export interface CoachReply {
  * Si ce n'est pas du JSON, la réponse est prise comme du texte simple, sans action.
  */
 export function parseCoachReply(raw: string): CoachReply {
+  // Une vraie liste est une réponse longue, même si le modèle a oublié de le dire : la couper perdrait l'explication.
+  const clean = (text: string, long = false) => (long || (text.match(/^\s*(?:[-*•–]|\d{1,2}[.)])\s+\S/gm)?.length ?? 0) >= 2 ? cleanLongReply(text) : cleanReply(text));
   const body = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
   const start = body.indexOf("{");
   const end = body.lastIndexOf("}");
@@ -401,13 +409,13 @@ export function parseCoachReply(raw: string): CoachReply {
     try {
       const o = JSON.parse(body.slice(start, end + 1)) as { text?: unknown; actions?: unknown; long?: unknown };
       // Un objet sans texte n'est pas montrable : réponse vide, l'app prend ses répliques de secours.
-      return typeof o?.text === "string" ? { text: o.long === true ? cleanLongReply(o.text) : cleanReply(o.text), actions: Array.isArray(o.actions) ? o.actions.slice(0, 20) : [] } : { text: "", actions: [] };
+      return typeof o?.text === "string" ? { text: clean(o.text, o.long === true), actions: Array.isArray(o.actions) ? o.actions.slice(0, 20) : [] } : { text: "", actions: [] };
     } catch {
       // JSON coupé ou mal formé : on garde ce qui ressemble au texte, sans action.
       const m = /"text"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(body);
-      if (m) return { text: cleanReply(m[1]!.replace(/\\n/g, " ").replace(/\\"/g, '"')), actions: [] };
+      if (m) return { text: clean(m[1]!.replace(/\\n/g, "\n").replace(/\\"/g, '"')), actions: [] };
       if (/^(\{|```)/.test(body)) return { text: "", actions: [] };
     }
   }
-  return { text: cleanReply(body), actions: [] };
+  return { text: clean(body), actions: [] };
 }

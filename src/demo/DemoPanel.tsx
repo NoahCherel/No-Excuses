@@ -35,7 +35,7 @@ export function DemoPill() {
       type="button"
       aria-label="Panneau de démo"
       onClick={() => useApp.setState({ demoOpen: true })}
-      className="fixed top-[max(4px,env(safe-area-inset-top))] left-1/2 z-[70] flex h-11 -translate-x-1/2 items-center px-2 lg:left-[calc(50%+120px)]"
+      className="fixed top-[max(4px,env(safe-area-inset-top))] left-1/2 z-[70] flex h-11 -translate-x-1/2 items-center px-2 lg:top-auto lg:bottom-[76px] lg:left-6 lg:translate-x-0 lg:px-0"
     >
       <span className="flex h-[26px] items-center gap-1.5 rounded-full border border-bordure bg-surface-2 px-3 text-xs font-semibold text-texte-2">
         <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />

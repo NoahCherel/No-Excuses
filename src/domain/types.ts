@@ -69,6 +69,8 @@ export interface Session {
   photoProof?: { takenAt: Instant; imported: boolean };
   /** Pense-bête demandé au coach (« prendre ta ceinture ») : rappelé sur l'accueil et dans la relance du jour. */
   memo?: string;
+  /** Rappel la veille à 20 h, demandé pour cette séance. */
+  eve?: boolean;
   templateId?: string;
   plan?: SessionPlan;
   log?: SetLog[][];

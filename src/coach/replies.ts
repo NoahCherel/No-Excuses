@@ -128,6 +128,7 @@ export const R = {
   arrivedReady: "Tu y es. Ta séance est prête : ouvre-la, je me tais.",
   freeReady: (duration: string) => `Séance lancée, environ ${duration}. Ouvre-la, je me tais.`,
   freeStarted: "Séance libre lancée. Choisis tes exercices, ou dis-moi quoi travailler.",
+  aiSilent: "Le coach n'a pas répondu. Réessaie dans un instant ; les boutons, eux, marchent toujours.",
   noCoach: "Toujours pas de coach. Les réponses rapides marchent.",
 };
 

@@ -7,6 +7,7 @@ import { Field } from "@/components/Field";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { exerciseOf, searchExercises } from "@/domain/content";
+import { typo } from "@/domain/format";
 import type { Exercise, Session } from "@/domain/types";
 import { loadFactor } from "@/domain/progression";
 import { addExerciseInWorkout, setNote, swapChoices, swapInWorkout } from "@/domain/workout";
@@ -137,24 +138,25 @@ export function CoachSheet({ open, onClose, exerciseName, sessionId }: { open: b
   return (
     <Sheet open={open} onClose={onClose} title="Coach">
       <span className="text-sm text-texte-2">En cours : {exerciseName}. Demande, je règle la suite.</span>
-      <div className="flex min-h-[120px] flex-col gap-2" aria-live="polite">
+      {/* La conversation défile ; les demandes toutes prêtes et le champ restent sous le pouce. */}
+      <div className="scroll -mx-5 flex min-h-[120px] flex-1 flex-col gap-2 overflow-y-auto px-5" aria-live="polite">
         {items.map((it) =>
           it.kind === "me" ? (
-            <span key={it.id} className={cn("max-w-[85%] self-end rounded-bouton bg-surface-2 px-3.5 py-2.5", it.failed && "text-texte-2")}>
-              {it.text}
+            <span key={it.id} className={cn("max-w-[85%] flex-none self-end rounded-bouton bg-surface-2 px-3.5 py-2.5", it.failed && "text-texte-2")}>
+              {typo(it.text)}
               {it.failed && " · non envoyé"}
             </span>
           ) : it.kind === "coach" ? (
-            <div key={it.id} className="max-w-[92%] self-start rounded-bouton border border-bordure px-3.5 py-2.5">
+            <div key={it.id} className="max-w-[92%] flex-none self-start rounded-bouton border border-bordure px-3.5 py-2.5">
               <CoachText text={it.shown !== undefined ? it.text.slice(0, it.shown) : it.text} />
             </div>
           ) : it.kind === "action" ? (
-            <div key={it.id} className="flex items-start gap-2 rounded-bouton border border-accent px-3.5 py-2.5">
+            <div key={it.id} className="flex flex-none items-start gap-2 rounded-bouton border border-accent px-3.5 py-2.5">
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className={cn("font-semibold", it.undone && "line-through")}>{it.title}</span>
                 {it.lines?.map((l, k) => (
                   <span key={k} className={cn("text-sm", it.undone && "text-texte-2 line-through")}>
-                    {l}
+                    {typo(l)}
                   </span>
                 ))}
               </div>
@@ -175,9 +177,9 @@ export function CoachSheet({ open, onClose, exerciseName, sessionId }: { open: b
         {typing && <span className="text-sm text-texte-2">Le coach écrit…</span>}
         <div ref={end} />
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="une-ligne flex flex-none gap-2 lg:flex-wrap">
         {ASKS.map(([a, intent]) => (
-          <button key={a} type="button" className="chip border-contour" onClick={() => ask(a, intent)}>
+          <button key={a} type="button" className="chip flex-none border-contour" onClick={() => ask(a, intent)}>
             {a}
           </button>
         ))}

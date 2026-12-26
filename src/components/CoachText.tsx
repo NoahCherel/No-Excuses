@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { typo } from "@/domain/format";
 
 /**
  * Texte du coach mis en forme : paragraphes, listes à puces ou numérotées, mots en gras.
@@ -27,7 +28,7 @@ export function blocksOf(text: string): Block[] {
 
 /** **gras** → <strong>. Une étoile seule ou une paire non fermée reste du texte. */
 function inline(text: string): ReactNode[] {
-  return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) => (/^\*\*[^*]+\*\*$/.test(part) ? <strong key={i}>{part.slice(2, -2)}</strong> : part));
+  return typo(text).split(/(\*\*[^*]+\*\*)/g).map((part, i) => (/^\*\*[^*]+\*\*$/.test(part) ? <strong key={i}>{part.slice(2, -2)}</strong> : part));
 }
 
 export function CoachText({ text }: { text: string }) {

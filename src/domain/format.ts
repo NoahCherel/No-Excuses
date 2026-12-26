@@ -20,6 +20,18 @@ function parts(date: IsoDate) {
   return { day: d.getUTCDate(), month: d.getUTCMonth(), year: d.getUTCFullYear() };
 }
 
+/**
+ * Texte à l'écran, sans signe orphelin en début de ligne : « ? », « : », « kg » restent collés à leur mot (espace insécable).
+ * Les textes eux-mêmes gardent des espaces simples : l'IA et la recherche les lisent mieux.
+ */
+export const typo = (text: string): string =>
+  text
+    .replace(/ (?=[?!:;»→])/g, NBSP)
+    .replace(/« /g, `«${NBSP}`)
+    .replace(/ × (?=\d)/g, `${NBSP}×${NBSP}`)
+    .replace(/(\d) (?=(?:h|kg|min|s|cm|km|m|g|%|×|séries?|jours?|séances?|exercices?|semaines?)(?![\p{L}]))/gu, `$1${NBSP}`)
+    .replace(/(\d\u00a0(?:h|×)) (?=\d)/g, `$1${NBSP}`);
+
 /** Termine une phrase : « jusqu'au dim. 8 nov. » ne prend pas de second point. */
 export const endDot = (s: string) => (s.endsWith(".") ? s : `${s}.`);
 

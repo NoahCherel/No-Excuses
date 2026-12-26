@@ -418,7 +418,7 @@ export function ficheRows(s: Session, all: Session[], gym: string): { k: string;
   if (s.extra) rows.push({ k: "Type", v: "séance exceptionnelle" });
   if (s.moved) rows.push({ k: "Modification", v: "séance déplacée" });
   if (s.flagged) rows.push({ k: "Signalement", v: "troisième excusée en 30 jours" });
-  if (s.memo) rows.push({ k: "Pense-bête", v: s.memo });
+  if (s.memo) rows.push({ k: "Pense-bête", v: capitalize(s.memo) });
   if (s.pendingSync) rows.push({ k: "Synchronisation", v: "à synchroniser" });
   rows.push({ k: "Salle", v: gym });
   return rows;

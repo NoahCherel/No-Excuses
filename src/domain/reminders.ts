@@ -95,7 +95,7 @@ export interface EveReminder {
 }
 
 /**
- * Relance de la veille, à 20 h, pour une séance de demain encore prévue : en fréquence Soutenue, ou quand le rappel
+ * Relance de la veille, à 20 h, pour une séance de demain encore prévue : en fréquence Soutenue, s'il l'a demandée, ou quand le rappel
  * du jour même tomberait dans la plage silencieuse (séance du matin).
  * Le programme ne sert que si la semaine de demain n'existe pas encore : une séance excusée,
  * reportée ou déplacée ne revient jamais par lui.
@@ -111,7 +111,7 @@ export function eveReminder(
   const list = sortSessions(materializeWeek(program, sessions, `${tomorrow}T00:00`, pauses, opts.signupDate).filter((s) => s.date === tomorrow && s.status === "prevue"));
   for (const session of list) {
     const silenced = reminderSilenced(session, opts.settings);
-    if (silenced || opts.frequency === "soutenue") return { session, silenced };
+    if (silenced || session.eve || opts.frequency === "soutenue") return { session, silenced };
   }
   return null;
 }

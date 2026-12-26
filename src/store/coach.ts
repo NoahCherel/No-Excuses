@@ -9,7 +9,7 @@ import { calendarText } from "@/domain/coachCalendar";
 import { weekSummary } from "@/domain/attendance";
 import { threadOf, withoutConversation } from "@/domain/conversations";
 import { dose, estimatedDuration, exerciseNamed, exerciseOf, exercisesLabel, exercisesMentioned, kg, plain, shortList, withLoad } from "@/domain/content";
-import { currentSession } from "@/domain/today";
+import { currentSession, yesterdayMissed } from "@/domain/today";
 import { addDays, addMinutes, instant, instantDate, instantTime, minutesBetween, weekday, weekStart } from "@/domain/dates";
 import { excusedReview, excuseEntries, excuseLocker } from "@/domain/excuses";
 import { exerciseStats, goalText, stallOf } from "@/domain/goals";
@@ -63,8 +63,11 @@ const undoOf = new Map<string, Undo>();
 
 const prefersReduced = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+/** Conversation où écrire, quand une réponse arrive après qu'il en a ouvert une autre. */
+let into: { conv: string | null } | null = null;
+
 function push(item: ThreadItem | Omit<ThreadItem, "id" | "at">) {
-  const conv = get().conv;
+  const conv = into ? into.conv : get().conv;
   const full = { id: newId("t"), at: get().now, ...(conv ? { conv } : {}), ...item } as ThreadItem;
   set((s) => ({ thread: [...s.thread, full] }));
   return full;
@@ -80,16 +83,34 @@ function card(status: Session["status"], title: string, detail: string, before: 
 
 let typingTimer: ReturnType<typeof setTimeout> | undefined;
 let revealTimer: ReturnType<typeof setInterval> | undefined;
+/** Fin immédiate de la réponse en train de s'écrire : son texte entier, puis ses cartes. */
+let settle: (() => void) | null = null;
+/** Demandes à l'IA encore sans réponse. */
+let waiting = 0;
+
+/** Il écrit ou change d'écran pendant que le coach parle : la réponse se pose d'un coup, cartes et propositions comprises. */
+export function settleSpeech() {
+  settle?.();
+}
 
 /** Réponse du coach : indicateur de génération, puis texte affiché progressivement. Hors ligne il se tait, sauf si la santé est en jeu. */
 export function coachSay(text: string, opt: { after?: (ThreadItem | Omit<ThreadItem, "id" | "at">)[]; suggestions?: Suggestion[]; health?: boolean; /** Réponse que l'app trouve seule : elle se dit aussi hors ligne. */ local?: boolean } = {}) {
-  clearTimeout(typingTimer);
-  clearInterval(revealTimer);
+  settleSpeech();
   if (get().conditions.offline && !opt.health && !opt.local) {
     set({ typing: false, suggestions: null });
     return;
   }
-  const finish = (id: string) => {
+  const instantMode = coachTiming.typing === 0 || prefersReduced();
+  let id: string | null = null;
+  const begin = () => {
+    id = push({ kind: "coach", text, shown: instantMode ? undefined : 0 } as ThreadItem).id;
+    set({ typing: waiting > 0 });
+  };
+  const finish = () => {
+    clearTimeout(typingTimer);
+    clearInterval(revealTimer);
+    settle = null;
+    if (!id) begin();
     set((s) => ({ thread: s.thread.map((x) => (x.id === id && x.kind === "coach" ? { ...x, shown: undefined } : x)) }));
     for (const a of opt.after ?? []) {
       push(a);
@@ -97,24 +118,25 @@ export function coachSay(text: string, opt: { after?: (ThreadItem | Omit<ThreadI
     }
     set({ suggestions: opt.suggestions ?? null });
   };
-  const instantMode = coachTiming.typing === 0 || prefersReduced();
   set({ typing: true, suggestions: null });
-  const start = () => {
-    const msg = push({ kind: "coach", text, shown: instantMode ? undefined : 0 } as ThreadItem);
-    set({ typing: false });
-    if (instantMode) return finish(msg.id);
+  if (instantMode) return finish();
+  settle = finish;
+  // Une longue explication s'écrit plus vite : jamais plus de deux secondes et demie d'attente.
+  const chars = Math.max(coachTiming.chars, Math.ceil(text.length / 80));
+  typingTimer = setTimeout(() => {
+    begin();
     revealTimer = setInterval(() => {
-      const cur = get().thread.find((x) => x.id === msg.id);
-      if (!cur || cur.kind !== "coach") return clearInterval(revealTimer);
-      const shown = (cur.shown ?? 0) + coachTiming.chars;
-      if (shown >= text.length) {
+      const cur = get().thread.find((x) => x.id === id);
+      if (!cur || cur.kind !== "coach") {
         clearInterval(revealTimer);
-        finish(msg.id);
-      } else set((s) => ({ thread: s.thread.map((x) => (x.id === msg.id && x.kind === "coach" ? { ...x, shown } : x)) }));
+        settle = null;
+        return;
+      }
+      const shown = (cur.shown ?? 0) + chars;
+      if (shown >= text.length) finish();
+      else set((s) => ({ thread: s.thread.map((x) => (x.id === id && x.kind === "coach" ? { ...x, shown } : x)) }));
     }, coachTiming.step);
-  };
-  if (instantMode) start();
-  else typingTimer = setTimeout(start, coachTiming.typing);
+  }, coachTiming.typing);
 }
 
 /* ---------- Contexte chiffré pour les répliques ---------- */
@@ -172,9 +194,8 @@ export function forgetMemoryItem(itemId: string) {
 
 /** Ouvre une conversation (null : le fil principal). Les suggestions en cours ne suivent pas. */
 export function openConversation(conv: string | null) {
-  clearTimeout(typingTimer);
-  clearInterval(revealTimer);
-  set((s) => ({ conv, typing: false, suggestions: null, coachDraft: "", thread: s.thread.map((x) => (x.kind === "coach" && x.shown !== undefined ? { ...x, shown: undefined } : x)) }));
+  settleSpeech();
+  set({ conv, typing: false, suggestions: null, coachDraft: "" });
 }
 
 /** Nouvelle conversation, vide : elle n'existe vraiment qu'au premier message. */
@@ -197,6 +218,7 @@ let firstAnswer = "";
 
 /** Réponse rapide ou suggestion : elle s'affiche comme un message, puis déclenche l'action. */
 export function chat(label: string, intent: Intent) {
+  settleSpeech();
   if (intent === "first") firstAnswer = label;
   if (intent === "report") wish = {};
   push({ kind: "me", text: label } as ThreadItem);
@@ -205,9 +227,10 @@ export function chat(label: string, intent: Intent) {
 
 /** Texte libre : bloqué sans coach (IA indisponible, hors ligne, limite), avec « Réessayer ». */
 export function sendDraft() {
+  if (!get().coachDraft.trim()) return;
+  settleSpeech();
   const s = get();
   const text = s.coachDraft.trim();
-  if (!text) return;
   // Douleur, maladie, détresse, et ce que l'app comprend seule : jamais bloqués, même hors ligne.
   const blocked = !healthSignal(text) && !understood(text) && (!s.conditions.ia || s.conditions.offline || s.conditions.limit);
   push({ kind: "me", text, failed: blocked || undefined } as ThreadItem);
@@ -296,6 +319,12 @@ function noteMeasure({ values, rest }: SaidMeasure) {
 
 const linkItem = (l: CoachLink) => ({ kind: "link", ...l }) as Omit<ThreadItem, "id" | "at">;
 
+/** Le coach n'a pas répondu : le message reste, marqué « Non envoyé », avec « Réessayer ». */
+function unanswered(id: string | undefined) {
+  set((s) => ({ typing: waiting > 0, thread: s.thread.map((x) => (x.id === id && x.kind === "me" ? { ...x, failed: true } : x)) }));
+  push({ kind: "sys", text: R.aiSilent } as ThreadItem);
+}
+
 /** L'IA si elle est disponible, sinon les répliques de secours. Le texte ne parle pas de santé. */
 function askCoach(text: string) {
   const intent = parseTopic(text);
@@ -321,9 +350,26 @@ function askCoach(text: string) {
         history: aiHistory(threadOf(s.thread, s.conv)),
         ...actionContext(text),
       });
-    (ready ? ready.then(ask) : ask())
-      .then((r) => applyReply(r, text))
-      .catch(() => runIntent(intent));
+    const from = s.conv;
+    const sent = threadOf(s.thread, from).reverse().find((x) => x.kind === "me")?.id;
+    /** La réponse va dans la conversation où il a posé sa question, même s'il en a changé depuis. */
+    const answer = (act: () => void) => {
+      waiting = Math.max(0, waiting - 1);
+      if (get().conv === from) return act();
+      into = { conv: from };
+      try {
+        act();
+        settleSpeech();
+      } finally {
+        into = null;
+      }
+    };
+    waiting++;
+    (ready ? ready.then(ask) : ask()).then(
+      (r) => answer(() => applyReply(r, text)),
+      // Sans réponse de l'IA : un sujet que l'app connaît garde sa réplique. Le reste se dit franchement, et se renvoie d'un toucher.
+      () => answer(() => (intent === "other" ? unanswered(sent) : runIntent(intent))),
+    );
     return;
   }
   runIntent(intent);
@@ -441,7 +487,7 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "c
     settings: `exigence ${s.coach.demand}, fréquence ${s.coach.frequency}, relances ${s.notifications.enabled ? "actives" : "coupées"}, silence ${s.notifications.quietFrom}-${s.notifications.quietTo}, intensité ${s.notifications.intensity}, bilan dimanche ${s.notifications.sundayRecap ? "oui" : "non"}`,
     sessions: upcoming.map((x) => {
       const p = proposedPlan(x);
-      return `${x.id} | ${DAY_LONG[weekday(x.date)]} ${x.date} ${formatTime(x.time)} | ${statusMeta(x.status).label} | ${p?.items.length ? `${safe(p.name, "Séance")} (environ ${estimatedDuration(p.items, s.exercises)}) : ${itemsText(p.items)}` : "sans contenu"}${x.extra ? " | séance en plus" : ""}${x.memo ? ` | pense-bête : ${safe(x.memo, "noté")}` : ""}`;
+      return `${x.id} | ${DAY_LONG[weekday(x.date)]} ${x.date} ${formatTime(x.time)}${x.date === day ? " (aujourd'hui)" : x.date === addDays(day, 1) ? " (demain)" : ""} | ${statusMeta(x.status).label} | ${p?.items.length ? `${safe(p.name, "Séance")} (environ ${estimatedDuration(p.items, s.exercises)}) : ${itemsText(p.items)}` : "sans contenu"}${x.extra ? " | séance en plus" : ""}${x.memo ? ` | pense-bête : ${safe(x.memo, "noté")}` : ""}`;
     }),
     ...(recent.length ? { recent } : {}),
     program: s.program.map((p) => `${p.weekday} ${DAY_LONG[p.weekday]} ${formatTime(p.time)}`).join(" ; "),
@@ -473,7 +519,9 @@ function progressContext(): string[] {
   const excuses = excuseLocker(s.sessions, addDays(monday, -56), day).rows;
   const goal = nextGoal();
   const planned = plannedPauses(s.pauses, day);
+  const left = s.sessions.filter((x) => x.date >= day && x.date <= addDays(monday, 6) && ["prevue", "confirmee", "en_cours"].includes(x.status));
   return [
+    `Cette semaine : ${st.held} tenue${st.held > 1 ? "s" : ""} sur ${st.goal}. ${left.length ? `Encore prévue${left.length > 1 ? "s" : ""} : ${left.map((x) => DAY_LONG[weekday(x.date)]).join(", ")}` : "Plus rien de prévu d'ici dimanche"}.`,
     `Objectif signé : ${plural(goal.now, "séance", "séances")} par semaine${goal.next !== null ? `, ${goal.next} dès lundi prochain` : ""}. Série en cours : ${plural(st.streak, "semaine", "semaines")}, record ${Math.max(st.record.weeks, st.streak)}. Séances tenues depuis le début : ${s.sessions.filter((x) => x.status === "terminee").length}.`,
     `Semaines (lundi : tenues sur objectif) : ${weeks.filter((w) => w.from >= weekStart(s.profile.signupDate)).map((w) => `${formatDayMonth(w.from)} ${w.state === "pause" ? "en pause" : `${w.held}/${w.goal}`}`).join(" ; ") || "aucune semaine complète"}.`,
     months.length ? `Assiduité par mois : ${months.map((m) => `${MONTH_LONG[m.month]} ${m.pct} %`).join(" ; ")}.` : "",
@@ -581,7 +629,11 @@ export function applyReply(reply: CoachReply, asked = ""): void {
     proposedPlan,
   );
   // Un exercice expliqué vient avec sa démonstration, même si l'IA a oublié le bouton.
-  const about = parseTopic(asked) === "explain" ? exercisesMentioned(asked, s.exercises) : [];
+  const explain = parseTopic(asked) === "explain";
+  const about = explain ? exercisesMentioned(asked, s.exercises) : [];
+  // Explication annoncée mais pas donnée : celle de l'app, avec les vraies erreurs fréquentes.
+  const named = about.length === 1 || (workoutFocus() && /\b(cet exercice|ce mouvement)\b/i.test(asked));
+  if (explain && named && !/^\s*(-|\d+\.)\s/m.test(reply.text) && reply.text.length < 260 && actions.every((a) => a.type === "open")) return runIntent("explain");
   if (about.length === 1 && about[0]!.motion && !plan.links.some((l) => l.screen === "exercice")) plan.links.push({ screen: "exercice", target: about[0]!.id, label: about[0]!.name });
   const after: Omit<ThreadItem, "id" | "at">[] = [];
 
@@ -677,7 +729,7 @@ export function applyReply(reply: CoachReply, asked = ""): void {
   if (live.session) {
     const before = snapshotUndo();
     set((x) => ({ sessions: x.sessions.map((y) => (y.id === live.session!.id ? live.session! : y)) }));
-    if (live.lines.length) card("en_cours", "Séance en cours modifiée", `${capitalize(formatDate(live.session.date))} · ${live.session.plan?.name ?? ""}`, before, live.lines);
+    if (live.lines.length) card("en_cours", live.lines.every((l) => / · .*série .*: /.test(l)) ? (live.lines.length > 1 ? "Séries notées" : "Série notée") : "Séance en cours modifiée", `${capitalize(formatDate(live.session.date))} · ${live.session.plan?.name ?? ""}`, before, live.lines);
   }
   if (live.rest) setRestOf(live.rest.exerciseId, live.rest.seconds);
   if (live.check) useWorkoutUi.setState((u) => ({ check: u.check + 1 }));
@@ -756,7 +808,9 @@ export function applyReply(reply: CoachReply, asked = ""): void {
                 : { newTemplate: { name: d.name, items: d.items, ...(d.weekdays?.length ? { weekdays: d.weekdays } : {}) } },
       } as Omit<ThreadItem, "id" | "at">);
   }
-  for (const l of plan.links) after.push(linkItem(l));
+  // Le même bouton ne revient pas à chaque réponse.
+  const shown = threadOf(s.thread, s.conv).slice(-6);
+  for (const l of plan.links) if (!shown.some((x) => x.kind === "link" && x.screen === l.screen && x.target === l.target && x.goal === l.goal)) after.push(linkItem(l));
   for (const text of plan.memories) after.push({ kind: "memory", text } as Omit<ThreadItem, "id" | "at">);
   const applied =
     plan.changes.length +
@@ -778,7 +832,7 @@ export function applyReply(reply: CoachReply, asked = ""): void {
   const fresh = after.flatMap((x) => (x.kind === "proposal" ? subject((x as Proposal).change) : []));
   if (fresh.length) set((x) => ({ thread: x.thread.map((y) => (y.kind === "proposal" && !y.state && fresh.includes(subject(y.change)) ? { ...y, state: "old" } : y)) }));
   // Une proposition n'est pas encore faite, même si l'IA l'annonce.
-  const text = plan.durable.length ? reply.text.replace(/^(c'est (fait|réglé|noté|en place|ajouté|créé|changé)|fait|réglé|noté)(?= ?[:,.])/i, "Proposition prête") : reply.text;
+  const text = plan.durable.length ? reply.text.replace(/^(c'est (fait|réglé|noté|en place|ajouté|créé|changé|signé|validé|enregistré|posé|prévu)|fait|réglé|noté|validé)(?= ?[:,.])/i, "Proposition prête") : reply.text;
   // Rien n'a pu être fait : le coach le dit, plutôt que d'annoncer un changement qui n'existe pas.
   coachSay(plan.rejected.length && !applied ? plan.rejected.slice(0, 3).join(" ") : text, { after });
 }
@@ -1104,15 +1158,16 @@ export function runIntent(intent: Intent): void {
         return coachSay(R.missedDeclared(c), { suggestions: MISSED_REPLIES });
       }
 
-    case "did":
+    case "did": {
+      // Une séance peut être prévue aujourd'hui aussi : celle d'hier se corrige quand même.
+      const m = st.missedYesterday ?? yesterdayMissed(s.sessions, instantDate(s.now));
       if (!m) break;
-      {
         const before = snapshotUndo();
         const res = applyQuiet(m.id, { type: "corriger_faite" });
         if (!res) return coachSay("Plus de 24 h. Celle-là ne se corrige plus. La prochaine, valide-la sur place.");
         card("terminee", "Séance terminée", `${dayLabel(m)} · déclarée après coup`, before);
         return coachSay(R.corrected);
-      }
+    }
 
     case "r_fatigue":
     case "r_temps":
@@ -1387,8 +1442,7 @@ export function answerProposal(itemId: string, ok: boolean) {
 export function undoCard(itemId: string) {
   const before = undoOf.get(itemId);
   if (!before) return;
-  clearTimeout(typingTimer);
-  clearInterval(revealTimer);
+  settleSpeech();
   restore(before);
   undoOf.delete(itemId);
   set((s) => ({

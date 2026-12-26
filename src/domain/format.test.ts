@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addDays, isoWeek, minutesBetween, weekday, weekStart } from "./dates";
-import { capitalize, endDot, formatCount, formatDate, formatDateLong, formatDateYear, formatDecimal, formatDuration, formatPercent, formatPoints, formatTime } from "./format";
+import { capitalize, endDot, formatCount, formatDate, formatDateLong, formatDateYear, formatDecimal, formatDuration, formatPercent, formatPoints, formatTime, typo } from "./format";
 
 describe("semaine", () => {
   it("commence le lundi et finit le dimanche", () => {
@@ -62,5 +62,12 @@ describe("heure réelle", () => {
     const { localInstant } = await import("./dates");
     expect(localInstant(new Date("2026-11-09T17:12:30Z"), "Europe/Paris")).toBe("2026-11-09T18:12");
     expect(localInstant(new Date("2026-07-01T22:30:00Z"), "Europe/Paris")).toBe("2026-07-02T00:30");
+  });
+});
+
+describe("typographie à l'écran", () => {
+  it("les signes et les unités restent collés à leur mot", () => {
+    expect(typo("Tu y vas ? « Oui » : 4 × 8 à 62,5 kg, 19 h 30, 3 séances.")).toBe("Tu y vas\u00a0? «\u00a0Oui\u00a0»\u00a0: 4\u00a0×\u00a08 à 62,5\u00a0kg, 19\u00a0h\u00a030, 3\u00a0séances.");
+    expect(typo("9 h du matin, 2 grands verres")).toBe("9\u00a0h du matin, 2 grands verres");
   });
 });
