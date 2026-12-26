@@ -213,6 +213,12 @@ describe("actions du coach", () => {
     expect(r.rejected).toEqual(["Ton : je ne connais pas ce choix.", "Ton objectif hebdomadaire se signe : c'est ta main, pas la mienne.", "Ce réglage ne se change pas d'ici."]);
   });
 
+  it("« 21h » se comprend, et une charge garde son quart de kilo", () => {
+    expect(run([{ type: "set_setting", key: "quietFrom", value: "21h" }]).settings).toEqual({ quietFrom: "21:00" });
+    const r = run([{ type: "set_item", session: "soir", exercise: "dc", weightKg: 61.25 }]);
+    expect(r.changes[0]!.session.plan!.items.find((i) => i.exerciseId === "dc")!.weightKg).toBe(61.25);
+  });
+
   it("propose un programme prêt à l'emploi, s'il existe", () => {
     const programs = [{ id: "recomposition", name: "Recomposition" }];
     const r = run([{ type: "use_program", program: "recomposition" }, { type: "use_program", program: "inconnu" }], { programs });

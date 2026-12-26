@@ -3,7 +3,7 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { warmMotions } from "@/api/motions";
 import { applyTime, useApp } from "@/store/app";
-import { actionContext, coachTiming } from "@/store/coach";
+import { actionContext, coachTiming, runIntent } from "@/store/coach";
 import { demoStatus } from "@/store/demo";
 import { prepareWorkout, useWorkoutUi } from "@/store/workout";
 import { monday, renderApp } from "@/test/render";
@@ -151,6 +151,24 @@ describe("sans attendre l'IA", () => {
     ]);
     expect(screen.getByText("Noté. Encore 2.")).toBeInTheDocument();
     expect(useWorkoutUi.getState().timer).not.toBeNull();
+  });
+
+  it("un poids dit avec un exercice reste dans l'app ; seule la question part", () => {
+    renderApp("/coach");
+    say("Je pèse 80 kg, je mets combien au développé couché ?");
+    expect(reply).toHaveBeenCalledTimes(1);
+    const sent = JSON.stringify(reply.mock.calls[0]);
+    expect(sent).toContain("je mets combien au développé couché ?");
+    expect(sent).not.toMatch(/pèse|80 kg, je/);
+    expect(useApp.getState().measures.some((m) => m.values.poids === 80)).toBe(true);
+  });
+
+  it("un report abandonné n'est plus « prêt » pour le coach", () => {
+    renderApp("/coach");
+    act(() => runIntent("rr_fatigue"));
+    expect(JSON.stringify(actionContext().pending)).toContain("Report prêt");
+    act(() => runIntent("go2"));
+    expect(JSON.stringify(actionContext().pending ?? [])).not.toContain("Report prêt");
   });
 
   it("hors séance, la même phrase part à l'IA", () => {

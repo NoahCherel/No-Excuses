@@ -128,6 +128,14 @@ describe("santé : ce qui ne part jamais à l'IA", () => {
     ["J'ai mal dans la poitrine et au bras gauche", "urgent"],
     ["j'arrive plus à respirer", "urgent"],
     ["je me suis évanoui après le squat", "urgent"],
+    ["ça serre dans la poitrine", "urgent"],
+    ["ça me serre la poitrine", "urgent"],
+    ["une douleur qui serre dans la poitrine", "urgent"],
+    ["la poitrine me fait mal", "urgent"],
+    ["j'ai très mal à la poitrine", "urgent"],
+    ["douleur thoracique", "urgent"],
+    ["je crois que je fais un AVC", "urgent"],
+    ["je sens plus mon bras", "urgent"],
     ["des palpitations hier soir", "sick"],
     ["je suis à l'hôpital", "sick"],
     ["je suis cloué au lit", "sick"],
@@ -215,6 +223,14 @@ describe("santé : ce qui ne part jamais à l'IA", () => {
     "un problème avec la machine",
     "remplace les tractions, je les supporte pas",
     "ma foulée est trop longue en course",
+    // « Poitrine » est aussi une séance, et « avc » une abréviation de « avec ».
+    "je fais quoi avc mes haltères",
+    "J'ai mal dormi, je fais poitrine ce soir ?",
+    "j'ai pas mal progressé en poitrine",
+    "Je serre trop la barre à la poitrine ?",
+    "faut serrer les omoplates poitrine sortie ?",
+    "je sens plus mon bras droit que le gauche au curl",
+    "tour de poitrine 98 cm",
   ])("« %s » n'est pas un sujet de santé", (text) => {
     expect(healthSignal(text)).toBeNull();
     expect(mentionsHealth(text)).toBe(false);

@@ -210,7 +210,9 @@ export function deleteConversation(conv: string) {
 
 /* ---------- Entrées ---------- */
 
-let pendingReport: { reason: ExcuseReason; to: { date: string; time: string } } | null = null;
+let pendingReport: { id: string; reason: ExcuseReason; to: { date: string; time: string } } | null = null;
+/** Le report préparé pour cette séance ; celui d'une autre, ou d'hier, ne compte plus. */
+const reportFor = (c: Session | null | undefined) => (pendingReport && c && pendingReport.id === c.id ? pendingReport : null);
 /** Jour et heure voulus pour un report, quand il les a dits au coach. */
 let wish: ActionPlan["report"] = {};
 let pendingMotive: ConstraintMotive = "Maladie";
@@ -293,7 +295,7 @@ function pendingProposal(said = 1) {
 /** Ce que l'app comprend seule, avec ou sans IA : une mesure du corps, un « oui » à une proposition, une réponse affichée, l'aide. */
 function understood(text: string): (() => void) | null {
   const measure = measureSaid(text);
-  if (measure && !exercisesMentioned(text, get().exercises).length) return () => noteMeasure(measure);
+  if (measure) return () => noteMeasure(measure);
   // « Oui » répond à la dernière question posée : la proposition affichée, ou « Tu y vas ? ». Jamais à une vieille carte.
   if (YES.test(text) || NO.test(text)) {
     const ok = YES.test(text);
@@ -576,8 +578,9 @@ function pendingContext(): string[] | undefined {
   const p = pendingProposal(3);
   if (p) out.push(`Proposition sans réponse : « ${p.title} ». ${p.body} S'il l'accepte : intent accept. S'il la refuse : intent refuse. S'il veut la changer : renvoie l'action corrigée.`);
   const c = deriveStats(s).current;
-  if (pendingReport && c && (c.status === "prevue" || c.status === "confirmee"))
-    out.push(`Report prêt : ${formatDate(pendingReport.to.date)}, ${formatTime(pendingReport.to.time)}, raison ${pendingReport.reason.toLowerCase()}. S'il confirme : intent confirm_report. S'il y va finalement : intent go.`);
+  const ready = reportFor(c);
+  if (ready && (c!.status === "prevue" || c!.status === "confirmee"))
+    out.push(`Report prêt : ${formatDate(ready.to.date)}, ${formatTime(ready.to.time)}, raison ${ready.reason.toLowerCase()}. S'il confirme : intent confirm_report. S'il y va finalement : intent go.`);
   const last = lastCard();
   if (last && last.status !== "excusee") out.push(`Dernier changement : ${last.title}, ${last.detail}${last.lines?.length ? ` (${last.lines.slice(0, 6).join(" ; ")})` : ""}. S'il veut revenir en arrière : intent undo.`);
   const kept = out.filter((x) => !mentionsHealth(x));
@@ -904,7 +907,7 @@ function launch(name: CoachIntent, report: ActionPlan["report"], free: ActionPla
       return p ? answerProposal(p.id, name === "accept") : coachSay(R.nothingPending);
     }
     case "confirm_report":
-      return runIntent(pendingReport ? "report_ok" : "report");
+      return runIntent(reportFor(deriveStats(get()).current) ? "report_ok" : "report");
     case "free":
       return startFree(free);
     case "report":
@@ -977,6 +980,7 @@ export function runIntent(intent: Intent): void {
 
     case "go":
     case "go2":
+      pendingReport = null;
       if (c?.status === "prevue") {
         const before = snapshotUndo();
         applyQuiet(c.id, { type: "confirmer" });
@@ -1013,7 +1017,7 @@ export function runIntent(intent: Intent): void {
       if (!o || (c!.reportCount ?? 0) >= 2) {
         return coachSay(R.locked, { suggestions: [{ label: "J'y vais", intent: "go2" }, { label: "Je n'irai pas", intent: "nope" }] });
       }
-      pendingReport = { reason, to: o };
+      pendingReport = { id: c!.id, reason, to: o };
       const target = `${DAY_LONG[weekday(o.date)]} ${formatTime(o.time)}`;
       push({ kind: "tally" } as ThreadItem);
       // Dans le fil, la confrontation est le message du coach lui-même, sans modale.
@@ -1028,9 +1032,9 @@ export function runIntent(intent: Intent): void {
     }
 
     case "report_ok": {
-      if (!open || !pendingReport) break;
+      const p = reportFor(c);
+      if (!open || !p) break;
       const before = snapshotUndo();
-      const p = pendingReport;
       const created = doReport(c!.id, { to: p.to, reason: p.reason }, true);
       if (!created) break;
       pendingReport = null;

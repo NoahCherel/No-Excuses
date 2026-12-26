@@ -18,12 +18,19 @@ const IDIOMS = [/\bdu mal (a |avec |pour )(?!l'?(epaule|aine))/g, /\bmal a l'ais
 
 const DISTRESS = /suicid|envie de mourir|plus envie de vivre|en finir avec (la|ma) vie|me faire du mal|\bdepressi(on|f|ve)\b|je (suis|me sens) (tres |completement )?deprim|burn ?-?out|crise d'(angoisse|panique)|attaque de panique|\bidees noires\b|anorexi|boulimi|scarifi|automutil|trouble(s)? (du comportement )?alimentaire/;
 
+/** La poitrine comme endroit du corps (« à la poitrine »), pas comme séance (« je fais poitrine ce soir »). */
+const CHEST = "(?:a|dans|sur|de|du|au niveau de|au niveau du) (?:la |ma |mon |le )?(?:poitrine|thorax)\\b";
 /** Signes d'urgence : poitrine qui serre, souffle coupé, perte de connaissance. Le coach donne le numéro, tout de suite. */
 const URGENT = [
-  /\b(douleurs?|mal|oppressions?|oppresse\w*|serre\w*|brulures?|pointe)\b.{0,24}\b(poitrine|thorax|thoracique)\b|\bpoitrine\b.{0,16}\b(serre|serree|oppressee|brule|fait mal|douloureuse)\b/,
+  new RegExp(`\\b(?:douleurs?|oppressions?|brulures?)(?: [a-z']+){0,3} ${CHEST}|\\bdouleurs? thoraciques?\\b`),
+  new RegExp(`(?<!\\bpas )\\bmal(?: partout| un peu| tres| vraiment| encore)? ${CHEST}|\\bune pointe ${CHEST}`),
+  new RegExp(`\\b(?:ca|cela|qui)(?: me)? (?:serre|oppresse|comprime)(?: [a-z']+){0,2} (?:${CHEST}|(?:la |ma )poitrine\\b)`),
+  /\bpoitrine (?:(?:qui|me|se|est|toute|tres|bien|un peu) )*(?:serre|serree|oppressee|comprimee|fait (?:tres )?mal|douloureuse)\b/,
   /\b(mal|peine|n'arrive (pas|plus)|arrive (pas|plus)) a respirer\b|\brespire (plus|tres mal)\b|\b(j'|je m')etouffe\b/,
-  /\b(evanoui|fait un malaise|un malaise la|perdu connaissance|tourne de l'oeil|infarctus|crise cardiaque|\bavc\b)/,
-  /\b(paralyse|sens plus) (le |mon |la |ma )?(bras|jambe|visage|moitie)/,
+  // « avc » seul est aussi une abréviation de « avec ».
+  /\b(evanoui|fait un malaise|un malaise la|perdu connaissance|tourne de l'oeil|infarctus|crise cardiaque)|\b(un |mon |son |l'|d')avc\b/,
+  // « je sens plus mon bras droit que le gauche » compare, il ne signale rien.
+  /\b(paralyse|sens plus) (le |mon |la |ma )?(bras|jambe|visage|moitie)\b(?!.{0,16}\bque\b)/,
 ];
 
 const SICK =

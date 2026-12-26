@@ -343,7 +343,7 @@ function doseOf(a: Dose): Dose | string {
   }
   if (a.weightKg != null) {
     if (!inRange(a.weightKg, 0, MAX_LOAD)) return `une charge entre 0 et ${MAX_LOAD} kg`;
-    out.weightKg = Math.round(a.weightKg * 2) / 2;
+    out.weightKg = Math.round(a.weightKg * 4) / 4;
   }
   if (a.seconds != null) {
     if (!inRange(a.seconds, 5, 600)) return "entre 5 et 600 secondes";
@@ -878,7 +878,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
       }
       case "set_setting": {
         const def = typeof a.key === "string" && Object.hasOwn(SETTING, a.key) ? SETTING[a.key] : undefined;
-        const v = a.value;
+        const v = a.key === "quietFrom" || a.key === "quietTo" ? timeOf(a.value) : a.value;
         if (a.key === "weeklyGoal" || a.key === "goal") {
           out.rejected.push("Ton objectif hebdomadaire se signe : c'est ta main, pas la mienne.");
           link({ screen: "profil", label: "Changer mon objectif" });

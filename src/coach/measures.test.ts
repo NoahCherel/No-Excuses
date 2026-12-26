@@ -7,6 +7,8 @@ describe("mesures dites au coach", () => {
     ["je pese 80", { poids: 80 }],
     ["Mon poids est de 77.5 kg", { poids: 77.5 }],
     ["je suis à 79 kg", { poids: 79 }],
+    ["mon poids c'est 80 kg", { poids: 80 }],
+    ["79,5 kg sur la balance", { poids: 79.5 }],
     ["tour de bras 38 cm", { bras: 38 }],
     ["je pèse 78 kg et mon tour de taille fait 84 cm", { poids: 78, taille: 84 }],
     ["mes cuisses 58,5 cm, mes mollets 38 cm", { cuisses: 58.5, mollets: 38 }],

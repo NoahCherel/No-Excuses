@@ -9,8 +9,9 @@ import type { Measure, MeasureKey } from "@/domain/types";
 const NUMBER = "(\\d{2,3}(?:[.,]\\d)?)";
 const WEIGHT = [
   new RegExp(`\\bje p[eè]se(?: (?:maintenant|d[ée]sormais|enfin|toujours|environ|encore|ce matin|aujourd'hui))* ${NUMBER}(?: ?(?:kg|kilos?))?(?![\\d,.]*\\d)`, "i"),
-  new RegExp(`\\b(?:mon poids|(?:ma |la )?pes[ée]e|poids du (?:jour|matin))(?: (?:est|du jour|du matin|ce matin|aujourd'hui|actuel))* ?(?:de |à |: ?)?${NUMBER}(?: ?(?:kg|kilos?))?`, "i"),
+  new RegExp(`\\b(?:mon poids|(?:ma |la )?pes[ée]e|poids du (?:jour|matin))(?:,? (?:c'est|est|fait|du jour|du matin|ce matin|aujourd'hui|actuel))* ?(?:de |à |: ?)?${NUMBER}(?: ?(?:kg|kilos?))?`, "i"),
   new RegExp(`^je (?:fais|suis à) ${NUMBER} ?(?:kg|kilos?)(?: (?:maintenant|ce matin|aujourd'hui|sur la balance))?[ .!]*$`, "i"),
+  new RegExp(`\\b${NUMBER} ?(?:kg|kilos?) (?:ce matin )?(?:sur|à) la balance\\b`, "i"),
 ];
 const PARTS: Record<string, MeasureKey> = { taille: "taille", epaule: "epaules", poitrine: "poitrine", bras: "bras", cuisse: "cuisses", hanche: "hanches", mollet: "mollets" };
 const ROUND = new RegExp(`\\b(?:(?:mon|mes|ma|le|les|la) )?(?:tour (?:de |des |d'))?(taille|[ée]paules?|poitrine|bras|cuisses?|hanches?|mollets?)(?: (?:est|sont|fait|font|ce matin|aujourd'hui))* ?(?:de |à |: ?)?${NUMBER} ?cm\\b`, "gi");
