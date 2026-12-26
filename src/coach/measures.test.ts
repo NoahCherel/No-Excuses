@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { measureSaid } from "./measures";
+import { measureSaid, setSaid } from "./measures";
 
 describe("mesures dites au coach", () => {
   it.each([
@@ -20,4 +20,20 @@ describe("mesures dites au coach", () => {
     expect(measureSaid("Je pèse 78 kg, combien de protéines je dois manger par jour ?")?.rest).toBe("combien de protéines je dois manger par jour ?");
     expect(measureSaid("Je pèse 78 kg voilà")?.rest).toBe("");
   });
+});
+
+describe("série dite en séance", () => {
+  it.each([
+    ["série faite", {}],
+    ["c'est fait", {}],
+    ["Série faite, 8 à 62,5", { reps: 8, weightKg: 62.5 }],
+    ["8 à 60 kg", { reps: 8, weightKg: 60 }],
+    ["fait 10 reps à 20", { reps: 10, weightKg: 20 }],
+    ["c'est bon, 12", { reps: 12 }],
+    ["série terminée", {}],
+    ["8 à 62,5", { reps: 8, weightKg: 62.5 }],
+    ["10 à 12 kg", { reps: 10, weightKg: 12 }],
+  ])("« %s »", (text, said) => expect(setSaid(text)).toEqual(said));
+
+  it.each(["la séance est faite, on arrête", "4 x 8", "j'ai fait 4 séries de rowing à 52,5 : 8 8 8 7", "c'est trop lourd", "c'est bon", "c'est fini", "terminé", "8 à 10", "fais-moi 8 à 10 séries", "8 à 10 répétitions c'est bien ?"])("« %s » : pour l'IA", (text) => expect(setSaid(text)).toBeNull());
 });

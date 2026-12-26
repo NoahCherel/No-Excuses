@@ -18,8 +18,8 @@ export function ToastHost() {
   const t = useApp((s) => s.toast);
   const { pathname } = useLocation();
   if (!t) return null;
-  // Sur les écrans plein écran (sans barre), la confirmation descend du haut pour ne pas masquer l'action.
-  const full = !TAB_ROUTES.some((r) => (r === "/" ? pathname === "/" : pathname.startsWith(r)));
+  // Sans barre d'onglets, ou au-dessus du champ du coach, la confirmation descend du haut pour ne rien masquer.
+  const full = pathname === "/coach" || !TAB_ROUTES.some((r) => (r === "/" ? pathname === "/" : pathname.startsWith(r)));
   return (
     <div
       role="status"
@@ -36,10 +36,10 @@ export function ToastHost() {
   );
 }
 
-/** Relance en bandeau quand l'app est ouverte. Un toucher ouvre l'interpellation (ou le coach). */
 /** Assez pour lire deux lignes et toucher ; au-delà, elle cacherait l'en-tête. */
 const BANNER_MS = 12_000;
 
+/** Relance en bandeau quand l'app est ouverte. Un toucher ouvre l'interpellation (ou le coach). */
 export function BannerHost() {
   const b = useApp((s) => s.banner);
   const navigate = useNavigate();

@@ -263,7 +263,7 @@ describe("ce que le coach comprend seul, sans IA et sans réseau", () => {
     act(() => useApp.setState((s) => ({ conditions: { ...s.conditions, offline: true } })));
     say("Je pèse 78,4 kg ce matin");
     expect(useApp.getState().measures.find((m) => m.date === "2026-11-09")).toMatchObject({ values: { poids: 78.4 } });
-    expect(lastCoach()).toMatchObject({ text: expect.stringContaining("Noté : 78,4 kg.") });
+    expect(lastCoach()).toMatchObject({ text: expect.stringContaining("Noté : 78,4 kg, soit") });
     act(() => useApp.setState((s) => ({ conditions: { ...s.conditions, offline: false } })));
     expect(JSON.stringify([aiHistory(useApp.getState().thread), actionContext("autre question")])).not.toMatch(/78,4|78\.4/);
   });
@@ -278,6 +278,15 @@ describe("ce que le coach comprend seul, sans IA et sans réseau", () => {
     offer();
     say("ok");
     expect(dc()).toBe(55);
+  });
+
+  it("« oui » à « Tu y vas ? » confirme la séance, même si une vieille proposition attend", () => {
+    renderApp("/coach");
+    act(() => applyReply({ text: "Je te propose 55 kg.", actions: [{ type: "update_template", template: "t1", exercise: "dc", weightKg: 55 }] }));
+    act(() => applyReply({ text: "19 h 30, ce soir. Tu y vas ?", actions: [] }));
+    say("oui");
+    expect(monday().status).toBe("confirmee");
+    expect(useApp.getState().templates.find((t) => t.id === "t1")!.items[0]!.weightKg).toBe(60);
   });
 
   it("« tu sais faire quoi ? » : la liste vient de l'app", () => {

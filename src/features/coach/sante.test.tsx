@@ -2,15 +2,18 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { warmMotions } from "@/api/motions";
-import { useApp } from "@/store/app";
+import { applyTime, useApp } from "@/store/app";
 import { actionContext, coachTiming } from "@/store/coach";
 import { demoStatus } from "@/store/demo";
 import { prepareWorkout, useWorkoutUi } from "@/store/workout";
-import { renderApp } from "@/test/render";
+import { monday, renderApp } from "@/test/render";
 
 // Un coach IA factice : on vérifie seulement s'il est appelé.
-const { reply } = vi.hoisted(() => ({ reply: vi.fn(async () => ({ text: "Ok. Tu y vas ce soir ?", actions: [] })) }));
-vi.mock("@/coach/ai", () => ({ aiCoach: { reply } }));
+const { reply, CoachLimit } = vi.hoisted(() => ({
+  reply: vi.fn(async () => ({ text: "Ok. Tu y vas ce soir ?", actions: [] })),
+  CoachLimit: class extends Error {},
+}));
+vi.mock("@/coach/ai", () => ({ aiCoach: { reply }, CoachLimit }));
 
 beforeAll(() => {
   coachTiming.typing = 0;
@@ -125,5 +128,49 @@ describe("santé : rien ne part à l'IA", () => {
     const sent = JSON.stringify(actionContext("bilan"));
     expect(useApp.getState().sessions.some((s) => s.motive === "Maladie" && s.date >= "2026-10-22")).toBe(true);
     expect(sent).not.toMatch(/Maladie|Blessure|grippe/);
+  });
+});
+
+describe("sans attendre l'IA", () => {
+  const click = (name: string) => fireEvent.click(screen.getAllByRole("button", { name })[0]!);
+  const log = () => monday().log![0]!;
+
+  it("une série dictée en séance est notée par l'app, repos compris", () => {
+    renderApp("/");
+    click("J'y vais");
+    act(() => applyTime("2026-11-09T19:32"));
+    click("J'arrive à la salle");
+    click("Coach");
+    say("série faite, 8 à 65");
+    say("7 à 65 kg");
+    expect(reply).not.toHaveBeenCalled();
+    expect(log().map((q) => !!q.done)).toEqual([true, true, false, false]);
+    expect(log().slice(0, 2)).toMatchObject([
+      { reps: 8, weightKg: 65 },
+      { reps: 7, weightKg: 65 },
+    ]);
+    expect(screen.getByText("Noté. Encore 2.")).toBeInTheDocument();
+    expect(useWorkoutUi.getState().timer).not.toBeNull();
+  });
+
+  it("hors séance, la même phrase part à l'IA", () => {
+    renderApp("/coach");
+    say("8 à 62,5");
+    expect(reply).toHaveBeenCalledTimes(1);
+  });
+
+  it("limite du jour atteinte : c'est dit, un poids passe quand même, et minuit la lève", async () => {
+    renderApp("/coach");
+    reply.mockRejectedValueOnce(new CoachLimit());
+    say("Tu penses quoi de mon programme ?");
+    await act(async () => {});
+    expect(useApp.getState().conditions.limit).toBe(true);
+    expect(screen.getByText(/Limite d'usage atteinte/)).toBeInTheDocument();
+    const before = useApp.getState().measures.length;
+    say("Je pèse 78,4 kg");
+    expect(useApp.getState().measures.length).toBeGreaterThanOrEqual(before);
+    expect(useApp.getState().measures.some((m) => m.values.poids === 78.4)).toBe(true);
+    act(() => applyTime("2026-11-10T00:01"));
+    expect(useApp.getState().conditions.limit).toBe(false);
   });
 });

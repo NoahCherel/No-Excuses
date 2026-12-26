@@ -203,7 +203,6 @@ export function Coach() {
               aria-label="Message au coach"
               placeholder={cond.limit ? "Limite du jour atteinte. Retour à minuit." : "Écris au coach"}
               value={draft}
-              disabled={cond.limit}
               onChange={(e) => useApp.setState({ coachDraft: e.target.value })}
               onFocus={() => useApp.setState({ keyboard: true })}
               onBlur={() => setTimeout(() => useApp.setState({ keyboard: false }), 200)}

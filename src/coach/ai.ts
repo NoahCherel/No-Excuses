@@ -10,6 +10,9 @@ export interface AiCoach {
   reply(input: CoachRequest): Promise<CoachReply>;
 }
 
+/** Messages du jour épuisés : l'app le dit, et attend minuit. */
+export class CoachLimit extends Error {}
+
 const TIMEOUT_MS = 28000;
 
 /** Développement seulement : la démo parle à la vraie IA avec `?demo=1&ia=1` (serveur Vite, voir vite.config.ts). Absent du site en ligne. */
@@ -32,6 +35,7 @@ export const aiCoach: AiCoach | null = devCoach
           const call = supabase!.functions.invoke<{ text?: string; actions?: unknown[] }>("coach", { body: input });
           const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("délai dépassé")), TIMEOUT_MS));
           const { data, error } = await Promise.race([call, timeout]);
+          if ((error as { context?: { status?: number } } | null)?.context?.status === 429) throw new CoachLimit();
           if (error || !data?.text) throw error ?? new Error("réponse vide");
           return { text: data.text, actions: Array.isArray(data.actions) ? data.actions : [] };
         },

@@ -77,12 +77,17 @@ fais ce que tu as dit que tu ferais.
 
 ### Un coach qui agit
 
-- Il répond, explique un exercice, et peut régler à ta place une séance, les charges, le programme
-  ou les réglages.
+<img src="docs/images/coach-agit.webp" alt="Trois échanges avec le coach : une séance raccourcie à 35 minutes, une semaine à quatre jours proposée avec sa nouvelle séance, et une série notée puis un exercice remplacé en pleine séance" />
+
+- **Une phrase suffit** : raccourcir la séance du soir, passer à quatre jours, prévoir une pause,
+  noter une série les mains prises, remplacer un exercice parce que la barre est occupée.
+- Ce qui change s'affiche ligne par ligne et **s'annule d'un toucher**. Ce qui dure (programme,
+  séances types, pause) se propose d'abord.
+- Il explique un exercice avec sa démonstration, et fait un bilan avec **tes vrais chiffres**.
 - Chaque action de l'IA passe par **les mêmes règles que les boutons**. Il ne peut ni excuser une
-  séance, ni changer l'objectif signé, ni donner un avis médical.
+  séance, ni signer un objectif à ta place, ni donner un avis médical.
 - **Douleur, blessure et maladie** sont repérées sur l'appareil, sans passer par l'IA. La réponse :
-  repos, jamais de pression.
+  repos, jamais de pression, et le numéro à appeler si c'est une urgence.
 - Personnalité, ton et exigence réglables. Ce qu'il retient de toi se consulte et se corrige.
 
 ### Devenir plus fort
@@ -106,7 +111,8 @@ fais ce que tu as dit que tu ferais.
 
 - Poids et mensurations en courbes, photos avant et après. Tout est **facultatif et sans
   jugement**.
-- Les photos restent sur l'appareil. Ni elles ni les mesures ne vont à l'IA.
+- Les photos restent sur l'appareil. Ni elles ni les mesures ne vont à l'IA : un poids dit au coach
+  est noté par l'app elle-même.
 
 ### Fiable partout
 
@@ -142,8 +148,9 @@ fais ce que tu as dit que tu ferais.
 siennes. Un message libre au coach part au fournisseur d'IA avec ce qu'il faut pour répondre
 (séances, programme, excuses). Les photos et la position GPS ne quittent pas l'appareil.
 
-**Que se passe-t-il si l'IA tombe en panne ?** Le coach répond avec des phrases prévues d'avance.
-Tout le reste fonctionne comme d'habitude.
+**Que se passe-t-il si l'IA tombe en panne ?** Pour une séance, le coach répond avec des phrases
+prévues d'avance. Une question reste affichée, à renvoyer d'un toucher. Tout le reste fonctionne
+comme d'habitude.
 
 **Et Apple Santé ?** Une app web n'y a pas accès : il faudrait une app iOS native. Il n'y a pas non
 plus de nutrition, de classement ni de fil social, par choix.

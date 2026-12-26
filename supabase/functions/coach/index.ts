@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
     const reply = await askModel(body, model, key);
     return Response.json({ text: reply.text, actions: reply.actions, model }, { headers: cors });
   } catch (e) {
-    if (e instanceof ModelError && e.status === 429) return Response.json({ error: "limite" }, { status: 429, headers: cors });
+    // Un 429 veut dire « limite du jour » pour l'app : le fournisseur débordé, lui, est une panne passagère.
     if (e instanceof ModelError) return Response.json({ error: "fournisseur", status: e.status }, { status: 502, headers: cors });
     console.error(e);
     return Response.json({ error: "indisponible" }, { status: 503, headers: cors });

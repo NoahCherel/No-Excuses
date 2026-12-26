@@ -690,6 +690,8 @@ export function applyTime(now: Instant, silent = false) {
     sessions,
     thread,
     seconds: 0,
+    // La limite de messages repart à zéro à minuit.
+    ...(day > prevDay && s.conditions.limit ? { conditions: { ...s.conditions, limit: false } } : {}),
     ...(banner ? { banner, unread: true } : {}),
   });
 }

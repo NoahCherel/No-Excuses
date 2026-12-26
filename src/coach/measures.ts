@@ -39,3 +39,22 @@ export function measureSaid(text: string): SaidMeasure | null {
   rest = rest.replace(/\s+/g, " ").replace(/^[\s,.;:!-]+|^(et|puis|donc|alors) |[\s,;:-]+$/gi, "").trim();
   return { values, rest: rest.split(" ").filter((x) => /\p{L}{2,}/u.test(x)).length >= 3 ? rest : "" };
 }
+
+const REPS = "(\\d{1,2})(?: ?r[ée]p(?:s|[ée]titions?)?)?";
+const LOAD = "(\\d{1,3}(?:[.,]\\d{1,2})?) ?(?:kg|kilos?)?";
+const SET_DONE = [
+  new RegExp(`^(?:ok |voil[àa] |hop )?(?:c'est )?(?:la )?(?:s[ée]rie )?(?:est )?(?:faite?|bon|finie?|termin[ée]e?|valid[ée]e?|coch[ée]e?)(?:[ ,:]+${REPS}(?: ?(?:à|a|@) ?${LOAD})?)?[ .!]*$`, "i"),
+  new RegExp(`^(?:j'ai fait |fait )?${REPS} ?(?:à|a|@) ?${LOAD}[ .!]*$`, "i"),
+];
+
+/** « C'est bon », « c'est fini » : un accord ou la fin de la séance, pas une série. */
+const VAGUE = /\b(bon|finie?|termin[ée]e?)[ .!]*$/i;
+
+/** « Série faite », « 8 à 62,5 » : la série à l'écran, sans attendre l'IA. Null si la phrase dit autre chose, ou peut le dire. */
+export function setSaid(text: string): { reps?: number; weightKg?: number } | null {
+  const m = SET_DONE.map((re) => re.exec(text.trim())).find(Boolean);
+  if (!m || (!m[1] && VAGUE.test(text) && !/s[ée]rie/i.test(text))) return null;
+  // « 8 à 10 » seul est une fourchette de répétitions, pas 8 fois 10 kg.
+  if (/^\d{1,2} ?(?:à|a) ?\d{1,2}[ .!]*$/i.test(text.trim()) && num(m[2]!) <= 20) return null;
+  return { ...(m[1] ? { reps: Number(m[1]) } : {}), ...(m[2] ? { weightKg: num(m[2]) } : {}) };
+}

@@ -1,8 +1,8 @@
-import { aiCoach } from "@/coach/ai";
+import { aiCoach, CoachLimit } from "@/coach/ai";
 import { motionNow, motionsReady, warmMotions } from "@/api/motions";
 import { PROGRAMS } from "@/data/programs";
 import { healthSignal, HELP, MISSED_REPLIES, mentionsHealth, NO, parseTopic, YES, type Intent, type Suggestion } from "@/coach/intents";
-import { measureSaid, type SaidMeasure } from "@/coach/measures";
+import { measureSaid, setSaid, type SaidMeasure } from "@/coach/measures";
 import { FEEL_WORD, R, type ReplyContext } from "@/coach/replies";
 import { parseActions, planActions, type ActionPlan, type CoachAction, type CoachIntent } from "@/domain/coachActions";
 import { calendarText } from "@/domain/coachCalendar";
@@ -294,9 +294,23 @@ function pendingProposal(said = 1) {
 function understood(text: string): (() => void) | null {
   const measure = measureSaid(text);
   if (measure && !exercisesMentioned(text, get().exercises).length) return () => noteMeasure(measure);
-  const p = pendingProposal();
-  if (p && YES.test(text)) return () => answerProposal(p.id, true);
-  if (p && NO.test(text)) return () => answerProposal(p.id, false);
+  // « Oui » répond à la dernière question posée : la proposition affichée, ou « Tu y vas ? ». Jamais à une vieille carte.
+  if (YES.test(text) || NO.test(text)) {
+    const ok = YES.test(text);
+    const p = pendingProposal();
+    const list = threadOf(get().thread, get().conv);
+    if (p && !list.slice(list.indexOf(p) + 1).some((x) => x.kind === "coach")) return () => answerProposal(p.id, ok);
+    const asked = [...list].reverse().find((x) => x.kind === "coach");
+    if (asked?.kind === "coach" && /\btu y vas\b[^.?!]*\?$/i.test(asked.text.trim()) && deriveStats(get()).current?.status === "prevue") return () => runIntent(ok ? "go" : "nope");
+  }
+  // En séance, une série dictée n'attend pas l'IA et n'entame pas la limite du jour.
+  const live = workoutFocus();
+  const set1 = live && setSaid(text);
+  if (set1 && !measureSaid(text)) {
+    const log = get().sessions.find((x) => x.id === live.sessionId)?.log?.[live.index] ?? [];
+    const left = log.filter((q) => !q.done && !q.warmup).length - 1;
+    if (left >= 0) return () => applyReply({ text: R.setDone(left), actions: [{ type: "w_done", ...set1 }] });
+  }
   const shown = get().suggestions?.find((x) => plain(x.label) === plain(text.replace(/[.!]+$/, "")));
   if (shown) return () => runIntent(shown.intent);
   if (HELP.test(text)) return () => coachSay(R.help, { local: true });
@@ -322,7 +336,7 @@ const linkItem = (l: CoachLink) => ({ kind: "link", ...l }) as Omit<ThreadItem, 
 /** Le coach n'a pas répondu : le message reste, marqué « Non envoyé », avec « Réessayer ». */
 function unanswered(id: string | undefined) {
   set((s) => ({ typing: waiting > 0, thread: s.thread.map((x) => (x.id === id && x.kind === "me" ? { ...x, failed: true } : x)) }));
-  push({ kind: "sys", text: R.aiSilent } as ThreadItem);
+  if (!get().conditions.limit) push({ kind: "sys", text: R.aiSilent } as ThreadItem);
 }
 
 /** L'IA si elle est disponible, sinon les répliques de secours. Le texte ne parle pas de santé. */
@@ -368,7 +382,10 @@ function askCoach(text: string) {
     (ready ? ready.then(ask) : ask()).then(
       (r) => answer(() => applyReply(r, text)),
       // Sans réponse de l'IA : un sujet que l'app connaît garde sa réplique. Le reste se dit franchement, et se renvoie d'un toucher.
-      () => answer(() => (intent === "other" ? unanswered(sent) : runIntent(intent))),
+      (e: unknown) => {
+        if (e instanceof CoachLimit) set((x) => ({ conditions: { ...x.conditions, limit: true } }));
+        answer(() => (intent === "other" ? unanswered(sent) : runIntent(intent)));
+      },
     );
     return;
   }
