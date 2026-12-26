@@ -40,6 +40,7 @@ const CHOSEN = {
   "meadows-row": 75,
   "chest-supported-dumbbell-row": 125,
   "backpack-row": 100,
+  "walking-knee-hugs": 75,
 };
 
 const [mode, ...rest] = process.argv.slice(2);
@@ -92,12 +93,20 @@ const server = await createServer({
 await server.listen();
 const base = `http://localhost:${server.config.server.port ?? 5390}/scripts/3d/studio.html`;
 
+/** Les vignettes ont la couleur dans l'image : elle vient des tokens de l'app. Après un changement de palette, refaire `thumbs`. */
+const css = fs.readFileSync("src/styles/tokens.css", "utf8");
+const token = (name) => css.match(new RegExp(`${name}:\\s*(#\\w{6})`))[1];
+const colors = { main: token("--accent"), help: token("--muscle-aide") };
+
 let pages;
 if (mode === "thumbs" || mode === "views") {
-  const ids = rest.length ? rest : Object.keys(JSON.parse(fs.readFileSync("src/data/motions.json", "utf8")));
+  const named = rest.filter((a) => !a.includes("="));
+  // main=, help=, dir= et sex= : essayer une palette à part, sans toucher aux vignettes de l'app.
+  const options = Object.fromEntries(rest.filter((a) => a.includes("=")).map((a) => a.split("=")));
+  const ids = named.length ? named : Object.keys(JSON.parse(fs.readFileSync("src/data/motions.json", "utf8")));
   const n = Math.min(6, Math.ceil(ids.length / 20));
   const size = Math.ceil(ids.length / n);
-  pages = Array.from({ length: n }, (_, i) => new URLSearchParams({ mode, ...(mode === "views" ? { size: "120x100" } : { sex: "male,female" }), ids: ids.slice(i * size, (i + 1) * size).join() }));
+  pages = Array.from({ length: n }, (_, i) => new URLSearchParams({ mode, ...(mode === "views" ? { size: "120x100" } : { sex: "male,female", ...colors, ...options }), ids: ids.slice(i * size, (i + 1) * size).join() }));
 } else if (mode === "body") {
   pages = [new URLSearchParams({ mode, sex: "male,female", size: "680x1440", main: "#000000" })];
 } else {
@@ -107,7 +116,7 @@ if (mode === "thumbs" || mode === "views") {
   const ids = named.length ? named : Object.keys(JSON.parse(fs.readFileSync("src/data/motions.json", "utf8")));
   const per = Number(options.per ?? (named.length ? ids.length : 48));
   pages = Array.from({ length: Math.ceil(ids.length / per) }, (_, i) =>
-    new URLSearchParams({ mode: "sheet", ...options, out: ids.length > per ? out.replace(/(\.\w+)$/, `-${i + 1}$1`) : out, ids: ids.slice(i * per, (i + 1) * per).join() }));
+    new URLSearchParams({ mode: "sheet", ...colors, ...options, out: ids.length > per ? out.replace(/(\.\w+)$/, `-${i + 1}$1`) : out, ids: ids.slice(i * per, (i + 1) * per).join() }));
 }
 left = pages.length;
 const dirs = [];

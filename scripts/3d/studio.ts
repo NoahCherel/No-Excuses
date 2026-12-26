@@ -153,7 +153,7 @@ try {
           player.still(player.frames * telling(), 0.16);
           ctx.clearRect(0, 0, w, h);
           ctx.drawImage(canvas, 0, 0, w, h);
-          await save(`public/3d/thumbs/${sex}/${id}.webp`, two, "image/webp", 0.8);
+          await save(`${q.get("dir") ?? "public/3d/thumbs"}/${sex}/${id}.webp`, two, "image/webp", 0.8);
         } catch (e) {
           await say(`${id} ${sex} : ${String(e)}`);
         }
