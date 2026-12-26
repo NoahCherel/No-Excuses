@@ -44,7 +44,7 @@ Les règles complètes tiennent en une page dans [CLAUDE.md](CLAUDE.md) ; le pro
 ## Recettes
 
 **Ajouter un exercice**
-Une ligne dans `src/data/library.ts` (nom, muscle, muscles secondaires, matériel, niveau, charge de référence, consigne) et son illustration dans `src/components/exercise/figures.ts` (deux poses, ou `like("…")` pour reprendre un mouvement existant). Un test échoue si un exercice n'a pas d'illustration ou de charge de référence.
+Son mouvement 3D d'abord, en suivant [scripts/3d/README.md](scripts/3d/README.md), puis une ligne dans `src/data/library/more.ts` (nom, muscle, muscles secondaires, matériel, famille, niveau, charge de référence, consigne). Un test échoue si un exercice n'a pas son mouvement pour les deux corps, si son muscle principal n'est pas celui que la 3D colore, ou si une erreur fréquente n'a pas son texte.
 
 **Ajouter un programme**
 Une entrée dans `src/data/programs.ts`. Un test vérifie les exercices, la durée de chaque séance et la couverture des muscles.

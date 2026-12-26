@@ -1,11 +1,11 @@
 <div align="center">
 
-<img src="docs/images/banniere.webp" alt="No Excuses : l'app de salle de sport qui ne compte pas tes kilos, mais tes promesses. Trois écrans de téléphone montrent la bibliothèque d'exercices, l'accueil et les muscles travaillés." />
+<img src="docs/images/banniere.webp" alt="No Excuses : l'app de salle de sport qui ne compte pas tes kilos, mais tes promesses. Trois écrans de téléphone montrent les exercices par muscle, l'accueil et un squat en 3D." />
 
 <br />
 
 **Une app iPhone qui fait tenir les séances prévues, avec un coach qui n'oublie aucune excuse.**<br />
-Elle marche hors ligne et sans IA. Un projet personnel, en français.
+735 exercices en 3D, hors ligne et sans IA s'il le faut. Un projet personnel, en français.
 
 [![CI](https://github.com/NoahCherel/No-Excuses/actions/workflows/ci.yml/badge.svg)](https://github.com/NoahCherel/No-Excuses/actions/workflows/ci.yml)
 [![Licence : MIT](https://img.shields.io/badge/licence-MIT-B6FF2E.svg)](LICENSE)
@@ -31,6 +31,8 @@ fais ce que tu as dit que tu ferais.
   chercher dans l'app.
 - **Échouer ne ferme pas la porte.** Après une série cassée, l'app propose la prochaine séance,
   sans humiliation.
+- **Le geste se voit.** Chaque exercice est joué en 3D : ce qui travaille, ce qui bouge, et l'erreur à
+  éviter.
 
 ## Aperçu
 
@@ -41,9 +43,9 @@ fais ce que tu as dit que tu ferais.
 <td width="33%" align="center" valign="top"><img src="docs/images/coach.webp" alt="Coach : « Crevé, c'est 3 de tes 8 dernières excuses », suivi de l'engagement signé" /><br /><b>Coach</b><br />Il connaît tes excuses, avec les chiffres, et te remet ton engagement signé sous les yeux.</td>
 </tr>
 <tr>
-<td width="33%" align="center" valign="top"><img src="docs/images/seance.webp" alt="Mode séance : développé couché, objectif du jour 4 × 8 à 62,5 kg, deux séries faites sur quatre" /><br /><b>Séance</b><br />Un exercice à la fois, un objectif calculé, un toucher par série.</td>
-<td width="33%" align="center" valign="top"><img src="docs/images/exercices.webp" alt="Bibliothèque de 307 exercices, filtrés par muscle et par matériel" /><br /><b>Bibliothèque</b><br />307 exercices animés, par muscle et par matériel, et treize programmes prêts.</td>
-<td width="33%" align="center" valign="top"><img src="docs/images/corps.webp" alt="Corps : muscles travaillés de face et de dos, et séries de la semaine par muscle" /><br /><b>Corps</b><br />Les séries de la semaine par muscle, avec un repère à dix, et ce qui reste à renforcer.</td>
+<td width="33%" align="center" valign="top"><img src="docs/images/seance.webp" alt="Mode séance : développé couché en 3D, objectif du jour 4 × 8 à 62,5 kg, deux séries faites, repos en cours" /><br /><b>Séance</b><br />Le geste, l'objectif, la dernière fois en face d'aujourd'hui, et un toucher par série.</td>
+<td width="33%" align="center" valign="top"><img src="docs/images/exercices.webp" alt="Bibliothèque : quinze muscles en gros plan et les étirements, avec le nombre d'exercices de chacun" /><br /><b>Bibliothèque</b><br />735 exercices en 3D. On entre par le muscle, puis par le matériel libre.</td>
+<td width="33%" align="center" valign="top"><img src="docs/images/corps.webp" alt="Corps : muscles travaillés dans la semaine, de face et de dos" /><br /><b>Corps</b><br />Les muscles de la semaine, avec un repère à dix séries, et ce qui reste à renforcer.</td>
 </tr>
 </table>
 
@@ -52,6 +54,16 @@ fais ce que tu as dit que tu ferais.
 <sub>Sur ordinateur, à partir de 1024 px de large. Toutes les captures viennent de la démo, avec des données fictives.</sub>
 
 ## Fonctionnalités
+
+### Voir le geste
+
+<img src="docs/images/demonstrations.webp" alt="La fiche du squat en trois vues : les muscles qui travaillent, les articulations avec leurs angles, et l'erreur des genoux qui rentrent, en rouge" />
+
+- **Muscles** : en vert ce qui fait le travail, en vert d'eau ce qui aide. Un toucher en isole un.
+- **Articulations** : l'angle au moment même, et l'amplitude totale du mouvement.
+- **Erreurs** : le mauvais geste, puis le bon, vus du même endroit, avec la correction.
+- On tourne autour au doigt, on ralentit, on choisit un corps d'homme ou de femme.
+- **Matériel pris ?** La fiche propose jusqu'à six exercices qui font le même travail avec autre chose.
 
 ### Tenir ses séances
 
@@ -83,6 +95,7 @@ fais ce que tu as dit que tu ferais.
 
 ### En séance
 
+- Tout se règle au pouce : charge, répétitions, repos, série faite.
 - Séries préremplies, minuteur de repos, échauffement calculé en un toucher, chrono pour le
   gainage, supersets et disques à charger de chaque côté de la barre.
 - Un exercice se remplace, s'ajoute ou change de place sans quitter la séance.
@@ -97,7 +110,8 @@ fais ce que tu as dit que tu ferais.
 
 ### Fiable partout
 
-- **Hors ligne**, l'app s'ouvre sur sa copie locale, puis se synchronise au retour du réseau.
+- **Hors ligne**, l'app s'ouvre sur sa copie locale, puis se synchronise au retour du réseau. Les
+  démonstrations des séances à venir se chargent d'avance.
 - **Sans IA**, les séances, le planning, les relances et les réponses rapides continuent de marcher.
 - Accessible : cibles de 44 px, contraste AA, graphiques lisibles au lecteur d'écran, animations
   réduites si l'iPhone le demande.
@@ -144,12 +158,14 @@ indisponible…).
 src/
 ├── domain/        Logique métier pure et testée
 ├── features/      Écrans : accueil, coach, séances, mode séance, historique, paramètres
-├── components/    Éléments communs : statuts, semaines, exercices animés
+├── components/    Éléments communs : statuts, semaines, démonstrations 3D
 ├── store/         État de l'app (Zustand), synchronisation et copie locale
 ├── api/           Accès aux données : démo ou Supabase
 ├── coach/         Réponses sans IA, repérage des sujets de santé
 ├── server/        Relances et messages au coach, côté serveur
 └── data/          Exercices, programmes prêts, données de la démo
+public/3d/         Mouvements, corps et matériel en 3D
+scripts/3d/        Fabrique des démonstrations
 supabase/          Tables, sécurité, tâche planifiée et fonctions serveur
 docs/              Brief, décisions, mise en service, maquette d'origine
 ```
@@ -178,6 +194,7 @@ Sans configuration, l'app tourne en démo, sans compte ni service externe.
 | ------------------------------------------ | -------------------------------------------------- |
 | [docs/BRIEF.md](docs/BRIEF.md)             | Le brief d'origine : principes et règles de calcul |
 | [docs/HANDOFF.md](docs/HANDOFF.md)         | Les décisions prises et l'état actuel de l'app     |
+| [docs/EXERCICES.md](docs/EXERCICES.md)     | D'où viennent les exercices, comparaison           |
 | [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md) | Mise en service, variables et dépannage            |
 | [CONTRIBUTING.md](CONTRIBUTING.md)         | Règles du code et du texte                         |
 | [SECURITY.md](SECURITY.md)                 | Signaler une faille                                |
@@ -185,3 +202,7 @@ Sans configuration, l'app tourne en démo, sans compte ni service externe.
 ## Licence
 
 [MIT](LICENSE) © 2026 Noah Cherel
+
+Les démonstrations 3D partent de [talktofit-3d-exercises](https://github.com/cihataykas/talktofit-3d-exercises)
+(MIT, Mustafa Cihat Aykaş) et de [gym3d](https://github.com/devteamdrew/gym3d) (MIT, devteamdrew), complétées
+par 55 mouvements. Détails dans [docs/EXERCICES.md](docs/EXERCICES.md).

@@ -1,6 +1,7 @@
 import { RotateCw } from "lucide-react";
 import { useId, useState } from "react";
 import type { Motion, Role } from "@/api/motions";
+import { jointsText } from "@/domain/joints";
 import type { Exercise } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { BodyMap } from "./BodyMap";
@@ -99,7 +100,7 @@ export function Demo({ exercise }: { exercise: Exercise }) {
         ) : tab === "muscles" ? (
           <Muscles data={data} value={muscle} onChange={setMuscle} />
         ) : tab === "articulations" ? (
-          <Joints data={data} />
+          <Joints data={data} exercise={exercise} />
         ) : (
           <Mistakes
             data={data}
@@ -153,20 +154,10 @@ const Key = ({ className, children }: { className: string; children: React.React
   </span>
 );
 
-/** Celles qui font le mouvement. Poignet, cheville et cou suivent presque toujours. */
-const DRIVERS = ["epaule", "coude", "dos", "hanche", "genou"];
-
-function Joints({ data }: { data: Motion }) {
-  const drivers = data.joints.filter((j) => DRIVERS.includes(j.id) && j.degrees >= 30);
+function Joints({ data, exercise }: { data: Motion; exercise: Exercise }) {
   return (
     <>
-      <p className="m-0 px-3 text-sm text-texte-2">
-        {drivers.length > 1
-          ? `${drivers.length} articulations travaillent ensemble : exercice polyarticulaire. Beaucoup de muscle d'un coup, à placer en début de séance.`
-          : drivers.length === 1
-            ? "Une seule articulation fait le mouvement : exercice d'isolation. Bien pour finir un muscle."
-            : "Presque rien ne bouge : le travail, c'est de tenir la position."}
-      </p>
+      <p className="m-0 px-3 text-sm text-texte-2">{jointsText(data.joints, exercise)}</p>
       <ul className="m-0 flex list-none flex-col gap-1 p-0">
         {data.joints.map((j) => (
           <li key={j.id} className="flex min-h-11 items-center gap-3 px-3">

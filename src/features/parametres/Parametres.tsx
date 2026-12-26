@@ -390,7 +390,7 @@ function Licences() {
   return (
     <div className="flex flex-col gap-4">
       <p className="m-0">
-        Les démonstrations viennent de talktofit-3d-exercises, un projet libre (licence MIT). Les machines viennent de gym3d, libre aussi. 49 mouvements, les erreurs en français et les articulations ont été ajoutés ici.
+        Les démonstrations viennent de talktofit-3d-exercises, un projet libre (licence MIT). Les machines viennent de gym3d, libre aussi. 55 mouvements, les erreurs en français et les articulations ont été ajoutés ici.
       </p>
       <p className="m-0 text-texte-2">Les démonstrations montrent le geste. Elles ne remplacent ni un médecin ni un kiné.</p>
       {text === null ? <span className="sk h-40" aria-label="Chargement" /> : <pre className="m-0 rounded-carte bg-surface-1 p-4 font-texte text-xs whitespace-pre-wrap text-texte-2">{text || "Le texte complet n'a pas pu se charger. Réessaie avec du réseau."}</pre>}

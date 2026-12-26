@@ -209,7 +209,7 @@ export function Stage({ motion, data, label, layer = "muscles", muscle = 0, angl
       )}
       {state === "absent" && hasGL() && (
         <p role="status" className="absolute top-2 left-1/2 m-0 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded-full bg-fond/85 px-3 py-1 text-center text-[13px] text-texte-2">
-          Pas encore gardée sur le téléphone : il faut du réseau.
+          Première ouverture : il faut du réseau.
         </p>
       )}
     </div>

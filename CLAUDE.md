@@ -16,7 +16,8 @@
 - React + TypeScript strict + Tailwind + shadcn/ui + lucide-react.
 - Couleurs uniquement via les tokens de rôle (`--fond`, `--accent`, `--tension`…), jamais de hex dans les composants.
 - Le nom « No Excuses » vient de `src/config/brand.ts` uniquement.
-- Toutes les données fictives dans `src/data/mock.ts` ; les composants passent par `src/api/`. La bibliothèque d'exercices (`src/data/library.ts`) et les programmes prêts (`src/data/programs.ts`) ne sont pas fictifs : ils valent pour tous les comptes.
+- Toutes les données fictives dans `src/data/mock.ts` ; les composants passent par `src/api/`. La bibliothèque d'exercices (`src/data/library.ts`, fiches dans `src/data/library/`) et les programmes prêts (`src/data/programs.ts`) ne sont pas fictifs : ils valent pour tous les comptes.
+- Chaque exercice a sa démonstration 3D : fichiers dans `public/3d/`, données dans `src/data/motions.json`, tous deux fabriqués par `scripts/3d/` (jamais à la main, sauf `v`). Ajouter un exercice : `scripts/3d/README.md`. Une démonstration n'est jamais dessinée « à peu près » : si le mouvement est faux, on le corrige ou on ne l'ajoute pas.
 - Démo et vrai compte partagent le même code : `demoMode` (`src/api/mode.ts`) ne sert qu'à choisir les données et l'horloge. Rien de fictif ne doit apparaître dans un vrai compte.
 - Logique métier pure dans `src/domain/`, testée (Vitest). Les composants ne calculent pas l'assiduité ni les transitions.
 - Les neuf statuts passent tous par `StatusBadge` / `statusMeta` : même couleur, icône et libellé partout.
