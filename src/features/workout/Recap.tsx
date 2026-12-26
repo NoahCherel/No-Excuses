@@ -106,7 +106,7 @@ export function Recap() {
         <span className="libelle">Exercices</span>
         {r.items.map((x, k) => (
           <div key={k} className="flex items-center gap-3 border-b border-bordure py-2">
-            <ExerciseMedia exercise={x.exercise} width={56} />
+            <ExerciseMedia exercise={x.exercise} width={72} />
             <span className="flex min-w-0 flex-1 flex-col gap-px">
               <span className="font-semibold">{x.exercise.name}</span>
               <span className={cn("text-[13px]", x.skipped ? "text-tension" : "text-texte-2")}>{x.summary}</span>

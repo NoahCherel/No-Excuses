@@ -96,7 +96,7 @@ const base = `http://localhost:${server.config.server.port ?? 5390}/scripts/3d/s
 /** Les vignettes ont la couleur dans l'image : elle vient des tokens de l'app. Après un changement de palette, refaire `thumbs`. */
 const css = fs.readFileSync("src/styles/tokens.css", "utf8");
 const token = (name) => css.match(new RegExp(`${name}:\\s*(#\\w{6})`))[1];
-const colors = { main: token("--accent"), help: token("--muscle-aide") };
+const colors = { main: token("--muscle"), help: token("--muscle-aide") };
 
 let pages;
 if (mode === "thumbs" || mode === "views") {

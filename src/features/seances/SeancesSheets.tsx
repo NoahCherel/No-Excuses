@@ -334,7 +334,7 @@ export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
       <p className="m-0 text-[15px] text-texte-2">
         {e.muscle} · {e.equipment}
       </p>
-      <DemoMini exercise={e} className="h-[230px]" />
+      <DemoMini exercise={e} className="h-[clamp(240px,36dvh,320px)]" />
       <div className="flex flex-col gap-3.5">
         {e.kind === "cardio" ? (
           <Stepper
@@ -452,7 +452,7 @@ export function ExercisePickSheet({ sheet }: { sheet: SheetState }) {
           title: e.name,
           detail: `${e.muscle} · ${e.equipment}${inIt.has(e.id) ? " · Déjà dans la séance" : ""}`,
           disabled: inIt.has(e.id),
-          media: <ExerciseMedia exercise={e} width={60} />,
+          media: <ExerciseMedia exercise={e} width={84} />,
           onSelect: () => {
             addExerciseTo(target, e);
             back();

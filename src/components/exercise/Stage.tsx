@@ -68,7 +68,7 @@ export function Stage({ motion, data, label, layer = "muscles", muscle = 0, angl
         const color = (name: string) => css.getPropertyValue(name).trim();
         try {
           made = new ExercisePlayer(canvas.current, {
-            palette: { main: color("--accent"), help: color("--muscle-aide"), good: color("--accent"), bad: color("--echec") },
+            palette: { main: color("--muscle"), help: color("--muscle-aide"), good: color("--accent"), bad: color("--tension"), joint: color("--accent") },
             quiet: reduced(),
             onPlaying: setPlaying,
             onFrame: (frame, frames) => {
@@ -159,7 +159,7 @@ export function Stage({ motion, data, label, layer = "muscles", muscle = 0, angl
   }, [player, sheet]);
 
   return (
-    <div className={cn("scene relative overflow-hidden rounded-carte", className)}>
+    <div className={cn("scene relative flex-none overflow-hidden rounded-carte", className)}>
       <img
         src={thumbUrl(motion, sex)}
         alt={state === "absent" ? label : ""}

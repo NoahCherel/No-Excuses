@@ -71,7 +71,7 @@ describe("volume par muscle", () => {
     act(() => useApp.setState({ sessions: [mk({ id: "a", date: "2026-11-04", status: "terminee", plan: { name: "Dos", items } })] }));
     const row = screen.getByText("10 séries").closest("div")!.parentElement!;
     expect(row).toHaveTextContent("Dos");
-    expect(row.querySelector<HTMLElement>(".bg-accent")!.style.width).toBe("100%");
+    expect(row.querySelector<HTMLElement>(".bg-muscle")!.style.width).toBe("100%");
   });
 
   it("sans semaine complète entraînée, rien n'est à renforcer", async () => {

@@ -13,8 +13,8 @@ canvas.style.width = `${w}px`;
 canvas.style.height = `${h}px`;
 const views = q.get("mode") === "views";
 const palette = views
-  ? { main: "#ff00ff", help: "#808080", good: "#5b96ff", bad: "#ff4f5c" }
-  : { main: q.get("main") ?? "#5b96ff", help: q.get("help") ?? "#56cfb4", good: "#5b96ff", bad: "#ff4f5c" };
+  ? { main: "#ff00ff", help: "#808080", good: "#5b96ff", bad: "#ff9340", joint: "#5b96ff" }
+  : { main: q.get("main") ?? "#ff3b47", help: q.get("help") ?? "#ff8f6b", good: "#5b96ff", bad: "#ff9340", joint: "#5b96ff" };
 const player = new ExercisePlayer(canvas, { palette, still: true });
 const say = (text: string) => fetch("/__log", { method: "POST", body: text });
 const save = async (file: string, c: HTMLCanvasElement, type: string, quality?: number) => {
@@ -150,7 +150,7 @@ try {
       for (const id of ids) {
         try {
           await load(id, sex);
-          player.still(player.frames * telling(), 0.16);
+          player.still(player.frames * telling(), 0.08);
           ctx.clearRect(0, 0, w, h);
           ctx.drawImage(canvas, 0, 0, w, h);
           await save(`${q.get("dir") ?? "public/3d/thumbs"}/${sex}/${id}.webp`, two, "image/webp", 0.8);

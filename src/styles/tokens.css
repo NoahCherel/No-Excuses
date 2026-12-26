@@ -10,9 +10,10 @@
   --neutre: #8D97A9;
   --accent: #5B96FF;
   --sur-accent: #060A13;
-  /* Turquoise, à côté de l'accent : le muscle qui aide pendant que l'autre travaille, et le temps de repos. */
-  --muscle-aide: #56CFB4;
-  --repos: var(--muscle-aide);
+  /* Rouge : réservé aux muscles, partout où l'on en montre un. Plein, celui qui travaille ; clair, ceux qui aident. */
+  --muscle: #FF3B47;
+  --muscle-aide: #FF8F6B;
+  --repos: #56CFB4;
   --tension: #FF9340;
   --echec: #FF4F5C;
   --hachure: #384153;

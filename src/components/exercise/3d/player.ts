@@ -22,6 +22,8 @@ export interface Palette {
   help: THREE.ColorRepresentation;
   good: THREE.ColorRepresentation;
   bad: THREE.ColorRepresentation;
+  /** Articulation qui bouge, sur le corps transparent. */
+  joint: THREE.ColorRepresentation;
 }
 
 /** Position à l'écran (en pixels du canvas) et angle d'une articulation suivie. */
@@ -44,6 +46,8 @@ export interface PlayerOptions {
 }
 
 const FOV = 6;
+/** Hauteur de la caméra au-dessus d'un corps allongé : environ 35 degrés. */
+const RISE = 0.7;
 const ANGLES: Record<Exclude<Angle, "auto">, [number, number, number]> = { face: [0, 0.12, 1], profil: [1, 0.1, 0.02], dos: [0, 0.14, -1] };
 const BONES: [string, string][] = [
   ["neck", "waist"], ["shoulderL", "shoulderR"], ["hipL", "hipR"],
@@ -98,6 +102,8 @@ export class ExercisePlayer {
   private angle: Angle = "auto";
   /** Côté d'où le muscle principal se voit le mieux (degrés autour du corps), quand ce n'est pas la vue d'origine. */
   private side: number | undefined;
+  /** Allongé, le muscle principal vers le haut : la caméra monte, sinon on ne le verrait que par la tranche. */
+  private above = false;
   /** Où passe le corps pendant le mouvement : de quoi cadrer serré, de n'importe quel côté. */
   private reach: Float32Array = new Float32Array(0);
   private disposers: (() => void)[] = [];
@@ -109,7 +115,7 @@ export class ExercisePlayer {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
     this.renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
     const p = options.palette;
-    this.colors = { main: new THREE.Color(p.main), help: new THREE.Color(p.help), good: new THREE.Color(p.good), bad: new THREE.Color(p.bad) };
+    this.colors = { main: new THREE.Color(p.main), help: new THREE.Color(p.help), good: new THREE.Color(p.good), bad: new THREE.Color(p.bad), joint: new THREE.Color(p.joint) };
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x59645f, 1.35));
     for (const [strength, x, y, z] of [[2.3, -2.5, 5, 3.5], [1.3, 2.4, 2.4, -3], [0.55, 1, 0, 2]] as const) {
       const light = new THREE.DirectionalLight(0xffffff, strength);
@@ -191,7 +197,7 @@ export class ExercisePlayer {
     const limbs = BONES.map(() => new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 1, 8), flat(white, 0.75)));
     const dots = skin.marks.map((m) => {
       const on = this.active.has(m.id);
-      return new THREE.Mesh(new THREE.SphereGeometry(on ? 0.042 : 0.02, 16, 12), flat(on ? this.colors.main : white, on ? 0.95 : 0.7));
+      return new THREE.Mesh(new THREE.SphereGeometry(on ? 0.042 : 0.02, 16, 12), flat(on ? this.colors.joint : white, on ? 0.95 : 0.7));
     });
     limbs.forEach((x) => (x.renderOrder = 8));
     dots.forEach((x) => (x.renderOrder = 9));
@@ -210,6 +216,7 @@ export class ExercisePlayer {
     this.shares = shares;
     this.side = side;
     this.reach = this.sweep(skin);
+    this.above = this.facesUp(skin);
     this.look(this.home());
     this.draw();
     this.repaint();
@@ -474,7 +481,27 @@ export class ExercisePlayer {
 
   private home(): View {
     if (this.angle !== "auto") return this.around(ANGLES[this.angle]);
-    return this.around(this.side === undefined ? this.loaded!.skin.clip.header.camera.from : this.fromSide(this.side));
+    return this.around(this.start(this.side));
+  }
+
+  /** D'où part la caméra : la vue d'origine ou un côté choisi, d'un peu plus haut quand le muscle regarde vers le haut. */
+  private start(side: number | undefined): [number, number, number] {
+    const [x, y, z] = side === undefined ? this.loaded!.skin.clip.header.camera.from : this.fromSide(side);
+    return [x, this.above ? Math.max(y, Math.hypot(x, z) * RISE) : y, z];
+  }
+
+  /** Buste allongé, et le muscle qui travaille le plus tourné vers le haut (à mi-mouvement, où `sweep` s'arrête). */
+  private facesUp(skin: Skin): boolean {
+    const at = (name: string) => skin.marks.find((m) => m.point === name)!.at;
+    const back = at("shoulderL").clone().add(at("shoulderR")).sub(at("hipL")).sub(at("hipR"));
+    if (Math.abs(back.y) > back.length() / 2) return false;
+    const paint = paintMuscles(skin, this.shares);
+    let [up, all] = [0, 0];
+    for (let i = 0; i < paint.length; i += 2) {
+      up += paint[i]! * skin.normals[(3 * i) / 2 + 1]!;
+      all += paint[i]!;
+    }
+    return all > 0 && up / all > 0.25;
   }
 
   /** Quelques centaines de points du corps à cinq moments du mouvement. */
@@ -602,7 +629,7 @@ export class ExercisePlayer {
   still(frame: number, margin?: number, side = this.side) {
     this.clock = frame;
     this.draw();
-    let view = this.around(side === undefined ? this.loaded!.skin.clip.header.camera.from : this.fromSide(side));
+    let view = this.around(this.start(side));
     if (margin !== undefined) {
       const right = new THREE.Vector3(0, 1, 0).cross(view.from).normalize();
       const top = view.from.clone().cross(right);

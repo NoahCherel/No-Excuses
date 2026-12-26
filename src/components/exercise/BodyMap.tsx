@@ -34,10 +34,10 @@ export function BodyMap({
 }) {
   const sex = useSex();
   const layers: [file: string, color: string, opacity: number][] = counts
-    ? Object.entries(counts).map(([m, n]) => [fileOf(m), "var(--accent)", strength(n)])
+    ? Object.entries(counts).map(([m, n]) => [fileOf(m), "var(--muscle)", strength(n)])
     : main === "Cardio"
-      ? Object.keys(BODY_LAYERS).map((f) => [f, "var(--accent)", 0.45])
-      : [[fileOf(main ?? ""), "var(--accent)", 1], ...secondary.map((m): [string, string, number] => [fileOf(m), "var(--muscle-aide)", 0.85])];
+      ? Object.keys(BODY_LAYERS).map((f) => [f, "var(--muscle)", 0.45])
+      : [[fileOf(main ?? ""), "var(--muscle)", 1], ...secondary.map((m): [string, string, number] => [fileOf(m), "var(--muscle-aide)", 0.85])];
   return (
     <div className={cn("flex flex-none flex-col gap-1", className)}>
       <div role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true} className="corps" style={{ width, height: Math.round((width * 720) / 680) }}>

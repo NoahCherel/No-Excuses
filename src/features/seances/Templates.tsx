@@ -197,7 +197,7 @@ export function TemplateDetail({ id }: { id: string }) {
                 className="row flex min-h-16 min-w-0 flex-1 items-center gap-2.5 py-2 text-left"
                 onClick={() => openSheet({ kind: "itemEdit", target: { kind: "tpl", id: t.id }, index: i })}
               >
-                <ExerciseMedia exercise={e} width={56} />
+                <ExerciseMedia exercise={e} width={72} />
                 <span className="flex min-w-0 flex-1 flex-col gap-px">
                   <span className="font-semibold">{e.name}</span>
                   <span className="text-[13px] text-texte-2">

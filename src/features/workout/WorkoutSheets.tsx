@@ -31,7 +31,7 @@ function ExerciseList({ suggestions, exclude, onPick }: { suggestions: Exercise[
       <div className="flex flex-col gap-2">
         {list.slice(0, 40).map((e) => (
           <button key={e.id} type="button" onClick={() => onPick(e)} className="flex min-h-[64px] items-center gap-3 rounded-bouton bg-surface-2 px-3 py-2 text-left">
-            <ExerciseMedia exercise={e} width={56} />
+            <ExerciseMedia exercise={e} width={76} />
             <span className="flex min-w-0 flex-col">
               <span className="font-semibold">{e.name}</span>
               <span className="text-[13px] text-texte-2">

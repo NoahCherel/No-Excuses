@@ -58,7 +58,7 @@ export function Demo({ exercise }: { exercise: Exercise }) {
         speed={slow ? 0.4 : 1}
         mistake={mistake}
         wrong={wrong}
-        className="h-[300px] lg:h-[340px]"
+        className="h-[clamp(300px,42dvh,380px)] lg:h-[340px]"
         fallback={<BodyMap main={exercise.muscle} secondary={exercise.secondary} width={210} bare />}
         controls={
           <>
@@ -79,7 +79,7 @@ export function Demo({ exercise }: { exercise: Exercise }) {
         }
       >
         {mistake && (
-          <span className={cn("absolute top-3 left-3 rounded-full px-3 py-1 text-[13px] font-bold text-sur-accent", wrong ? "bg-echec" : "bg-accent")}>{wrong ? "À éviter" : "Le bon geste"}</span>
+          <span className={cn("absolute top-3 left-3 rounded-full px-3 py-1 text-[13px] font-bold text-sur-accent", wrong ? "bg-tension" : "bg-accent")}>{wrong ? "À éviter" : "Le bon geste"}</span>
         )}
       </Stage>
 
@@ -134,14 +134,14 @@ function Muscles({ data, value, onChange }: { data: Motion; value: number; onCha
             >
               <span className="w-[42%] flex-none text-[15px] font-semibold">{m.name}</span>
               <span className="h-2 flex-1 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
-                <span className={cn("block h-full rounded-full", m.role === "principal" ? "bg-accent" : "bg-muscle-aide", m.role === "stabilise" && "opacity-55")} style={{ width: `${Math.round(m.share * 100)}%` }} />
+                <span className={cn("block h-full rounded-full", m.role === "principal" ? "bg-muscle" : "bg-muscle-aide", m.role === "stabilise" && "opacity-55")} style={{ width: `${Math.round(m.share * 100)}%` }} />
               </span>
             </button>
           </li>
         ))}
       </ul>
       <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 px-3 text-xs text-texte-2" aria-hidden="true">
-        <Key className="bg-accent">{ROLES.principal}</Key>
+        <Key className="bg-muscle">{ROLES.principal}</Key>
         <Key className="bg-muscle-aide">{ROLES.aide} ou stabilise</Key>
       </p>
     </>
@@ -182,7 +182,7 @@ function Mistakes({ data, value, wrong, onPick, onSide }: { data: Motion; value:
     <>
       {/* Tout près de la scène : on compare sans la quitter des yeux. */}
       <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Ce que montre la démonstration">
-        <button type="button" className={cn("min-h-11 rounded-bouton text-center text-sm font-bold", wrong ? "bg-echec text-sur-accent" : "bg-surface-2")} aria-pressed={wrong} onClick={() => onSide(true)}>
+        <button type="button" className={cn("min-h-11 rounded-bouton text-center text-sm font-bold", wrong ? "bg-tension text-sur-accent" : "bg-surface-2")} aria-pressed={wrong} onClick={() => onSide(true)}>
           L'erreur
         </button>
         <button type="button" className={cn("min-h-11 rounded-bouton text-center text-sm font-bold", !wrong ? "bg-accent text-sur-accent" : "bg-surface-2")} aria-pressed={!wrong} onClick={() => onSide(false)}>

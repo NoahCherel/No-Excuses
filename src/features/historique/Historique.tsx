@@ -492,7 +492,7 @@ function Muscles() {
               </div>
               <div className="relative h-1.5">
                 <div className="h-1.5 overflow-hidden rounded-[3px] bg-surface-2">
-                  <div className="h-1.5 rounded-[3px] bg-accent" style={{ width: `${Math.round((sets(r.n) / scale) * 100)}%` }} />
+                  <div className="h-1.5 rounded-[3px] bg-muscle" style={{ width: `${Math.round((sets(r.n) / scale) * 100)}%` }} />
                 </div>
                 {/* Le repère : un trait à 10 séries, au même endroit sur chaque barre. */}
                 <span aria-hidden="true" className="absolute -inset-y-0.5 w-0.5 -translate-x-full bg-texte" style={{ left: `${(WEEK_SETS / scale) * 100}%` }} />

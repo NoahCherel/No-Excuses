@@ -237,7 +237,7 @@ function SessionSummary({ session, children }: { session: Session; children: Rea
   const first = plan?.items[0] && exerciseOf(plan.items[0].exerciseId, library);
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
-      {first && <ExerciseMedia exercise={first} width={64} />}
+      {first && <ExerciseMedia exercise={first} width={84} />}
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="affiche text-[20px] leading-tight">{plan?.items.length ? plan.name : "Séance libre"}</span>
         <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
