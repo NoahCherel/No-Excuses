@@ -609,8 +609,10 @@ function SetTable({ exercise: e, log, before, current, picked, onPick }: { exerc
   const seen = useRef<number | null>(at ? null : at);
   useEffect(() => {
     if (seen.current === at) return;
-    seen.current = at;
-    const t = setTimeout(() => row.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }), 60);
+    const t = setTimeout(() => {
+      seen.current = at;
+      row.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    }, 60);
     return () => clearTimeout(t);
   }, [at]);
   let work = -1;
