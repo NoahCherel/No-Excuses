@@ -58,6 +58,7 @@ export function Demo({ exercise }: { exercise: Exercise }) {
         mistake={mistake}
         wrong={wrong}
         className="h-[300px] lg:h-[340px]"
+        fallback={<BodyMap main={exercise.muscle} secondary={exercise.secondary} width={210} bare />}
       >
         <div className="absolute right-2 bottom-2 flex gap-1.5">
           <button type="button" className="h-11 rounded-full bg-fond/70 px-3.5 text-[13px] font-semibold" aria-pressed={slow} aria-label="Ralenti" onClick={() => setSlow(!slow)}>
@@ -208,7 +209,7 @@ export function DemoMini({ exercise, className, children }: { exercise: Exercise
   const data = useMotion(exercise.motion);
   if (!exercise.motion) return <ExerciseMedia exercise={exercise} width={150} label={`Carte du corps : ${exercise.muscle}`} className="self-center" />;
   return (
-    <Stage motion={exercise.motion} data={data} label={`Démonstration en 3D : ${exercise.name}`} className={cn("h-[210px]", className)}>
+    <Stage motion={exercise.motion} data={data} label={`Démonstration en 3D : ${exercise.name}`} className={cn("h-[210px]", className)} fallback={<BodyMap main={exercise.muscle} secondary={exercise.secondary} width={128} bare />}>
       {children}
     </Stage>
   );

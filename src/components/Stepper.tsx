@@ -13,12 +13,13 @@ export function Stepper({
   onPlus,
   minusLabel,
   plusLabel,
-  minusText = "−",
-  plusText = "+",
+  minusText,
+  plusText,
   size = 40,
   raw,
   onType,
   compact = false,
+  wide = false,
 }: {
   label?: string;
   value: string | number;
@@ -34,6 +35,8 @@ export function Stepper({
   onType?: (n: number) => void;
   /** Mode séance : une seule pastille, le libellé dedans ; deux tiennent côte à côte. */
   compact?: boolean;
+  /** À côté d'un autre : prend un peu plus de place (« 102,5 kg »). */
+  wide?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
@@ -70,17 +73,17 @@ export function Stepper({
   );
   if (compact)
     return (
-      <div className="relative flex h-[62px] min-w-0 flex-1 items-center rounded-bouton bg-surface-2 focus-within:ring-2 focus-within:ring-texte focus-within:ring-inset">
-        <button type="button" className="flex h-full w-12 flex-none items-center justify-center rounded-bouton active:opacity-60" aria-label={minus} onClick={onMinus}>
+      <div className={cn("relative flex h-[62px] min-w-0 items-center rounded-bouton bg-surface-2 focus-within:ring-2 focus-within:ring-texte focus-within:ring-inset", wide ? "flex-[1.35]" : "flex-1")}>
+        <button type="button" className="flex h-full w-11 flex-none items-center justify-center rounded-bouton active:opacity-60" aria-label={minus} onClick={onMinus}>
           <Minus size={20} aria-hidden="true" />
         </button>
         {label && (
-          <span className="pointer-events-none absolute inset-x-12 top-2 text-center text-xs font-semibold text-texte-2" aria-hidden="true">
+          <span className="pointer-events-none absolute inset-x-11 top-2 text-center text-xs font-semibold text-texte-2" aria-hidden="true">
             {label}
           </span>
         )}
         {field}
-        <button type="button" className="flex h-full w-12 flex-none items-center justify-center rounded-bouton active:opacity-60" aria-label={plus} onClick={onPlus}>
+        <button type="button" className="flex h-full w-11 flex-none items-center justify-center rounded-bouton active:opacity-60" aria-label={plus} onClick={onPlus}>
           <Plus size={20} aria-hidden="true" />
         </button>
       </div>
@@ -90,11 +93,11 @@ export function Stepper({
       {label && <span className="libelle">{label}</span>}
       <div className="flex items-center gap-3">
         <button type="button" className="chip w-14 px-0" aria-label={minus} onClick={onMinus}>
-          {minusText}
+          {minusText ?? <Minus size={20} aria-hidden="true" />}
         </button>
         {field}
         <button type="button" className="chip w-14 px-0" aria-label={plus} onClick={onPlus}>
-          {plusText}
+          {plusText ?? <Plus size={20} aria-hidden="true" />}
         </button>
       </div>
     </div>

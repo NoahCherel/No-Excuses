@@ -28,7 +28,7 @@ export function Options({ label, items }: { label?: string; items: OptionItem[] 
           {o.media}
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="font-semibold">{o.title}</span>
-            {o.detail && <span className="text-[13px] text-texte-2">{o.detail}</span>}
+            {o.detail && <span className="text-[13px] whitespace-pre-line text-texte-2">{o.detail}</span>}
           </span>
         </button>
       ))}

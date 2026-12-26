@@ -107,7 +107,7 @@ export function ContentSheet({ sheet }: { sheet: SheetState }) {
             return {
               key: `${i.exerciseId}-${k}`,
               title: e.name,
-              detail: `${dose(i, e)}${goalTag(e, i) ? ` · ${goalTag(e, i)}` : ""}${last ? ` · dernière fois ${last.text}` : ""}`,
+              detail: `${dose(i, e)}${goalTag(e, i) ? ` · ${goalTag(e, i)}` : ""}${last ? `\nDernière fois : ${last.text}` : ""}`,
               media: <ExerciseMedia exercise={e} width={60} />,
               onSelect: () => openSheet({ kind: "itemEdit", target: { kind: "session", id: s.id }, index: k }),
             };

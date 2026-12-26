@@ -35,11 +35,13 @@ export interface StageProps {
   mistake?: { id: string; region: string } | null;
   /** L'erreur, ou le bon geste vu du même endroit. */
   wrong?: boolean;
+  /** Montré quand ni la 3D ni son image ne sont là (hors ligne, jamais ouvert). */
+  fallback?: React.ReactNode;
   className?: string;
   children?: React.ReactNode;
 }
 
-export function Stage({ motion, data, label, layer = "muscles", muscle = 0, angle = "auto", speed = 1, mistake = null, wrong = true, className, children }: StageProps) {
+export function Stage({ motion, data, label, layer = "muscles", muscle = 0, angle = "auto", speed = 1, mistake = null, wrong = true, fallback, className, children }: StageProps) {
   const sex = useSex();
   const canvas = useRef<HTMLCanvasElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -49,6 +51,7 @@ export function Stage({ motion, data, label, layer = "muscles", muscle = 0, angl
   const [state, setState] = useState<"attente" | "ok" | "absent">(hasGL() ? "attente" : "absent");
   const [playing, setPlaying] = useState(false);
   const key = `${motion} ${sex}`;
+  const [blank, setBlank] = useState<string | null>(null);
 
   // Le moteur, une fois pour toutes : changer d'exercice ne le recrée pas.
   useEffect(() => {
@@ -145,8 +148,8 @@ export function Stage({ motion, data, label, layer = "muscles", muscle = 0, angl
         src={thumbUrl(motion, sex)}
         alt={state === "absent" ? label : ""}
         className={cn("absolute inset-0 h-full w-full object-contain p-3 transition-opacity duration-200", on && "opacity-0")}
-        onError={(e) => (e.currentTarget.style.visibility = "hidden")}
-        onLoad={(e) => (e.currentTarget.style.visibility = "")}
+        style={blank === key ? { visibility: "hidden" } : undefined}
+        onError={() => setBlank(key)}
       />
       {state !== "absent" && <canvas ref={canvas} role="img" aria-label={label} className={cn("absolute inset-0 h-full w-full transition-opacity duration-200", !on && "opacity-0")} />}
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
@@ -171,7 +174,8 @@ export function Stage({ motion, data, label, layer = "muscles", muscle = 0, angl
           {playing ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
         </button>
       )}
-      {children}
+      {state === "absent" && blank === key && <div className="absolute inset-0 flex items-center justify-center pb-6">{fallback}</div>}
+      {(on || !hasGL()) && children}
       {on && (
         <div className="absolute inset-x-0 bottom-0 h-[3px] bg-bordure" aria-hidden="true">
           <div ref={bar} className="h-full w-full origin-left bg-accent" style={{ transform: "scaleX(0)" }} />
@@ -179,7 +183,7 @@ export function Stage({ motion, data, label, layer = "muscles", muscle = 0, angl
       )}
       {state === "absent" && hasGL() && (
         <p role="status" className="absolute inset-x-3 bottom-3 m-0 rounded-bouton bg-fond/85 px-3 py-2 text-center text-[13px] text-texte-2">
-          L'animation n'a pas pu se charger. Réessaie avec du réseau.
+          Démonstration pas encore gardée sur le téléphone. Elle s'ouvrira avec du réseau.
         </p>
       )}
     </div>

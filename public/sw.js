@@ -29,6 +29,9 @@ self.addEventListener("activate", (e) => {
   );
 });
 
+/** Une image, un masque CSS et un `fetch` demandent le même fichier avec des en-têtes différents : seule l'adresse compte. */
+const SAME = { ignoreVary: true };
+
 const put = (req, res, cache = CACHE) => {
   if (res.ok) {
     const copy = res.clone();
@@ -53,13 +56,13 @@ self.addEventListener("fetch", (e) => {
 
   // Fichiers du build : leur nom change à chaque version, le cache suffit.
   if (url.pathname.startsWith("/assets/")) {
-    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => put(req, res))));
+    e.respondWith(caches.match(req, SAME).then((hit) => hit || fetch(req).then((res) => put(req, res))));
     return;
   }
 
   // Démonstrations 3D : le cache d'abord. Leur adresse porte leur version, une copie ne vieillit pas.
   if (url.pathname.startsWith("/3d/")) {
-    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => put(req, res, MEDIA))));
+    e.respondWith(caches.match(req, SAME).then((hit) => hit || fetch(req).then((res) => put(req, res, MEDIA))));
     return;
   }
 
