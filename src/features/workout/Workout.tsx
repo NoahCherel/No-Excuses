@@ -183,6 +183,11 @@ export function Workout() {
   useEffect(() => setHold(null), [onScreen]);
   // La série chronométrée va au bout : elle sonne et se coche seule, les mains n'ont rien à faire.
   const holdOver = !!hold && hold.start + hold.seconds * 1000 <= Date.now();
+  // Un nouvel exercice s'ouvre sur sa démonstration entière ; déjà commencé, `SetTable` descend ensuite à la série du moment.
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (page.current) page.current.scrollTop = 0;
+  }, [index]);
   const endHold = useRef<(seconds: number) => void>(() => {});
   useEffect(() => {
     if (!holdOver) return;
@@ -384,7 +389,7 @@ export function Workout() {
         </button>
       </div>
 
-      <div className="scroll -mx-5 flex flex-1 flex-col gap-3 overflow-y-auto px-5 pb-5">
+      <div ref={page} className="scroll -mx-5 flex flex-1 flex-col gap-3 overflow-y-auto px-5 pb-5">
         <DemoMini exercise={e} className="-mx-5 petit:h-[196px] h-[clamp(220px,34dvh,330px)] flex-none rounded-none">
           <button type="button" className="absolute right-3 bottom-2 flex h-11 items-center gap-1.5 rounded-full bg-fond/70 px-3.5 text-[13px] font-semibold" aria-label={`Fiche de ${e.name} : muscles, erreurs, records`} onClick={() => openSheet({ kind: "exo", exerciseId: e.id, look: true })}>
             <Info size={16} aria-hidden="true" />
@@ -405,7 +410,7 @@ export function Workout() {
           {before?.note && <span className="text-[13px] text-texte-2">Note de la dernière fois : {before.note}</span>}
           {it.note && <span className="text-[13px] text-tension">Note : {it.note}</span>}
         </div>
-        <SetTable exercise={e} log={L} before={before} current={j} picked={singleMode ? pickedSet : null} onPick={(b) => setPickedSet(pickedSet === b ? null : b)} />
+        <SetTable key={i} exercise={e} log={L} before={before} current={j} picked={singleMode ? pickedSet : null} onPick={(b) => setPickedSet(pickedSet === b ? null : b)} />
         {plates && <span className="-mt-1 text-[13px] text-texte-2">{plates}</span>}
 
         <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Régler l'exercice">
@@ -624,7 +629,7 @@ export function Workout() {
 function SetTable({ exercise: e, log, before, current, picked, onPick }: { exercise: Exercise; log: SetLog[]; before: ReturnType<typeof lastSets>; current: number; picked: number | null; onPick: (b: number) => void }) {
   const past = before?.sets.filter((q) => !q.warmup) ?? [];
   const row = useRef<HTMLButtonElement>(null);
-  // Série cochée, réglée ou exercice changé : la ligne du moment reste visible au-dessus du repos. À l'ouverture, seulement si des séries sont déjà faites.
+  // Série cochée ou réglée : la ligne du moment reste visible au-dessus du repos. À l'ouverture d'un exercice, seulement si des séries sont déjà faites.
   const at = picked ?? current;
   const seen = useRef<number | null>(at ? null : at);
   useEffect(() => {

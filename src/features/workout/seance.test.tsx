@@ -108,6 +108,16 @@ describe("mode séance : régler en cours de route", () => {
   });
 });
 
+describe("mode séance : passer d'un exercice à l'autre", () => {
+  it("le nouvel exercice s'ouvre en haut, sur sa démonstration entière", () => {
+    enter();
+    const page = document.querySelector<HTMLElement>("main .scroll")!;
+    page.scrollTop = 180;
+    click("Passer cet exercice");
+    expect(page.scrollTop).toBe(0);
+  });
+});
+
 describe("mode séance : le coach", () => {
   it("« Trop lourd » baisse les séries restantes de l'exercice à l'écran, et s'annule", () => {
     enter();
