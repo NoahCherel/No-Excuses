@@ -28,33 +28,81 @@ const two = document.createElement("canvas");
 const ctx = two.getContext("2d", { willReadFrequently: views || q.get("mode") === "body" })!;
 await new Promise((r) => setTimeout(r, 50));
 
-/** Part de l'image couverte par le muscle principal, vu de ce côté, en moyenne sur le mouvement. */
+/**
+ * Ce qu'on voit de ce côté, en taille réelle, sur l'ensemble du mouvement : le muscle principal, le corps entier, et le geste.
+ * En taille réelle, et pas en part d'image : vu par les pieds, un corps couché remplit l'image de ses fesses.
+ */
 function seen(side?: number) {
-  let n = 0;
+  let muscle = 0;
+  let body = 0;
+  const inside = player as unknown as { camera: { position: { x: number; y: number; z: number; distanceTo(p: unknown): number } }; target: { x: number; y: number; z: number }; loaded: { skin: { points: Float32Array } } };
+  const poses: Float32Array[] = [];
+  let view = [0, 0, 1];
   for (const t of [0.02, 0.25, 0.48]) {
     player.still(player.frames * t, 0.1, side);
+    poses.push(inside.loaded.skin.points.slice());
     ctx.clearRect(0, 0, w, h);
     ctx.drawImage(canvas, 0, 0, w, h);
     const { data } = ctx.getImageData(0, 0, w, h);
-    for (let i = 0; i < data.length; i += 4) if (data[i + 3]! > 128 && data[i]! > 1.7 * data[i + 1]! && data[i + 2]! > 1.7 * data[i + 1]!) n++;
+    const far = inside.camera.position.distanceTo(inside.target);
+    const scale = far ** 2;
+    view = (["x", "y", "z"] as const).map((k) => (inside.camera.position[k] - inside.target[k]) / far);
+    // Le corps est peint en bleu, le muscle en magenta, le matériel reste gris : ce qui passe devant ne compte pas.
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3]! < 128 || data[i + 2]! < 1.7 * data[i + 1]!) continue;
+      body += scale;
+      if (data[i]! > 1.7 * data[i + 1]!) muscle += scale;
+    }
   }
-  return n;
+  // Le déplacement du corps, tel qu'il se voit de ce côté : une charnière se lit de profil, une élévation latérale de face.
+  let motion = 0;
+  const [a, b, c] = poses as [Float32Array, Float32Array, Float32Array];
+  for (const [from, to] of [[a, b], [b, c]] as const)
+    for (let i = 0; i < from.length; i += 3 * 23) {
+      const d = [0, 1, 2].map((k) => to[i + k]! - from[i + k]!);
+      const deep = d.reduce((n, x, k) => n + x * view[k]!, 0);
+      motion += Math.sqrt(Math.max(0, d.reduce((n, x) => n + x * x, 0) - deep * deep));
+    }
+  return { muscle, body, motion };
+}
+
+/** Le moment qui dit le mieux l'exercice : celui où le corps est le plus loin de sa position de départ. */
+function telling() {
+  const { points } = (player as unknown as { loaded: { skin: { points: Float32Array } } }).loaded.skin;
+  const pose = (t: number) => {
+    player.still(player.frames * t);
+    return points.slice();
+  };
+  const start = pose(0.02);
+  const far = [0.46, 0.2, 0.3, 0.38, 0.55, 0.65, 0.75].map((t) => {
+    const p = pose(t);
+    let n = 0;
+    for (let i = 0; i < p.length; i += 3 * 23) n += Math.hypot(p[i]! - start[i]!, p[i + 1]! - start[i + 1]!, p[i + 2]! - start[i + 2]!);
+    return { t, n };
+  });
+  const top = Math.max(...far.map((x) => x.n));
+  return far[0]!.n >= top * 0.8 ? 0.46 : far.find((x) => x.n === top)!.t;
 }
 
 try {
   if (views) {
-    // Le meilleur côté pour chaque mouvement. La vue d'origine montre bien le geste : on ne la quitte que si le muscle s'y voit mal.
+    // Le meilleur côté pour chaque mouvement : le muscle se voit, et le geste se lit (corps déployé, rien devant).
+    // La vue d'origine montre bien le geste : on ne la quitte que si le muscle s'y voit mal.
     two.width = w;
     two.height = h;
     const best: Record<string, number | null> = {};
     for (const id of ids) {
       await load(id, "male");
-      const origin = seen();
-      const sides = [-150, -125, -100, -60, -35, 35, 60, 100, 125, 150].map((side) => ({ side, n: seen(side) }));
+      (player as unknown as { loaded: { figure: { material: { color: { set(c: string): void } } } } }).loaded.figure.material.color.set("#2020ff");
+      const all = [undefined, -150, -125, -100, -75, -50, -30, 30, 50, 75, 100, 125, 150].map((side) => ({ side, ...seen(side) }));
+      const wide = Math.max(...all.map((x) => x.body));
+      const far = Math.max(...all.map((x) => x.motion), 1e-6);
+      const [first, ...sides] = all.map((x) => ({ side: x.side ?? 0, n: x.muscle * (x.body / wide) ** 2 * (0.05 + x.motion / far) ** 2 }));
+      const origin = first!.n;
       const top = Math.max(...sides.map((x) => x.n));
       // Presque aussi bien vu de plusieurs côtés : le plus proche de la vue d'origine garde le geste lisible.
       const near = (side: number) => Math.abs(((side - player.azimuth + 540) % 360) - 180);
-      best[id] = origin >= top * 0.6 ? null : sides.filter((x) => x.n >= top * 0.8).sort((x, y) => near(x.side) - near(y.side))[0]!.side;
+      best[id] = origin >= top * 0.5 ? null : sides.filter((x) => x.n >= top * 0.8).sort((x, y) => near(x.side) - near(y.side))[0]!.side;
     }
     await fetch("/__views", { method: "POST", body: JSON.stringify(best) });
   } else if (q.get("mode") === "body") {
@@ -102,7 +150,7 @@ try {
       for (const id of ids) {
         try {
           await load(id, sex);
-          player.still(player.frames * 0.46, 0.16);
+          player.still(player.frames * telling(), 0.16);
           ctx.clearRect(0, 0, w, h);
           ctx.drawImage(canvas, 0, 0, w, h);
           await save(`public/3d/thumbs/${sex}/${id}.webp`, two, "image/webp", 0.8);
@@ -111,8 +159,9 @@ try {
         }
       }
   } else {
-    // Planche : une ligne par mouvement, ses moments côte à côte.
-    const shots = (q.get("shots") ?? "0,.25,.46,.75").split(",").map(Number);
+    // Planche : une ligne par mouvement, ses moments côte à côte. Ou, avec `sides`, le même moment vu de plusieurs côtés.
+    const sides = q.get("sides")?.split(",").map(Number);
+    const shots = sides ?? (q.get("shots") ?? "0,.25,.46,.75").split(",").map(Number);
     const across = Number(q.get("across") ?? 2);
     const layer = (q.get("layer") ?? "muscles") as Layer;
     const fit = q.get("fit") ? Number(q.get("fit")) : undefined;
@@ -130,8 +179,13 @@ try {
         const wrong = q.get("wrong") ? all[id]!.e[Number(q.get("wrong")) - 1] : null;
         if (wrong) player.compare({ id: wrong[0], region: wrong[1] });
         shots.forEach((t, i) => {
-          player.still(player.frames * t, fit);
+          if (sides) player.still(player.frames * telling(), fit, t);
+          else player.still(player.frames * t, fit);
           ctx.drawImage(canvas, x + i * w, y, w, h);
+          if (sides) {
+            ctx.fillStyle = "#9ba49d";
+            ctx.fillText(String(t), x + i * w + 4, y + h - 5);
+          }
         });
       } catch (e) {
         await say(`${id} ${sex} : ${String(e)}`);

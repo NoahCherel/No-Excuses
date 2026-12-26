@@ -1,6 +1,8 @@
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Chips, Note, Options, Rows } from "@/components/Choices";
+import { PlanStrip } from "@/components/exercise/PlanStrip";
 import { PhotoProofBlock } from "@/components/PhotoProofBlock";
 import { brand } from "@/config/brand";
 import { Field } from "@/components/Field";
@@ -37,7 +39,7 @@ import {
 } from "@/store/app";
 import { useStats } from "@/store/derived";
 import { extraSheets } from "./registry";
-import { exercisesLabel, planState } from "@/domain/content";
+import { estimatedDuration, exercisesLabel, planState } from "@/domain/content";
 import { proposedPlan, reportChoices } from "@/store/planning";
 import { canPlan, prepareWorkout } from "@/store/workout";
 
@@ -427,6 +429,7 @@ function FicheSheet({ id }: { id: string }) {
   const now = useApp((st) => st.now);
   const gym = useApp((st) => st.profile.gym);
   const dur = useApp((st) => st.profile.durationMin);
+  const library = useApp((st) => st.exercises);
   const navigate = useNavigate();
   if (!s) return null;
   const locked = isLocked(s, now, { durationMin: dur }) && !["prevue", "confirmee", "en_cours", "a_valider"].includes(s.status);
@@ -462,13 +465,27 @@ function FicheSheet({ id }: { id: string }) {
     }
   }
   const plan = proposedPlan(s);
-  if (plan || canPlan(s.status, !!s.log)) acts.push({ label: "Voir le contenu", variant: "secondary", run: () => openSheet({ kind: "contenu", id }) });
+  if (!plan && canPlan(s.status, !!s.log)) acts.push({ label: "Voir le contenu", variant: "secondary", run: () => openSheet({ kind: "contenu", id }) });
   if (canRemoveExtra(s)) acts.push({ label: "Retirer cette séance en plus", variant: "tertiary", run: () => removeExtra(s.id) });
   const rows = ficheRows(s, all, gym);
-  if (plan) rows.splice(1, 0, { k: "Contenu", v: `${plan.name} · ${exercisesLabel(plan.items.length)}` }, { k: "Préparation", v: planState(plan) });
   return (
     <Sheet open onClose={closeSheet} title={`${capitalize(formatDate(s.date))} · ${formatTime(s.time)}`} side>
       <StatusBadge status={s.status} />
+      {plan && (
+        <button type="button" className="row flex w-full flex-col gap-3 rounded-carte bg-surface-2 p-4 text-left" onClick={() => openSheet({ kind: "contenu", id })}>
+          <span className="flex w-full items-center gap-3">
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="affiche text-[24px]">{plan.items.length ? plan.name : "Séance libre"}</span>
+              <span className="text-[13px] text-texte-2">
+                {exercisesLabel(plan.items.length)}
+                {plan.items.length ? ` · ${estimatedDuration(plan.items, library)}` : ""} · {planState(plan)}
+              </span>
+            </span>
+            <ChevronRight size={20} aria-hidden="true" className="flex-none text-texte-2" />
+          </span>
+          {plan.items.length > 0 && <PlanStrip items={plan.items} library={library} className="w-full" />}
+        </button>
+      )}
       <Rows rows={rows} />
       {s.status === "terminee" && <PhotoProofBlock session={s} />}
       {locked && <Note>Séance verrouillée : plus de 24 h. Elle ne se modifie plus.</Note>}

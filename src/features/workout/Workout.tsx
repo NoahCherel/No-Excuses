@@ -365,7 +365,7 @@ export function Workout() {
       </div>
 
       <div className="scroll -mx-5 flex flex-1 flex-col gap-3 overflow-y-auto px-5 pb-5">
-        <DemoMini exercise={e} className="-mx-5 h-[clamp(128px,22dvh,190px)] flex-none rounded-none">
+        <DemoMini exercise={e} className="-mx-5 petit:h-[112px] h-[clamp(128px,22dvh,190px)] flex-none rounded-none">
           <button type="button" className="absolute right-3 bottom-2 flex h-11 items-center gap-1.5 rounded-full bg-fond/70 px-3.5 text-[13px] font-semibold" aria-label={`Fiche de ${e.name} : muscles, erreurs, records`} onClick={() => openSheet({ kind: "exo", exerciseId: e.id, look: true })}>
             <Info size={16} aria-hidden="true" />
             Fiche
@@ -604,9 +604,9 @@ export function Workout() {
 function SetTable({ exercise: e, log, before, current, picked, onPick }: { exercise: Exercise; log: SetLog[]; before: ReturnType<typeof lastSets>; current: number; picked: number | null; onPick: (b: number) => void }) {
   const past = before?.sets.filter((q) => !q.warmup) ?? [];
   const row = useRef<HTMLButtonElement>(null);
-  // Série cochée, réglée ou exercice changé : la ligne du moment reste visible au-dessus du repos. Pas à l'ouverture.
+  // Série cochée, réglée ou exercice changé : la ligne du moment reste visible au-dessus du repos. À l'ouverture, seulement si des séries sont déjà faites.
   const at = picked ?? current;
-  const seen = useRef(at);
+  const seen = useRef<number | null>(at ? null : at);
   useEffect(() => {
     if (seen.current === at) return;
     seen.current = at;

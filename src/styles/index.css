@@ -4,6 +4,9 @@
 @import "./tokens.css";
 
 /* Les tokens de rôle deviennent des utilitaires Tailwind : bg-fond, text-accent, border-bordure… */
+/* Petit iPhone (SE, mini avec la barre de Safari) : l'action du jour reste visible sans défiler. */
+@custom-variant petit (@media (max-height: 700px));
+
 @theme inline {
   --color-fond: var(--fond);
   --color-surface-1: var(--surface-1);
@@ -137,6 +140,8 @@
   .segments > button { flex: 1 1 auto; min-height: 44px; padding: 0 8px; white-space: nowrap; border-radius: calc(var(--rayon-bouton) - 4px); text-align: center; font-size: 14px; font-weight: 600; color: var(--texte-2); transition: background var(--duree-courte) ease; }
   .segments > button[aria-selected="true"], .segments > button[aria-pressed="true"] { background: var(--texte); color: var(--fond); }
   .scene { background: radial-gradient(110% 85% at 50% 36%, var(--surface-2), var(--surface-1) 72%); }
+  /* Une machine plus large que le cadre s'efface au bord au lieu d'être coupée net. */
+  .vignette { mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }
   /* Carte du corps : l'image grise, puis une couche de couleur par muscle, découpée par son masque ; les fibres restent visibles. */
   .corps { position: relative; isolation: isolate; }
   .corps > img { width: 100%; height: 100%; }

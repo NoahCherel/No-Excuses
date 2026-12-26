@@ -177,7 +177,8 @@ export class Skin {
     this.spans = rig.ids("spans");
     this.bones = rig.ids("bones");
     this.weld = rig.ids("weld");
-    this.rest = rig.floats("rest");
+    // Une copie : le corps est partagé par tous les exercices, et la correction des mains s'écrit dedans plus bas.
+    this.rest = rig.floats("rest").slice();
     const weights = rig.floats("weights");
     const shift = rig.floats("shift");
     const odd = new Map(Array.from(rig.ids("odd"), (k, i) => [k, i]));

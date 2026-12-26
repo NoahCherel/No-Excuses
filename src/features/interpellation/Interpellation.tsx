@@ -109,7 +109,7 @@ export function Interpellation() {
   }
 
   return (
-    <main className="anim-in mx-auto flex min-h-dvh max-w-[430px] flex-col gap-4 px-5 pt-[max(54px,env(safe-area-inset-top))] pb-[max(34px,env(safe-area-inset-bottom))] lg:my-6 lg:min-h-0 lg:rounded-[24px] lg:border lg:border-bordure lg:pt-8">
+    <main className="anim-in petit:gap-2.5 mx-auto flex min-h-dvh max-w-[430px] flex-col gap-4 px-5 pt-[max(54px,env(safe-area-inset-top))] pb-[max(34px,env(safe-area-inset-bottom))] lg:my-6 lg:min-h-0 lg:rounded-[24px] lg:border lg:border-bordure lg:pt-8">
       <div className="flex items-center justify-between">
         <span className="libelle">{when}</span>
         <button type="button" aria-label="Fermer et rejoindre l'accueil" onClick={home} className="icone">
@@ -117,12 +117,12 @@ export function Interpellation() {
         </button>
       </div>
       {view.badge}
-      <h1 className={cn("affiche m-0 text-[56px] [text-wrap:balance]", view.tone)} aria-live="polite">
+      <h1 className={cn("affiche petit:text-[44px] m-0 text-[56px] [text-wrap:balance]", view.tone)} aria-live="polite">
         {view.title}
       </h1>
       <p className="m-0 text-[17px] text-texte">{view.sub}</p>
-      <div className="flex flex-1 flex-col justify-center gap-1 py-6">
-        <span className="affiche text-[88px] text-texte">{view.fig}</span>
+      <div className="petit:py-1 flex flex-1 flex-col justify-center gap-1 py-6">
+        <span className="affiche petit:text-[64px] text-[88px] text-texte">{view.fig}</span>
         <span className="libelle">{view.cap}</span>
       </div>
       {view.actions && (

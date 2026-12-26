@@ -25,6 +25,20 @@ from sets.r_cardio import run, cycle, both, WALK, WALKM, WB, CR, sin, cos, FIGHT
 from sets.s_machines import centred, pads
 
 
+# Sangles accrochées au plafond : sur un téléphone, les poteaux du portique passaient devant le corps.
+import sets.p_straps as straps_
+
+
+def ceiling(g, z, y=straps_.AY, wide=.95):
+    y = y * g.S
+    g.box([0, y + .02, z], [.36, .04, .18])
+    g.box([0, y - .02, z], [.06, .05, .06], DARK)
+    return V(0, y - .04, z)
+
+
+straps_.frame = ceiling
+
+
 def like(set_):
     """Les exercices écrits depuis le dernier appel : mêmes erreurs fréquentes que cette famille."""
     for e in ALL[::-1]:

@@ -32,7 +32,7 @@ cp scripts/3d/no_excuses.py ../talktofit/motions/sets/z_noexcuses.py
 node scripts/3d/pack.mjs ../talktofit larsen-press
 node scripts/3d/render.mjs sheet planche.png size=300x250 shots=0,.25,.48 origin=1 larsen-press
 
-# 4. Quand il est bon : le côté d'où le muscle se voit le mieux, puis les vignettes
+# 4. Quand il est bon : le côté d'où l'exercice se lit le mieux, puis les vignettes
 node scripts/3d/render.mjs views larsen-press
 node scripts/3d/render.mjs thumbs larsen-press
 ```
@@ -43,7 +43,11 @@ node scripts/3d/render.mjs thumbs larsen-press
 Ensuite, sa fiche : une ligne dans `src/data/library/more.ts`, avec le même identifiant que le mouvement. Une erreur fréquente
 nouvelle a besoin de son texte dans `src/data/mistakes.ts`. `npm test` dit ce qui manque.
 
-Sans identifiant, `pack.mjs`, `views` et `thumbs` refont tout. La carte du corps se refait avec `node scripts/3d/render.mjs body`.
+`views` note chaque côté sur trois choses : le muscle visible, le corps dégagé (rien devant), l'ampleur du geste. Quand le calcul se
+trompe, le comparer à l'œil (`sheet planche.png sides=-125,-75,0,75,125 across=1 larsen-press`), puis inscrire le bon côté dans `CHOSEN`
+(`render.mjs`). La vignette est prise au moment où le corps est le plus loin de sa position de départ.
+
+Sans identifiant, `pack.mjs`, `views` et `thumbs` refont tout, et `sheet` met toute la bibliothèque en planches de 48. La carte du corps se refait avec `node scripts/3d/render.mjs body`.
 
 ## Cache
 

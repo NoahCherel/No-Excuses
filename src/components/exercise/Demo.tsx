@@ -61,20 +61,21 @@ export function Demo({ exercise }: { exercise: Exercise }) {
         className="h-[300px] lg:h-[340px]"
         fallback={<BodyMap main={exercise.muscle} secondary={exercise.secondary} width={210} bare />}
         controls={
-          <div className="absolute right-2 bottom-2 flex gap-1.5">
-            <button type="button" className="h-11 min-w-11 rounded-full bg-fond/70 px-3.5 text-[13px] font-semibold" aria-pressed={slow} aria-label="Ralenti" onClick={() => setSlow(!slow)}>
+          <>
+            {/* À côté de la pause : au milieu, il cachait les pieds. */}
+            <button type="button" className="absolute bottom-2 left-[58px] h-11 min-w-11 rounded-full bg-fond/70 px-3 text-[13px] font-semibold" aria-pressed={slow} aria-label="Ralenti" onClick={() => setSlow(!slow)}>
               {slow ? "Ralenti" : "1×"}
             </button>
             <button
               type="button"
-              className="flex h-11 items-center gap-1.5 rounded-full bg-fond/70 px-3.5 text-[13px] font-semibold"
+              className="absolute right-2 bottom-2 flex h-11 items-center gap-1.5 rounded-full bg-fond/70 px-3.5 text-[13px] font-semibold"
               aria-label={`Angle : ${ANGLES[angle]!.label.toLowerCase()}. Toucher pour changer.`}
               onClick={() => setAngle((angle + 1) % ANGLES.length)}
             >
               <RotateCw size={15} aria-hidden="true" />
               {ANGLES[angle]!.label}
             </button>
-          </div>
+          </>
         }
       >
         {mistake && (

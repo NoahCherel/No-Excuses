@@ -2,6 +2,7 @@ import { ArrowUp, Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Chips } from "@/components/Choices";
 import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
+import { PlanStrip } from "@/components/exercise/PlanStrip";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
@@ -41,21 +42,19 @@ export function TemplatesList() {
             <button
               key={t.id}
               type="button"
-              className="row flex w-full items-center gap-3 rounded-carte bg-surface-1 p-4 text-left"
+              className="row flex w-full flex-col gap-2.5 rounded-carte bg-surface-1 p-4 text-left"
               onClick={() => useSeancesUi.setState({ template: t.id })}
             >
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="libelle">{days.length ? days.join(", ") : "Aucun jour"}</span>
-                <span className="affiche text-[28px]">{t.name}</span>
-                <span className="text-[13px] text-texte-2">{templateSummary(t, library)}</span>
-                <span className="my-1 flex gap-1">
-                  {t.items.slice(0, 6).map((i, k) => (
-                    <ExerciseMedia key={k} exercise={exerciseOf(i.exerciseId, library)} width={38} />
-                  ))}
+              <span className="flex w-full items-center gap-3">
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="libelle">{days.length ? days.join(", ") : "Aucun jour"}</span>
+                  <span className="affiche text-[28px]">{t.name}</span>
+                  <span className="text-[13px] text-texte-2">{templateSummary(t, library)}</span>
                 </span>
-                <span className="text-[13px]">{musclesOf(t.items, library)}</span>
+                <ChevronRight size={20} aria-hidden="true" className="flex-none text-texte-2" />
               </span>
-              <ChevronRight size={20} aria-hidden="true" className="text-texte-2" />
+              <PlanStrip items={t.items} library={library} className="w-full" />
+              <span className="text-[13px]">{musclesOf(t.items, library)}</span>
             </button>
           );
         })}

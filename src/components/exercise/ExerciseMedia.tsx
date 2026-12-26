@@ -12,11 +12,14 @@ import { useSex } from "./useSex";
 export function ExerciseMedia({
   exercise,
   width = 56,
+  fluid = false,
   label,
   className,
 }: {
   exercise: Pick<Exercise, "muscle" | "secondary" | "motion">;
   width?: number;
+  /** Prend toute la largeur donnée par son parent ; `width` reste l'ordre de grandeur. */
+  fluid?: boolean;
   label?: string;
   className?: string;
 }) {
@@ -25,9 +28,9 @@ export function ExerciseMedia({
   const src = exercise.motion ? thumbUrl(exercise.motion, sex) : null;
   const height = Math.round((width * 5) / 6);
   return (
-    <span data-exercise-image aria-hidden={label ? undefined : true} className={cn("flex flex-none items-center justify-center overflow-hidden rounded-xl bg-surface-2", className)} style={{ width, height }}>
+    <span data-exercise-image aria-hidden={label ? undefined : true} className={cn("flex flex-none items-center justify-center overflow-hidden rounded-xl bg-surface-2", className)} style={fluid ? { width: "100%", aspectRatio: "6 / 5" } : { width, height }}>
       {src && failed !== src ? (
-        <img src={src} alt={label ?? ""} width={width} height={height} loading="lazy" decoding="async" className="h-full w-full object-contain" onError={() => setFailed(src)} />
+        <img src={src} alt={label ?? ""} width={width} height={height} loading="lazy" decoding="async" className="vignette h-full w-full object-contain" onError={() => setFailed(src)} />
       ) : (
         <BodyMap main={exercise.muscle} secondary={exercise.secondary} label={label} width={Math.round(height * 0.92)} bare />
       )}
