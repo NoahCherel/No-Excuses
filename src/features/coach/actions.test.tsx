@@ -353,6 +353,15 @@ describe("explication", () => {
   });
 });
 
+describe("exercices conseillés", () => {
+  it("leurs fiches sont posées, même si l'IA les annonce sans le faire", () => {
+    renderApp("/coach");
+    act(() => applyReply({ text: "Essaie le hip thrust ou le soulevé de terre roumain. Les fiches sont là.", actions: [] }, "Un exercice pour les fessiers ?"));
+    expect(screen.getByRole("button", { name: "Hip thrust : voir la démonstration" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Soulevé de terre roumain : voir la démonstration" })).toBeInTheDocument();
+  });
+});
+
 describe("il répond pendant que le coach écrit encore", () => {
   it("la proposition se pose d'un coup, et « oui » l'accepte", () => {
     vi.useFakeTimers();

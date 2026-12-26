@@ -39,6 +39,8 @@ export const useWorkoutUi = create<{
   skip: number;
   /** Série cochée par la voix du coach : l'écran la coche comme avec son bouton. */
   check: number;
+  /** « On arrête là », dit au coach : l'écran termine la séance comme avec son bouton. */
+  finish: number;
   rest: Record<string, number>;
   /** Repos en cours : il continue quand on change d'exercice ou qu'on quitte l'écran de la séance. */
   timer: { sessionId: string; end: number; total: number } | null;
@@ -46,6 +48,7 @@ export const useWorkoutUi = create<{
   focus: null,
   skip: 0,
   check: 0,
+  finish: 0,
   rest: savedRest(),
   timer: null,
 }));

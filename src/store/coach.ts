@@ -574,6 +574,13 @@ function lastCard() {
   return last?.kind === "action" && !last.undone && undoOf.has(last.id) ? last : null;
 }
 
+/** Les séances ajoutées par la dernière carte, tant qu'elle s'annule. */
+function justAdded(): string[] {
+  const last = lastCard();
+  const before = last && undoOf.get(last.id)?.sessions;
+  return before ? get().sessions.filter((x) => x.extra && !before.some((y) => y.id === x.id)).map((x) => x.id) : [];
+}
+
 /** La séance jouée en ce moment, si le mode séance est ouvert dessus. */
 function workoutFocus() {
   const f = useWorkoutUi.getState().focus;
@@ -624,6 +631,7 @@ export function applyReply(reply: CoachReply, asked = ""): void {
       goal: nextGoal().next ?? currentGoal(),
       durationMin: s.profile.durationMin,
       signupDate: s.profile.signupDate,
+      fresh: justAdded(),
       quiet: { from: s.notifications.quietFrom, to: s.notifications.quietTo },
     },
     proposedPlan,
@@ -635,6 +643,9 @@ export function applyReply(reply: CoachReply, asked = ""): void {
   const named = about.length === 1 || (workoutFocus() && /\b(cet exercice|ce mouvement)\b/i.test(asked));
   if (explain && named && !/^\s*(-|\d+\.)\s/m.test(reply.text) && reply.text.length < 260 && actions.every((a) => a.type === "open")) return runIntent("explain");
   if (about.length === 1 && about[0]!.motion && !plan.links.some((l) => l.screen === "exercice")) plan.links.push({ screen: "exercice", target: about[0]!.id, label: about[0]!.name });
+  // Des exercices conseillés viennent avec leurs fiches, même quand l'IA les annonce sans les poser.
+  if (!plan.links.length && (/\b(exercices?|exos?|mouvements?)\b/i.test(asked) || /\b(fiches?|démonstrations?)\b/i.test(reply.text)) && actions.every((a) => a.type === "open"))
+    for (const e of exercisesMentioned(reply.text, s.exercises).filter((x) => x.motion).slice(0, 3)) plan.links.push({ screen: "exercice", target: e.id, label: e.name });
   const after: Omit<ThreadItem, "id" | "at">[] = [];
 
   // Exercices créés à la demande, mémoires oubliées, puis réglages : sans carte, une ligne dans le fil suffit.
@@ -708,7 +719,8 @@ export function applyReply(reply: CoachReply, asked = ""): void {
       plan.addedSessions.length > 1 ? "Séances ajoutées" : "Séance ajoutée",
       plan.addedSessions.length > 1 ? `${plan.addedSessions.length} séances` : `${capitalize(formatDate(first.session.date))} · ${formatTime(first.session.time)}`,
       before,
-      plan.addedSessions.flatMap((a) => a.lines),
+      // Une seule séance : sa date est déjà dans l'en-tête de la carte.
+      plan.addedSessions.length > 1 ? plan.addedSessions.flatMap((a) => a.lines) : first.lines.map((l) => l.replace(`${formatDate(first.session.date)}, ${formatTime(first.session.time)} · `, "")),
     );
   }
   if (plan.removedSessions.length) {
@@ -1123,6 +1135,11 @@ export function runIntent(intent: Intent): void {
       }
 
     case "done": {
+      // En plein mode séance : le bouton « Terminer » de l'écran, avec sa confirmation et son récapitulatif.
+      if (workoutFocus()) {
+        useWorkoutUi.setState((u) => ({ finish: u.finish + 1 }));
+        return coachSay(R.wrapUp);
+      }
       if (!c || (c.status !== "en_cours" && c.status !== "a_valider")) break;
       const before = snapshotUndo();
       const direct = c.status === "en_cours";

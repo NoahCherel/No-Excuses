@@ -151,20 +151,20 @@ export function CoachSheet({ open, onClose, exerciseName, sessionId }: { open: b
               <CoachText text={it.shown !== undefined ? it.text.slice(0, it.shown) : it.text} />
             </div>
           ) : it.kind === "action" ? (
-            <div key={it.id} className="flex flex-none items-start gap-2 rounded-bouton border border-accent px-3.5 py-2.5">
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className={cn("font-semibold", it.undone && "line-through")}>{it.title}</span>
-                {it.lines?.map((l, k) => (
-                  <span key={k} className={cn("text-sm", it.undone && "text-texte-2 line-through")}>
-                    {typo(l)}
-                  </span>
-                ))}
+            <div key={it.id} className="flex flex-none flex-col gap-1 rounded-bouton border border-accent py-1.5 pr-1.5 pl-3.5">
+              <div className="flex min-h-11 items-center gap-2">
+                <span className={cn("flex-1 font-semibold", it.undone && "line-through")}>{it.title}</span>
+                {canUndo(it.id) && !it.undone && (
+                  <button type="button" className="tbtn" onClick={() => undoCard(it.id)}>
+                    Annuler
+                  </button>
+                )}
               </div>
-              {canUndo(it.id) && !it.undone && (
-                <button type="button" className="tbtn" onClick={() => undoCard(it.id)}>
-                  Annuler
-                </button>
-              )}
+              {(it.lines ?? [it.detail]).map((l, k) => (
+                <span key={k} className={cn("pr-2 text-sm last:pb-1.5", it.undone && "text-texte-2 line-through")}>
+                  {typo(l)}
+                </span>
+              ))}
             </div>
           ) : it.kind === "link" ? (
             <LinkCard key={it.id} link={it} onOpen={onClose} />

@@ -255,6 +255,8 @@ export interface ActionState {
   busy?: IsoDate[];
   /** Objectif hebdomadaire en cours. */
   goal?: number;
+  /** Séances que le coach vient d'ajouter et qui s'annulent encore : les déplacer n'est pas un report. */
+  fresh?: string[];
   /** Plage silencieuse actuelle. */
   quiet?: { from: HourMinute; to: HourMinute };
   durationMin?: number;
@@ -631,10 +633,13 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
         const onScreen = i === st.workout!.index;
         let next: Session = live;
         const lines: string[] = [];
+        // « 4 séries : 8, 8, 8, 7 » alors que la première est déjà cochée : c'est tout l'exercice, pas quatre séries de plus.
+        const working = live.log[i]!.flatMap((q, k) => (q.warmup ? [] : [k]));
+        const whole = Array.isArray(a.done) && a.done.length >= working.length && a.done.length > 1;
         for (const [n, r] of rows.entries()) {
           const d = doseOf({ ...r, sets: undefined });
           if (typeof d === "string") return void out.rejected.push(`Hors limites : il faut ${d}.`);
-          let j = next.log![i]!.findIndex((q) => !q.done);
+          let j = whole && n < working.length ? working[n]! : next.log![i]!.findIndex((q) => !q.done);
           if (j < 0) {
             // Une série de plus que prévu : elle s'ajoute.
             const more = addSet(next, i, library);
@@ -644,7 +649,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
           }
           const { sets: _sets, ...patch } = fit(e, d);
           // La dernière se coche par l'écran : même repos, même enchaînement que le bouton.
-          const byScreen = onScreen && n === rows.length - 1;
+          const byScreen = onScreen && n === rows.length - 1 && !next.log![i]![j]!.done;
           next = setOne(next, i, j, { ...patch, ...(byScreen ? {} : { done: true }) }) ?? next;
           if (byScreen) out.workout.check = true;
           lines.push(`${setName(next.log![i]!, j)} : ${setsText(e, [next.log![i]![j]!])}`);
@@ -1238,7 +1243,7 @@ export function planActions(actions: CoachAction[], st: ActionState, planFor: (s
         if (validIsoDate(a.date)) a.date = dateFor(a.date, a.day, today);
         if (typeof s === "string") out.rejected.push(s);
         else if (!validIsoDate(a.date) || !validTime(time)) out.rejected.push("Cette date ou cette heure n'est pas claire.");
-        else if (s.status !== "prevue" || minutesBetween(st.now, instant(s.date, s.time)) <= 1440) {
+        else if (!st.fresh?.includes(s.id) && (s.status !== "prevue" || minutesBetween(st.now, instant(s.date, s.time)) <= 1440)) {
           // À moins de 24 h, déplacer est un report : il se donne avec sa raison, et il compte.
           if (s.date === today) {
             out.intent ??= "report";

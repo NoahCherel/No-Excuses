@@ -1,5 +1,5 @@
 import { ArrowRight, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 const TAB_ROUTES = ["/", "/seances", "/coach", "/historique", "/parametres"];
@@ -37,11 +37,22 @@ export function ToastHost() {
 }
 
 /** Relance en bandeau quand l'app est ouverte. Un toucher ouvre l'interpellation (ou le coach). */
+/** Assez pour lire deux lignes et toucher ; au-delà, elle cacherait l'en-tête. */
+const BANNER_MS = 12_000;
+
 export function BannerHost() {
   const b = useApp((s) => s.banner);
   const navigate = useNavigate();
-  if (!b) return null;
+  const path = useLocation().pathname;
   const close = () => useApp.setState({ banner: null });
+  // Comme sur le téléphone : elle repart seule. Son message reste dans le fil du coach, et l'accueil pose la même question.
+  const there = !!b && path === `/${b.to}`;
+  useEffect(() => {
+    if (!b) return;
+    const t = setTimeout(close, there ? 0 : BANNER_MS);
+    return () => clearTimeout(t);
+  }, [b, there]);
+  if (!b || there) return null;
   return (
     <div className="anim-down fixed inset-x-3 top-[max(12px,env(safe-area-inset-top))] z-30 mx-auto flex max-w-[406px] items-stretch rounded-carte border border-tension bg-surface-2 lg:top-6 lg:right-8 lg:left-auto lg:w-[420px] lg:max-w-none">
       <button

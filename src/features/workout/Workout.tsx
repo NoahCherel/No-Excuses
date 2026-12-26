@@ -158,6 +158,15 @@ export function Workout() {
     seenCheck.current = check;
     checkSet.current();
   }, [check]);
+  const stop = useWorkoutUi((u) => u.finish);
+  const seenStop = useRef(stop);
+  const endWorkout = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (stop === seenStop.current) return;
+    seenStop.current = stop;
+    setPanel(null);
+    endWorkout.current();
+  }, [stop]);
   // Fin du repos : deux bips et un flash.
   const restOver = !!rest && rest.end <= Date.now();
   useEffect(() => {
@@ -257,6 +266,7 @@ export function Workout() {
     setRest(nav.startRest && e.kind !== "cardio" && !correcting ? { end: Date.now() + pause * 1000, total: pause } : null);
   };
   checkSet.current = primary;
+  endWorkout.current = finish;
   const startHold = () => {
     unlockSound();
     setPickedSet(null);

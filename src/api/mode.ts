@@ -19,6 +19,13 @@ function detectDemo(): boolean {
 
 export const demoMode = typeof window === "undefined" ? true : detectDemo();
 
+/** Développement seulement : `?demo=1&ia=1` fait parler la démo à la vraie IA, le temps de l'onglet (voir src/coach/ai.ts). */
+export const realAi: boolean = (() => {
+  if (!env.DEV || env.MODE === "test" || typeof window === "undefined" || !demoMode) return false;
+  if (new URLSearchParams(window.location.search).get("ia") === "1") sessionStorage.setItem("ia", "1");
+  return sessionStorage.getItem("ia") === "1";
+})();
+
 /** Quitter la démo (retour au vrai compte). */
 export function leaveDemo() {
   try {

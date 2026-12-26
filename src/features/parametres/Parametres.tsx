@@ -905,7 +905,7 @@ function PauseSection() {
       {planned.map((p) => (
         <div key={p.from} className="flex flex-col gap-3 rounded-carte border border-contour bg-surface-1 p-4">
           <Badge icon={Pause} label="Pause prévue" tone="neutre" />
-          <span className="affiche text-[26px]">
+          <span className="affiche text-[22px]">
             {capitalize(formatDate(p.from))} → {formatDate(p.to)}
           </span>
           <span className="text-texte-2">

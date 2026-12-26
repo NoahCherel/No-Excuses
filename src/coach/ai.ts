@@ -1,4 +1,4 @@
-import { demoMode } from "@/api/mode";
+import { demoMode, realAi } from "@/api/mode";
 import { supabase } from "@/api/supabase";
 import type { CoachReply, CoachRequest } from "@/server/coach";
 
@@ -14,7 +14,7 @@ const TIMEOUT_MS = 28000;
 
 /** Développement seulement : la démo parle à la vraie IA avec `?demo=1&ia=1` (serveur Vite, voir vite.config.ts). Absent du site en ligne. */
 const devCoach: AiCoach | null =
-  import.meta.env.DEV && import.meta.env.MODE !== "test" && demoMode && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("ia") === "1"
+  import.meta.env.DEV && realAi
     ? {
         async reply(input) {
           const res = await fetch("/dev-coach", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) });

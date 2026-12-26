@@ -418,6 +418,13 @@ describe("tout ce que l'app sait faire, dit au coach", () => {
     expect(r.changes[0]!.session.date).toBe("2026-11-12");
   });
 
+  it("une séance que le coach vient d'ajouter se déplace sans devenir un report", () => {
+    const extra = mk({ id: "plus", date: "2026-11-09", time: "20:30", extra: true });
+    const move: CoachAction[] = [{ type: "move_session", session: "plus", date: "2026-11-12" }];
+    expect(run(move, { sessions: [extra] }).intent).toBe("report");
+    expect(run(move, { sessions: [extra], fresh: ["plus"] }).changes[0]!.session.date).toBe("2026-11-12");
+  });
+
   it("deux séances s'échangent dans le même message ; si l'une ne peut pas bouger, l'autre reste", () => {
     const ven = mk({ id: "ven", date: "2026-11-13" });
     const swap: CoachAction[] = [
@@ -613,6 +620,14 @@ describe("série cochée par la voix", () => {
     expect(r.workout.check).toBe(true);
     expect(r.workout.session!.log![0]![0]).toMatchObject({ reps: 7, weightKg: 62.5, done: false });
     expect(r.workout.lines).toEqual(["Développé couché · série 1 : 62,5 kg × 7"]);
+  });
+
+  it("« 4 séries : 8, 8, 8, 7 » décrit tout l'exercice, même si la première était déjà cochée", () => {
+    const s = live();
+    const rb = s.log![1]!;
+    rb[0] = { ...rb[0]!, done: true };
+    const r = run([{ type: "w_done", exercise: "rb", done: [{ reps: 8 }, { reps: 8 }, { reps: 8 }, { reps: 7 }] }], { sessions: [s], workout: { sessionId: "soir", index: 0 } });
+    expect(r.workout.session!.log![1]!.map((q) => [q.reps, q.done])).toEqual([[8, true], [8, true], [8, true], [7, true]]);
   });
 
   it("plusieurs séries d'un coup, ou un autre exercice : cochées directement", () => {

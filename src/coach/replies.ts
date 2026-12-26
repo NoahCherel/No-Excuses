@@ -126,6 +126,7 @@ export const R = {
   pausePlanned: (from: string, to: string, until: string) => `C'est prévu. Rien du ${from} au ${to} Reprise le ${until} Je t'écris la veille.`,
   pauseKept: "Pas de pause, alors. Tes séances restent.",
   arrivedReady: "Tu y es. Ta séance est prête : ouvre-la, je me tais.",
+  wrapUp: "On s'arrête là. Ce qui est fait compte.",
   freeReady: (duration: string) => `Séance lancée, environ ${duration}. Ouvre-la, je me tais.`,
   freeStarted: "Séance libre lancée. Choisis tes exercices, ou dis-moi quoi travailler.",
   aiSilent: "Le coach n'a pas répondu. Réessaie dans un instant ; les boutons, eux, marchent toujours.",
