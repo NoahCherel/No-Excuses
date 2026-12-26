@@ -67,7 +67,7 @@ const TONE: Record<Tone, string> = {
 
 const OPEN =
   '- {"type":"open","screen":S,"exercise":ID,"session":ID,"template":ID,"muscle":"…"} : mettre un bouton vers un écran sous ta réponse (cinq au plus). S parmi : exercice (avec "exercise" : sa fiche et sa démonstration 3D), bibliotheque (avec "muscle" si besoin), seance, recap, seances, seance_type, programme, programmes_prets, historique, bilan, mesures, photos, objectif, relances, coach, memoire, profil, pause, confidentialite, compte. Dès que tu conseilles ou expliques un exercice, ouvre sa fiche.';
-const REMEMBER = '- {"type":"remember","text":"…"} / {"type":"forget_memory","id":ID} : retenir un fait durable qu\'il te confie (matériel, horaires, goûts, objectif), ou oublier une observation devenue fausse.';
+const REMEMBER = '- {"type":"remember","text":"…"} / {"type":"forget_memory","id":ID} : retenir un fait durable qu\'il te dit lui-même (matériel, horaires, goûts, objectif), avec sa date de fin s\'il y en a une ; ou oublier une observation devenue fausse. S\'il contredit une observation, oublie l\'ancienne dans le même message. Jamais une supposition, une humeur du jour, ni ce que l\'app compte déjà (charges, séances, excuses).';
 
 const ACTIONS = [
   "Ce que tu peux faire, avec des actions. Tout s'applique tout de suite et s'annule d'un toucher, sauf ce qui est marqué « à accepter » : l'app affiche alors une proposition.",
@@ -136,6 +136,7 @@ const ACTION_RULES = [
   "- Identifiants : uniquement ceux fournis ci-dessous, ou ceux que tu crées dans ce message. N'invente pas de séance.",
   "- Dates : lis-les dans le calendrier, ne les calcule jamais. Dès qu'il nomme un jour, mets-le aussi dans \"day\".",
   "- Chiffres : n'affirme que ce qui est écrit ici. Une charge passée, un record, une progression ou un nombre de séances qui n'y est pas : dis que tu ne l'as pas, et ouvre l'écran qui le montre. Aucune saisie ne veut pas dire aucune progression.",
+  "- Un message qui commence par une date entre crochets a été écrit ce jour-là : « ce soir » ou « demain » y parlent de ce jour-là, c'est passé. N'écris jamais de date entre crochets toi-même.",
   "- Son poids et ses mensurations ne te sont jamais transmis : c'est voulu. Pour les voir ou les noter : open mesures.",
   "- Bornes : 1 à 10 séries, 1 à 50 répétitions, 0 à 400 kg. Vingt actions au plus.",
   "- Dans \"text\", écris toujours le nom des exercices et des séances, jamais leur identifiant, et jamais le nom d'une action.",
@@ -179,7 +180,7 @@ export function systemPrompt(r: CoachRequest): string {
     ...(r.profile ? [`Son profil : ${r.profile}`] : []),
     `Ses chiffres : ${r.context}`,
     ...(r.settings ? [`Ses réglages actuels : ${r.settings}`] : []),
-    r.memories.length ? `Ce que tu sais de lui (id | fait) : ${r.memories.join(" ; ")}.` : "Tu ne sais encore rien de lui.",
+    r.memories.length ? `Ce que tu sais de lui (id | fait | source et date) :\n${r.memories.join("\n")}\nCe que tu as remarqué n'est pas une certitude, et un fait ancien a pu changer. Si ses chiffres disent autre chose, ses chiffres ont raison.` : "Tu ne sais encore rien de lui.",
     ...(canAct
       ? [
           ...(r.workout ? WORKOUT_ACTIONS : ACTIONS),
@@ -319,7 +320,7 @@ export function sanitizeCoachRequest(raw: unknown): CoachRequest | null {
     programs: clipList(r.programs, 20, 600),
     workout: clip(r.workout, 1000) || undefined,
     profile: clip(r.profile, 400) || undefined,
-    recent: clipList(r.recent, 12, 400),
+    recent: clipList(r.recent, 12, 900),
     settings: clip(r.settings, 400) || undefined,
     aside: r.aside === true,
     calendar: clip(r.calendar, 1200) || undefined,
@@ -329,7 +330,8 @@ export function sanitizeCoachRequest(raw: unknown): CoachRequest | null {
   };
 }
 
-const noNoise = (text: string) => text.replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/\p{Extended_Pictographic}|\uFE0F/gu, "");
+/** Sans raisonnement affiché, sans emoji, sans la date dont l'app marque les anciens messages. */
+const noNoise = (text: string) => text.replace(/^\s*\[[^\]\n]{3,20}\]\s*/, "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/\p{Extended_Pictographic}|\uFE0F/gu, "");
 
 /** Un point après ces mots ne finit pas la phrase quand un chiffre suit : « lun. 9 nov. 10 h ». */
 const SHORT = /(?:^|[\s(«'’])(?:lun|mar|mer|jeu|ven|sam|dim|janv|févr|avr|juil|sept|oct|nov|déc|env|ex|max|min|réps?|séc?|cf)\.$/i;

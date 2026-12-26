@@ -12,9 +12,10 @@ import { dose, estimatedDuration, exerciseNamed, exerciseOf, exercisesLabel, exe
 import { currentSession, yesterdayMissed } from "@/domain/today";
 import { addDays, addMinutes, instant, instantDate, instantTime, minutesBetween, weekday, weekStart } from "@/domain/dates";
 import { excusedReview, excuseEntries, excuseLocker } from "@/domain/excuses";
-import { exerciseStats, goalText, stallOf } from "@/domain/goals";
+import { doneText, exerciseStats, goalText, stallOf } from "@/domain/goals";
 import { capitalize, DAY_LONG, endDot, formatDate, formatDayMonth, formatDuration, formatTime, MONTH_LONG, plural } from "@/domain/format";
 import { monthlyAttendance, periodWeeks } from "@/domain/history";
+import { categoryOf, memoriesForCoach, missedFact, sameFact, withoutMissed } from "@/domain/memory";
 import { plannedPauses, resumeDay } from "@/domain/pauses";
 import { measureSeries, measureText, measureTrend, typicalSets, WEEK_SETS } from "@/domain/physique";
 import { moveProgramDay, withPlanned } from "@/domain/program";
@@ -168,10 +169,10 @@ const dayLabel = (s: Session) => formatDate(s.date);
 
 export function rememberMemory(text: string) {
   const s = get();
-  if (s.memories.some((m) => m.text === text)) return;
+  if (s.memories.some((m) => sameFact(m.text, text))) return;
   const m: Memory = {
     id: newId("m"),
-    category: /manqu|excuse|fatigue|motivation|temps/i.test(text) ? "Excuses" : "Habitudes",
+    category: categoryOf(text),
     text,
     origin: "Détectée",
     date: s.now.slice(0, 10),
@@ -260,13 +261,15 @@ const ABOUT_HEALTH = /santé d'abord|appelle le 15|c'est fait\. repos|prends soi
  * ni la réponse du coach qui le suit : elle en parlerait.
  */
 export function aiHistory(thread: ThreadItem[]) {
+  const today = instantDate(get().now);
   const said = thread.filter((x): x is Extract<ThreadItem, { kind: "coach" | "me" }> => x.kind === "coach" || x.kind === "me");
   // Une mesure du corps non plus : ni la phrase, ni ce que le coach en a dit.
   const health = (i: number) => !!said[i] && (mentionsHealth(said[i]!.text) || (said[i]!.kind === "me" && !!measureSaid(said[i]!.text)) || (said[i]!.kind === "coach" && ABOUT_HEALTH.test(said[i]!.text)));
   return said
     .filter((x, i) => !health(i) && !(x.kind === "coach" && said[i - 1]?.kind === "me" && health(i - 1)))
     .slice(-11, -1)
-    .map((x) => ({ role: x.kind === "me" ? ("user" as const) : ("assistant" as const), content: x.text }));
+    // Un message d'un autre jour porte sa date : sans elle, « j'irai demain » se lirait comme s'il venait d'être dit.
+    .map((x) => ({ role: x.kind === "me" ? ("user" as const) : ("assistant" as const), content: instantDate(x.at) === today ? x.text : `[${formatDate(instantDate(x.at))}] ${x.text}` }));
 }
 
 /** Message retenu par prudence, en attendant de savoir si c'est une douleur. */
@@ -358,10 +361,7 @@ function askCoach(text: string) {
         tone: s.coach.tone,
         firstName: s.profile.firstName,
         commitment: safe(s.commitment.text),
-        memories: s.memories
-          .filter((m) => !mentionsHealth(m.text))
-          .slice(0, 15)
-          .map((m) => `${m.id} | ${m.text}`),
+        memories: memoriesForCoach(s.memories.filter((m) => !mentionsHealth(m.text)), instantDate(s.now)),
         aside: !!s.conv && !s.conv.startsWith("w-"),
         history: aiHistory(threadOf(s.thread, s.conv)),
         ...actionContext(text),
@@ -465,7 +465,9 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "c
     .filter((x) => x.date >= recentFrom && x.date <= day && ["terminee", "manquee", "abandonnee", "reportee", "excusee"].includes(x.status))
     .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))
     .slice(0, 8)
-    .map((x) => {
+    .map((x, i) => {
+      // Ce qui a été fait, série par série, pour les plus récentes : sans ça, il l'inventerait.
+      const done = i < 4 && x.plan && x.log ? doneText(x.plan.items, x.log, s.exercises) : "";
       const notes = (x.plan?.items ?? []).filter((i) => i.note && !mentionsHealth(i.note)).map((i) => `${exerciseOf(i.exerciseId, s.exercises).name}: ${i.note}`);
       const extra = [
         // Jamais le motif (maladie, blessure…) : la santé ne part pas à l'IA.
@@ -475,10 +477,10 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "c
       ]
         .filter(Boolean)
         .join(" · ");
-      return `${DAY_LONG[weekday(x.date)]} ${x.date} | ${statusMeta(x.status).label}${x.plan?.name ? ` (${safe(x.plan.name, "Séance")})` : ""}${extra ? ` | ${extra}` : ""}`;
+      return `${DAY_LONG[weekday(x.date)]} ${x.date} | ${statusMeta(x.status).label}${x.plan?.name ? ` (${safe(x.plan.name, "Séance")})` : ""}${extra ? ` | ${extra}` : ""}${done ? ` | fait : ${done}` : ""}`;
     });
 
-  // Conseils complets + secondaires + refKg uniquement pour ses exercices + ceux mentionnés dans le message récent (budget tokens maîtrisé).
+  // Conseils complets et muscles secondaires uniquement pour ses exercices + ceux mentionnés dans le message récent (budget tokens maîtrisé).
   const recentText = [
     messageText,
     ...threadOf(s.thread, s.conv)
@@ -519,7 +521,7 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "c
     exercises: shortList(s.exercises, new Set([...mentioned, ...mine]), recentText).map((e) => {
       const detailed = mine.has(e.id) || mentioned.has(e.id);
       const last = detailed ? lastPerf(s.sessions, s.exercises, e.id) : null;
-      return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${aid(e)}${last ? ` | dernière fois ${last.text}` : ""}${progressText(e, goals.get(e.id), history)}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}${detailed && e.secondary.length ? ` | sec : ${e.secondary.join(", ")}` : ""}${detailed && e.refKg ? ` | ref ${kg(e.refKg)}` : ""}${mentioned.has(e.id) ? motionText(e) : ""}`;
+      return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${aid(e)}${last ? ` | dernière fois ${last.text}` : ""}${progressText(e, goals.get(e.id), history)}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}${detailed && e.secondary.length ? ` | sec : ${e.secondary.join(", ")}` : ""}${mentioned.has(e.id) ? motionText(e) : ""}`;
     }),
   };
 }
@@ -1203,6 +1205,7 @@ export function runIntent(intent: Intent): void {
         const before = snapshotUndo();
         const res = applyQuiet(m.id, { type: "corriger_faite" });
         if (!res) return coachSay("Plus de 24 h. Celle-là ne se corrige plus. La prochaine, valide-la sur place.");
+        set((x) => ({ memories: withoutMissed(x.memories, m.date) }));
         card("terminee", "Séance terminée", `${dayLabel(m)} · déclarée après coup`, before);
         return coachSay(R.corrected);
     }
@@ -1213,7 +1216,7 @@ export function runIntent(intent: Intent): void {
       if (!m) break;
       const reason: ExcuseReason = intent === "r_fatigue" ? "Fatigue" : intent === "r_temps" ? "Manque de temps" : "Manque de motivation";
       applyQuiet(m.id, { type: "donner_raison", reason });
-      const mem = { kind: "memory", text: `${capitalize(formatDate(m.date))} manquée : ${reason.toLowerCase()}` } as ThreadItem;
+      const mem = { kind: "memory", text: missedFact(m.date, reason.toLowerCase()) } as ThreadItem;
       if (weekday(m.date) === 0 && s.program.some((p) => p.weekday === 0)) {
         const mondays = s.sessions
           .filter((x) => weekday(x.date) === 0 && !x.reportedFrom && !x.extra && ["terminee", "reportee", "manquee", "abandonnee"].includes(x.status))

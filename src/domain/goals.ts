@@ -240,6 +240,14 @@ export function exerciseStats(sessions: Session[], library: Exercise[], exercise
 }
 
 /** Les séries d'une séance : « 60 kg × 10, 10, 9 », « 10 × 50 kg, 8 × 55 kg », « 45 s, 40 s ». */
+/** Ce qui a été fait dans une séance, exercice par exercice : « Développé couché 4 × 10 à 60 kg ; … ». */
+export const doneText = (items: PlanItem[], log: SetLog[][], library: Exercise[]): string =>
+  items
+    .map((it, i) => ({ e: exerciseOf(it.exerciseId, library), sets: (log[i] ?? []).filter((q) => q.done && !q.warmup) }))
+    .filter((x) => x.sets.length)
+    .map((x) => `${x.e.name} ${setsText(x.e, x.sets)}`)
+    .join(" ; ");
+
 export function setsText(e: Exercise, sets: SetLog[]): string {
   if (e.kind === "cardio") return sets.map((q) => `${q.minutes} min`).join(", ");
   if (e.kind === "temps") return sets.map((q) => `${q.seconds} s`).join(", ");

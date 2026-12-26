@@ -10,6 +10,7 @@ import { addDays, instantDate, isoWeek, weekday } from "@/domain/dates";
 import { excuseEntries } from "@/domain/excuses";
 import { capitalize, DAY_LONG, endDot, formatDate, formatDayMonth } from "@/domain/format";
 import { excuseQuote, recapStreak, recapWeek } from "@/domain/history";
+import { isCommitment } from "@/domain/memory";
 import { weekdayReports } from "@/domain/reports";
 import { cn } from "@/lib/utils";
 import { calendarOf, closeSheet, newId, toast, useApp, type SheetState } from "@/store/app";
@@ -62,8 +63,8 @@ export function BilanHebdo() {
   const close = () => navigate("/historique");
   const done = () => {
     const text = `Engagement pour la semaine ${num + 1} : ${options[pick!]!.toLowerCase()}`;
-    // Un seul engagement par semaine : le dernier pris.
-    useApp.setState((s) => ({ memories: [...s.memories.filter((m) => !m.text.startsWith(`Engagement pour la semaine ${num + 1} :`)), { id: newId("m"), category: "Ce qui marche", text, origin: "Déclarée", date: instantDate(s.now) }] }));
+    // Un seul engagement à la fois : le dernier pris.
+    useApp.setState((s) => ({ memories: [...s.memories.filter((m) => !isCommitment(m)), { id: newId("m"), category: "Ce qui marche", text, origin: "Déclarée", date: instantDate(s.now) }] }));
     toast(`Engagement noté pour la semaine ${num + 1}.`);
     close();
   };

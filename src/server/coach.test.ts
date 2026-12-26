@@ -9,7 +9,7 @@ const req: CoachRequest = {
   tone: "direct",
   firstName: "Léo",
   commitment: "Je m'engage à 3 séances par semaine. Pas de négociation le soir même.",
-  memories: ["Reporte souvent le lundi : 4 des 6 derniers"],
+  memories: ["m1 | Reporte souvent le lundi : 4 des 6 derniers | remarqué par toi, lun. 2 nov."],
   history: [{ role: "assistant", content: "Lundi, 19 h 30. Tu y vas ?" }],
 };
 
@@ -34,6 +34,8 @@ describe("coach IA", () => {
       "Pas envie. C'est 1 sur 8. Tu y vas ? Ou tu reportes ?",
     );
     expect(cleanReply("Allez !!!")).toBe("Allez !");
+    // La date dont l'app marque les anciens messages ne se recopie pas dans la réponse.
+    expect(cleanReply("[lun. 2 nov.] Tu y vas ?")).toBe("Tu y vas ?");
   });
 
   it("une date abrégée ne coupe pas la phrase, et la question finale survit à la coupe", () => {

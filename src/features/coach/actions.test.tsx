@@ -238,6 +238,35 @@ describe("le coach oublie une observation", () => {
   });
 });
 
+describe("ce que l'IA lit n'est ni périmé, ni inventé", () => {
+  it("un message d'un autre jour porte sa date, ceux du jour non", () => {
+    renderApp("/coach");
+    act(() => useApp.setState({ thread: [
+      { kind: "me", id: "a", at: "2026-11-02T18:40", text: "Pas ce soir. J'irai demain." },
+      { kind: "coach", id: "b", at: "2026-11-09T18:00", text: "Tu y vas ?" },
+      { kind: "me", id: "c", at: "2026-11-09T18:10", text: "la question en cours" },
+    ] }));
+    expect(aiHistory(useApp.getState().thread).map((x) => x.content)).toEqual(["[lun. 2 nov.] Pas ce soir. J'irai demain.", "Tu y vas ?"]);
+  });
+
+  it("les séances récentes disent ce qui a été fait, et aucun repère de la bibliothèque ne passe pour une charge soulevée", () => {
+    renderApp("/coach");
+    const c = actionContext("J'ai fait quoi à ma dernière séance ?");
+    expect(c.recent![0]).toMatch(/^vendredi 2026-11-06 \| Terminée .* \| fait : .+ 22 kg × 12, 12, 12/);
+    expect(c.exercises!.join("\n")).not.toMatch(/\| ref /);
+  });
+
+  it("une séance corrigée « j'y étais » ne laisse pas « manquée » en mémoire", () => {
+    renderApp("/coach");
+    const before = useApp.getState().memories.length;
+    act(() => useApp.setState((s) => ({ sessions: s.sessions.map((x) => (x.id === "s-2026-11-09" ? { ...x, date: "2026-11-08", status: "manquee" as const, missedAt: "2026-11-09T00:30" } : x)) })));
+    act(() => runIntent("r_fatigue"));
+    expect(useApp.getState().memories.at(-1)?.text).toBe("Dim. 8 nov. manquée : fatigue");
+    act(() => runIntent("did"));
+    expect(useApp.getState().memories).toHaveLength(before);
+  });
+});
+
 describe("la bibliothèque envoyée au coach", () => {
   it("tes exercices et ceux dont tu parles d'abord, puis les classiques, et la demande reste légère", () => {
     renderApp("/coach");
