@@ -168,7 +168,7 @@ export function Coach() {
               )}
               <ThreadList items={items} searching={!!q} stats={st} />
               {typing && (
-                <div role="status" aria-label="Le coach écrit" className="flex gap-[5px] self-start rounded-[20px_20px_20px_6px] border border-bordure bg-surface-1 p-4">
+                <div role="status" aria-label="Le coach écrit" className="flex gap-[5px] self-start rounded-[20px_20px_20px_6px] bg-surface-1 p-4">
                   <span className="dot" />
                   <span className="dot [animation-delay:.15s]" />
                   <span className="dot [animation-delay:.3s]" />
@@ -307,7 +307,7 @@ function Item({ it, time, stats }: { it: ThreadItem; time: string; stats: Stats 
     case "coach":
       return (
         <div className="flex max-w-[88%] flex-col gap-1 self-start">
-          <div className="flex flex-col gap-1 rounded-[20px_20px_20px_6px] border border-bordure bg-surface-1 px-3.5 py-3">
+          <div className="flex flex-col gap-1 rounded-[20px_20px_20px_6px] bg-surface-1 px-3.5 py-3">
             {it.tag && <span className="libelle text-xs text-tension">{it.tag}</span>}
             <CoachText text={it.shown !== undefined ? it.text.slice(0, it.shown) : it.text} />
           </div>
@@ -375,7 +375,7 @@ function Item({ it, time, stats }: { it: ThreadItem; time: string; stats: Stats 
           type="button"
           onClick={() => navigate("/historique")}
           aria-label={`Assiduité : ${stats.attendance8.rate === null ? "—" : formatPercent(stats.attendance8.rate)} sur 8 semaines. Ouvrir l'historique.`}
-          className="flex w-full flex-col gap-2.5 rounded-carte border border-bordure bg-surface-1 p-3.5"
+          className="flex w-full flex-col gap-2.5 rounded-carte bg-surface-1 p-3.5"
         >
           <span className="flex items-baseline justify-between">
             <span className="libelle">Assiduité · 8 semaines</span>

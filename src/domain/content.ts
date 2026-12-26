@@ -1,13 +1,15 @@
 import { weekday } from "./dates";
 import { capitalize, formatDuration } from "./format";
-import type { Exercise, Muscle, PlanItem, ProgramDay, Session, SessionPlan, SetLog, Template } from "./types";
+import type { Exercise, Movement, Muscle, PlanItem, ProgramDay, Session, SessionPlan, SetLog, Template } from "./types";
 
 /** Contenu des séances : séances types, séance proposée par le coach, saisie et récapitulatif. */
 
 export const MUSCLES: Muscle[] = ["Pectoraux", "Dos", "Trapèzes", "Lombaires", "Épaules", "Biceps", "Triceps", "Avant-bras", "Quadriceps", "Ischios", "Fessiers", "Adducteurs", "Mollets", "Abdos", "Cardio"];
 /** Petits groupes, déjà travaillés par les grands mouvements : un oubli n'y mérite pas de reproche. */
 export const SMALL_MUSCLES: Muscle[] = ["Trapèzes", "Lombaires", "Avant-bras", "Adducteurs"];
-export const EQUIPMENTS: Exercise["equipment"][] = ["Barre", "Haltères", "Machine", "Poulie", "Kettlebell", "Élastique", "Poids du corps", "Cardio"];
+export const EQUIPMENTS: Exercise["equipment"][] = ["Barre", "Haltères", "Machine", "Poulie", "Kettlebell", "Élastique", "Sangles", "Poids du corps", "Cardio"];
+/** Familles de mouvement, dans l'ordre des filtres. */
+export const MOVEMENTS: Movement[] = ["Pousser", "Pousser en haut", "Tirer", "Tirer d'en haut", "Squat", "Fente", "Charnière", "Isolation", "Gainage", "Rotation", "Porter", "Explosif", "Mobilité", "Cardio"];
 
 /** « 62,5 kg », « 61,25 kg » : au quart de kilo, comme les plus petits disques. */
 export function kg(w: number): string {
@@ -35,15 +37,24 @@ export function exercisesLabel(n: number): string {
 
 const unknown = (id: string): Exercise => ({ id, name: "Exercice supprimé", muscle: "Cardio", secondary: [], equipment: "Poids du corps", kind: "force", level: 1, tip: "" });
 
+/** Un index par bibliothèque : l'historique cherche des milliers de fois dans plus de sept cents exercices. */
+const indexes = new WeakMap<Exercise[], Map<string, Exercise>>();
+
 export function exerciseOf(id: string, library: Exercise[]): Exercise {
-  return library.find((e) => e.id === id) ?? unknown(id);
+  let index = indexes.get(library);
+  if (!index || index.size !== library.length) indexes.set(library, (index = new Map(library.map((e) => [e.id, e]))));
+  return index.get(id) ?? unknown(id);
 }
 
-/** Dose : « 4 × 8 · 60 kg », « 3 × 45 s », « 15 min · modéré ». */
+/** Étirements et mobilité : ils préparent, ils ne comptent pas dans le volume d'un muscle. */
+export const isMobility = (e: Pick<Exercise, "move">): boolean => e.move === "Mobilité";
+
+/** Dose : « 4 × 8 · 60 kg », « 3 × 10 par côté · 14 kg », « 3 × 45 s », « 15 min · modéré ». */
 export function dose(item: PlanItem, e: Exercise): string {
   if (e.kind === "cardio") return `${item.minutes ?? 15} min · ${(item.intensity ?? "Modéré").toLowerCase()}`;
-  if (e.kind === "temps") return `${item.sets ?? 3} × ${item.seconds ?? 45} s`;
-  return `${item.sets ?? 3} × ${item.reps ?? 10}${item.weightKg ? ` · ${loadText(e, item.weightKg)}` : ""}`;
+  const each = e.sides ? " par côté" : "";
+  if (e.kind === "temps") return `${item.sets ?? 3} × ${item.seconds ?? 45} s${each}`;
+  return `${item.sets ?? 3} × ${item.reps ?? 10}${each}${item.weightKg ? ` · ${loadText(e, item.weightKg)}` : ""}`;
 }
 
 /** Durée estimée : 3 min par série de force, 1 min 30 par série chronométrée, le cardio à sa durée. Arrondie à 5 min. */
@@ -60,22 +71,23 @@ export function estimatedDuration(items: PlanItem[], library: Exercise[]): strin
 export function musclesOf(items: PlanItem[], library: Exercise[]): string {
   const out: string[] = [];
   for (const it of items) {
-    const m = exerciseOf(it.exerciseId, library).muscle;
+    const e = exerciseOf(it.exerciseId, library);
+    const m = isMobility(e) ? "Mobilité" : e.muscle;
     if (!out.includes(m)) out.push(m);
   }
   return out.length ? capitalize(out.join(", ").toLowerCase()) : "Aucun muscle";
 }
 
-/** Une charge se règle-t-elle ? À l'élastique, non : on compte les répétitions. */
-export const takesLoad = (e: Exercise): boolean => e.kind === "force" && !band(e);
+/** Une charge se règle-t-elle ? À l'élastique et aux sangles, non : on compte les répétitions. */
+export const takesLoad = (e: Exercise): boolean => e.kind === "force" && !band(e) && e.equipment !== "Sangles";
 
 /** Matériel où l'on part sans charge, ou avec celle de l'exercice (lest, kettlebell), pas avec 20 kg. */
-const OWN_LOAD: Exercise["equipment"][] = ["Poids du corps", "Élastique", "Kettlebell"];
+const OWN_LOAD: Exercise["equipment"][] = ["Poids du corps", "Élastique", "Sangles", "Kettlebell"];
 
-/** Exercice ajouté à une séance : 3 × 10 à 20 kg (au poids du corps : sans charge), 3 × 45 s, ou 15 min modéré. */
+/** Exercice ajouté à une séance : 3 × 10 à 20 kg (au poids du corps : sans charge), 3 × 45 s (2 × 30 s en mobilité), ou 15 min modéré. */
 export function defaultItem(e: Exercise): PlanItem {
   if (e.kind === "cardio") return { exerciseId: e.id, minutes: 15, intensity: "Modéré" };
-  if (e.kind === "temps") return { exerciseId: e.id, sets: 3, seconds: 45 };
+  if (e.kind === "temps") return isMobility(e) ? { exerciseId: e.id, sets: 2, seconds: 30 } : { exerciseId: e.id, sets: 3, seconds: 45 };
   return { exerciseId: e.id, sets: 3, reps: 10, weightKg: OWN_LOAD.includes(e.equipment) ? (e.refKg ?? 0) : 20 };
 }
 
@@ -137,11 +149,12 @@ export function initialLog(p: SessionPlan, library: Exercise[], done = false): S
   });
 }
 
-/** Séries par muscle : le muscle principal compte une série, chaque secondaire une demi. */
+/** Séries par muscle : le muscle principal compte une série, chaque secondaire une demi. La mobilité ne compte pas. */
 export function muscleCounts(items: PlanItem[], library: Exercise[], log?: SetLog[][]): Record<string, number> {
   const cnt: Record<string, number> = {};
   items.forEach((it, i) => {
     const e = exerciseOf(it.exerciseId, library);
+    if (isMobility(e)) return;
     const n = log ? (log[i] ?? []).filter((q) => q.done && !q.warmup).length : e.kind === "cardio" ? 1 : (it.sets ?? 3);
     if (!n) return;
     cnt[e.muscle] = (cnt[e.muscle] ?? 0) + n;
@@ -249,7 +262,7 @@ export const NICKNAMES: Record<string, string[]> = {
   bss: ["bulgarian", "bulgare"],
   ht: ["hip thrust"],
   fp: ["face pull", "facepull"],
-  pd: ["pec deck", "pecdeck"],
+  pd: ["pec deck", "pecdeck", "papillon", "butterfly"],
   baf: ["skull crusher", "skullcrusher", "barre au front"],
   cm: ["hammer curl", "marteau"],
   cez: ["ez curl", "barre ez"],
@@ -350,6 +363,16 @@ const MUSCLE_WORDS: Partial<Record<Muscle, string>> = {
   Mollets: "jambes",
   Abdos: "abdominaux ventre",
 };
+/** Autres mots pour un matériel ou une famille. */
+const OTHER_WORDS: Record<string, string> = {
+  Sangles: "trx suspension",
+  Machine: "guidee smith",
+  Poulie: "cable",
+  Élastique: "bande",
+  "Poids du corps": "sans materiel maison",
+  Mobilité: "etirement etirements stretching souplesse echauffement",
+  Explosif: "halterophilie crossfit saut",
+};
 
 const tokens = (t: string) => plain(t).split(/[^a-z0-9]+/).filter(Boolean);
 /** « épaules » trouve « épaule », et l'inverse. */
@@ -367,13 +390,37 @@ export function searchExercises(library: Exercise[], query: string): Exercise[] 
   const ranked: { e: Exercise; rank: number }[] = [];
   for (const e of library) {
     const name = tokens(e.name);
-    const nick = tokens((NICKNAMES[e.id] ?? []).join(" "));
-    const rest = tokens(`${e.muscle} ${MUSCLE_WORDS[e.muscle] ?? ""} ${e.equipment}`);
+    // Le mouvement 3D porte le nom anglais de l'exercice : « leg press », « lat pulldown » le trouvent aussi.
+    const nick = tokens(`${(NICKNAMES[e.id] ?? []).join(" ")} ${e.motion ?? ""}`);
+    const rest = tokens(`${e.muscle} ${MUSCLE_WORDS[e.muscle] ?? ""} ${e.equipment} ${OTHER_WORDS[e.equipment] ?? ""} ${e.move ?? ""} ${OTHER_WORDS[e.move ?? ""] ?? ""}`);
     if (!words.every((w) => starts(name, w) || starts(nick, w) || starts(rest, w))) continue;
     const inName = words.every((w) => starts(name, w));
     ranked.push({ e, rank: inName ? (name[0]!.startsWith(words[0]!) ? 0 : 1) : words.every((w) => starts(name, w) || starts(nick, w)) ? 2 : words.every((w) => starts(name, w) || starts(rest, w)) ? 3 : 4 });
   }
   return ranked.sort((a, b) => a.rank - b.rank).map((x) => x.e);
+}
+
+/** Mots d'un texte qui désignent un matériel ou une famille : « aux sangles », « un étirement », « à la maison ». */
+function themesOf(text: string): (e: Exercise) => boolean {
+  // « mon poids », « tout le corps » ne parlent pas de matériel.
+  const said = new Set(tokens(text).filter((w) => w.length > 3 && !["poids", "corps", "sans"].includes(w)).map(singular));
+  const names = [...new Set([...EQUIPMENTS, ...MOVEMENTS])].filter((n) => tokens(`${n} ${OTHER_WORDS[n] ?? ""}`).some((w) => w.length > 3 && said.has(singular(w))));
+  return (e) => names.includes(e.equipment) || (!!e.move && names.includes(e.move));
+}
+
+/**
+ * La bibliothèque telle que le coach la reçoit : elle est trop longue pour une demande. D'abord ses exercices et ceux dont il
+ * parle (`first`), puis les siens, ceux qui répondent à la question (matériel, famille), et les classiques.
+ */
+export function shortList(library: Exercise[], first: Set<string>, text = "", max = 400): Exercise[] {
+  const themed = themesOf(text);
+  const rank = (e: Exercise) => (first.has(e.id) ? 0 : e.own ? 1 : themed(e) ? 2 : e.classic ? 3 : 4);
+  return library
+    .map((e, i) => ({ e, i, r: rank(e) }))
+    .filter((x) => x.r < 4)
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .slice(0, max)
+    .map((x) => x.e);
 }
 
 /** Tous les exercices mentionnés dans un texte (par nom exact ou alias de salle), triés du plus précis au plus court. */
@@ -388,8 +435,8 @@ export function exercisesMentioned(text: string, library: Exercise[]): Exercise[
   }
   for (const [re, id] of ALIASES) {
     if (re.test(t) && !byId.has(id)) {
-      const e = library.find((x) => x.id === id);
-      if (e) byId.set(id, { e, score: e.name.length });
+      const e = exerciseOf(id, library);
+      if (e.motion) byId.set(id, { e, score: e.name.length });
     }
   }
   return [...byId.values()].sort((a, b) => b.score - a.score).map((x) => x.e);

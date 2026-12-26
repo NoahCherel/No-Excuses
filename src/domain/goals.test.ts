@@ -252,9 +252,19 @@ describe("historique et records d'un exercice", () => {
     expect(ga.list[0]!.text).toBe("45 s, 40 s");
   });
 
+  it("la progression garde le meilleur de chaque séance, dans l'ordre du temps", () => {
+    const days = [played("2026-11-02", "dc", [60, 62.5], [8, 6]), played("2026-10-26", "dc", [60], [8])];
+    expect(exerciseStats([...days].reverse(), exercises, "dc").trend).toEqual([
+      { date: "2026-10-26", value: 60, text: "60 kg" },
+      { date: "2026-11-02", value: 62.5, text: "62,5 kg" },
+    ]);
+    // Sans charge : les répétitions, ou le temps tenu.
+    expect(exerciseStats([held("2026-11-02", [45, 40])], exercises, "ga").trend).toEqual([{ date: "2026-11-02", value: 45, text: "45 s" }]);
+  });
+
   it("charges différentes dans la séance : écrites série par série ; rien de saisi : rien", () => {
     expect(exerciseStats([played("2026-11-02", "dc", [50, 55], [10, 8])], exercises, "dc").list[0]!.text).toBe("10 × 50 kg, 8 × 55 kg");
-    expect(exerciseStats([], exercises, "dc")).toEqual({ records: [], list: [] });
+    expect(exerciseStats([], exercises, "dc")).toEqual({ records: [], list: [], trend: [] });
   });
 });
 

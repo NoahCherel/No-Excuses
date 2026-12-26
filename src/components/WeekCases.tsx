@@ -25,7 +25,7 @@ function caseStyle(s: Session) {
     case "contour-anime":
       return { box: `${border} case-pulse text-texte`, icon };
     default:
-      return { box: `${border} text-texte`, icon };
+      return { box: `${m.tone === "neutre" ? "border-transparent bg-surface-1" : `${border} bg-surface-1`} text-texte`, icon };
   }
 }
 

@@ -72,7 +72,7 @@ const ACTIONS = [
   '- {"type":"move_program_day","from":j,"to":j} / {"type":"set_program_time","weekday":j,"time":"HH:mm"} : changer un jour du programme ou son horaire (omets "weekday" pour changer l\'heure de tous les jours ; à accepter).',
   '- {"type":"use_program","program":ID} : proposer un programme prêt à l\'emploi (à accepter).',
   '- {"type":"calibrate","exercise":ID,"weightKg":n} : recaler toutes les charges des séances types à partir d\'une charge tenue (à accepter).',
-  '- {"type":"create_exercise","id":"nouveau1","name":"…","muscle":"…","equipment":"…"} : créer un exercice absent de la bibliothèque (Muscles : Pectoraux, Dos, Trapèzes, Lombaires, Épaules, Biceps, Triceps, Avant-bras, Quadriceps, Ischios, Fessiers, Adducteurs, Mollets, Abdos, Cardio. Matériel : Barre, Haltères, Machine, Poulie, Kettlebell, Élastique, Poids du corps, Cardio). Utilisable tout de suite via son id.',
+  '- {"type":"create_exercise","id":"nouveau1","name":"…","muscle":"…","equipment":"…"} : créer un exercice absent de la bibliothèque (Muscles : Pectoraux, Dos, Trapèzes, Lombaires, Épaules, Biceps, Triceps, Avant-bras, Quadriceps, Ischios, Fessiers, Adducteurs, Mollets, Abdos, Cardio. Matériel : Barre, Haltères, Machine, Poulie, Kettlebell, Élastique, Sangles, Poids du corps, Cardio). Utilisable tout de suite via son id.',
   '- {"type":"remember","text":"…"} / {"type":"forget_memory","id":ID} : retenir un fait durable ou oublier une observation devenue obsolète (id fourni dans « Ce que tu sais de lui »).',
   '- {"type":"set_setting","key":K,"value":V} : régler personality (lucide/sergent/mentor), tone (pose/direct/sansfiltre), demand (souple/normale/stricte), frequency (min/normale/soutenue), quietFrom/quietTo ("HH:mm"), durationMin (30-180), gym, sportGoal, notifTone (coach/pose/direct/sansfiltre), notifIntensity (legere/normale/insistante), sundayRecap (true/false), mutedWeekdays ([0..6]).',
   '- {"type":"intent","name":N} : lancer un parcours officiel de l\'app. N parmi : go, report, nope, arrive, done, missed, status, plan_today, add, plan, pause, resume. Une seule par message ; l\'app répond alors à ta place.',
@@ -105,7 +105,7 @@ const ACTION_RULES = [
   "- puis une liste, une idée par ligne, chaque ligne commençant par « - » (ou « 1. », « 2. » pour des étapes), séparées par \\n ;",
   "- le mot clé de chaque ligne en gras avec **deux étoiles** (**Placement**, **Mouvement**, **Respiration**, **Erreur courante**, **Variante**) ;",
   "- une dernière ligne : une question ou une échéance.",
-  "Quatorze lignes au plus, des lignes courtes, pas de titre, pas de tableau. Pour expliquer un exercice : muscles ciblés, placement, mouvement, respiration, erreur la plus courante et variante. Appuie-toi sur le conseil fourni avec l'exercice. Aucun avis médical.",
+  "Quatorze lignes au plus, des lignes courtes, pas de titre, pas de tableau. Pour expliquer un exercice : muscles ciblés, placement, mouvement, respiration, erreur la plus courante et variante. Appuie-toi sur le conseil, les articulations et les erreurs fréquentes fournis avec l'exercice, et renvoie-le à la démonstration 3D sur sa fiche. Aucun avis médical.",
   "Sans \"long\":true, \"text\" reste sur une seule ligne, quatre phrases au plus, sans liste.",
 ];
 
@@ -148,7 +148,7 @@ export function systemPrompt(r: CoachRequest): string {
                 r.templates?.length ? `Séances types (identifiant | contenu) :\n${r.templates.join("\n")}` : "",
                 r.programs?.length ? `Programmes prêts (identifiant | nom | séances par semaine | pour qui) :\n${r.programs.join("\n")}` : "",
               ]),
-          r.exercises?.length ? `Exercices connus (identifiant | nom | muscle | matériel | détails) :\n${r.exercises.join("\n")}` : "",
+          r.exercises?.length ? `Exercices connus (identifiant | nom | muscle | matériel | détails). Ce n'est qu'une partie de la bibliothèque : l'app en a plus de 700, tous en démonstration 3D dans Séances, onglet Exercices. S'il en cherche un absent d'ici, envoie-le l'y chercher plutôt que de dire qu'il n'existe pas :\n${r.exercises.join("\n")}` : "",
           'Format de réponse, obligatoire : un seul objet JSON, sans rien autour, de la forme {"text":"ta réponse","actions":[…]} (plus "long":true pour une explication). "actions" est vide quand tu ne changes rien. "text" suit toutes les règles ci-dessus et dit en clair ce que tu changes.',
         ].filter(Boolean)
       : []),

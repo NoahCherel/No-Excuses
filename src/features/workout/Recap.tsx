@@ -1,6 +1,7 @@
 import { ArrowUp, Check, X } from "lucide-react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
-import { BodyMap, ExerciseMedia } from "@/components/exercise/ExerciseMedia";
+import { BodyMap } from "@/components/exercise/BodyMap";
+import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { PhotoProofBlock } from "@/components/PhotoProofBlock";
 import { Button } from "@/components/ui/button";
 import { instantDate } from "@/domain/dates";
@@ -45,7 +46,7 @@ export function Recap() {
     <main className="anim-in scroll mx-auto flex min-h-dvh max-w-[430px] flex-col gap-[22px] px-5 pt-[max(54px,env(safe-area-inset-top))] pb-[max(34px,env(safe-area-inset-bottom))] lg:my-6 lg:min-h-0 lg:rounded-[24px] lg:border lg:border-bordure lg:pt-6">
       <div className="flex items-center justify-between">
         <span className="libelle">Récapitulatif · {formatDate(s.date)}</span>
-        <button type="button" aria-label="Fermer le récapitulatif" onClick={close} className="flex size-11 items-center justify-center rounded-full border border-contour">
+        <button type="button" aria-label="Fermer le récapitulatif" onClick={close} className="icone">
           <X size={20} aria-hidden="true" />
         </button>
       </div>

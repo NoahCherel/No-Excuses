@@ -53,14 +53,14 @@ export function Seances() {
           type="button"
           aria-label="Ajouter une séance cette semaine"
           onClick={() => openSheet({ kind: "ajout" })}
-          className="flex size-11 items-center justify-center rounded-bouton border border-contour"
+          className="icone"
         >
           <Plus size={20} aria-hidden="true" />
         </button>
       </div>
 
       {!ui.template && (
-        <div className="flex gap-1.5" role="tablist" aria-label="Vues">
+        <div className="segments" role="tablist" aria-label="Vues">
           {/* Un seul niveau : la semaine et le mois sont deux vues du même calendrier. */}
           {(
             [
@@ -75,7 +75,6 @@ export function Seances() {
               type="button"
               role="tab"
               aria-selected={ui.tab === k && (!v || view === v)}
-              className="chip flex-auto px-2 text-[13px] aria-selected:border-texte aria-selected:bg-texte aria-selected:text-fond"
               onClick={() => useSeancesUi.setState(v ? { tab: k, view: v } : { tab: k })}
             >
               {l}
@@ -116,14 +115,14 @@ function PeriodNav({ title, sub, prev, next, canPrev, canNext, notNow, today }: 
   return (
     <>
       <div className="flex items-center gap-2">
-        <button type="button" aria-label="Période précédente" disabled={!canPrev} onClick={prev} className="flex size-11 items-center justify-center rounded-full border border-contour disabled:opacity-35">
+        <button type="button" aria-label="Période précédente" disabled={!canPrev} onClick={prev} className="icone">
           <ChevronLeft size={20} aria-hidden="true" />
         </button>
         <div className="flex flex-1 flex-col items-center gap-0.5" aria-live="polite">
           <span className="affiche text-[28px]">{title}</span>
           <span className="text-[13px] text-texte-2">{sub}</span>
         </div>
-        <button type="button" aria-label="Période suivante" disabled={!canNext} onClick={next} className="flex size-11 items-center justify-center rounded-full border border-contour disabled:opacity-35">
+        <button type="button" aria-label="Période suivante" disabled={!canNext} onClick={next} className="icone">
           <ChevronRight size={20} aria-hidden="true" />
         </button>
       </div>
@@ -188,7 +187,7 @@ function WeekView() {
                   <button
                     key={s.id}
                     type="button"
-                    className="row flex min-h-14 w-full items-center gap-2.5 rounded-bouton border border-bordure bg-surface-1 px-3 py-2"
+                    className="row flex min-h-14 w-full items-center gap-2.5 rounded-bouton bg-surface-1 px-3 py-2"
                     onClick={() => openFiche(s)}
                     aria-label={`${capitalize(formatDate(s.date))}, ${formatTime(s.time)}, ${itemLabel(s)}`}
                   >

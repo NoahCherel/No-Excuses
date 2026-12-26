@@ -15,13 +15,13 @@ export interface ChartPoint {
 export function Nav({ label, onPrev, onNext, read, prevOff, nextOff }: { label: string; onPrev: () => void; onNext: () => void; read: string; prevOff?: boolean; nextOff?: boolean }) {
   return (
     <div className="flex items-center gap-2">
-      <button type="button" aria-label={`${label} précédent${label === "Semaine" ? "e" : ""}`} onClick={onPrev} disabled={prevOff} className="flex size-11 flex-none items-center justify-center rounded-full border border-contour disabled:opacity-35">
+      <button type="button" aria-label={`${label} précédent${label === "Semaine" ? "e" : ""}`} onClick={onPrev} disabled={prevOff} className="icone">
         <ChevronLeft size={18} aria-hidden="true" />
       </button>
       <span role="status" className="flex-1 text-center text-sm font-semibold">
         {read}
       </span>
-      <button type="button" aria-label={`${label} suivant${label === "Semaine" ? "e" : ""}`} onClick={onNext} disabled={nextOff} className="flex size-11 flex-none items-center justify-center rounded-full border border-contour disabled:opacity-35">
+      <button type="button" aria-label={`${label} suivant${label === "Semaine" ? "e" : ""}`} onClick={onNext} disabled={nextOff} className="icone">
         <ChevronRight size={18} aria-hidden="true" />
       </button>
     </div>

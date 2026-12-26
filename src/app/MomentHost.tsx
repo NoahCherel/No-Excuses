@@ -18,7 +18,7 @@ export function MomentHost() {
     <div role="dialog" aria-modal="true" aria-label={milestoneTitle(m)} className="anim-in fixed inset-0 z-[48] flex items-center justify-center bg-fond/95 px-5">
       <div className="flex w-full max-w-[430px] flex-col gap-6">
         <div className="flex justify-end">
-          <button type="button" aria-label="Fermer" onClick={close} className="flex size-11 items-center justify-center rounded-full border border-contour">
+          <button type="button" aria-label="Fermer" onClick={close} className="icone">
             <X size={20} aria-hidden="true" />
           </button>
         </div>

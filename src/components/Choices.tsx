@@ -39,6 +39,7 @@ export function Options({ label, items }: { label?: string; items: OptionItem[] 
 /** Pastilles à choix (raisons, motifs, filtres). */
 export function Chips<T extends string | number | null>({
   label,
+  aria = label,
   items,
   value,
   onChange,
@@ -47,6 +48,8 @@ export function Chips<T extends string | number | null>({
   line,
 }: {
   label?: string;
+  /** Nom du groupe pour le lecteur d'écran, quand le titre ne s'affiche pas. */
+  aria?: string;
   items: { key: T; label: string; aria?: string }[];
   value: T | T[] | undefined;
   onChange: (v: T) => void;
@@ -59,7 +62,7 @@ export function Chips<T extends string | number | null>({
   return (
     <div className="flex flex-col gap-2">
       {label && <span className="libelle">{label}</span>}
-      <div className={cn("flex", line ? "une-ligne lg:flex-wrap" : "flex-wrap", small ? "gap-1.5" : "gap-2")} role="group" aria-label={label}>
+      <div className={cn("flex", line ? "une-ligne lg:flex-wrap" : "flex-wrap", small ? "gap-1.5" : "gap-2")} role="group" aria-label={aria}>
         {items.map((c) => (
           <button
             key={String(c.key)}

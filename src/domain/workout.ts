@@ -1,5 +1,6 @@
-import { exerciseOf, loadStep, loadText } from "./content";
+import { exerciseOf, isMobility, loadStep, loadText } from "./content";
 import { startItem } from "./progression";
+import { byCloseness } from "./similar";
 import type { Exercise, PlanItem, Session, SetLog } from "./types";
 
 /**
@@ -223,13 +224,13 @@ export function swapInWorkout(s: Session, i: number, exerciseId: string, library
   return next;
 }
 
-/** Exercices proposés en remplacement : même muscle d'abord, puis ceux qui le travaillent en secondaire. */
+/** Exercices proposés en remplacement : même muscle d'abord, les mouvements les plus proches en tête, puis ceux qui le travaillent en secondaire. */
 export function swapChoices(s: Session, i: number, library: Exercise[]): Exercise[] {
   if (!playing(s, i)) return [];
   const cur = exerciseOf(s.plan.items[i]!.exerciseId, library);
   const used = new Set(s.plan.items.map((x) => x.exerciseId));
-  const free = library.filter((e) => !used.has(e.id));
-  return [...free.filter((e) => e.muscle === cur.muscle), ...free.filter((e) => e.muscle !== cur.muscle && e.secondary.includes(cur.muscle))];
+  const free = library.filter((e) => !used.has(e.id) && isMobility(e) === isMobility(cur));
+  return [...byCloseness(cur, free.filter((e) => e.muscle === cur.muscle)), ...byCloseness(cur, free.filter((e) => e.muscle !== cur.muscle && e.secondary.includes(cur.muscle)))];
 }
 
 /** Note sur un exercice (« épaule qui tire »), relue par le coach. */

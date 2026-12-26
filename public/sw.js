@@ -1,8 +1,11 @@
 /* Service worker : coquille hors ligne, et relances push.
-   VERSION et ASSETS sont remplis au build (plugin « sw » de vite.config.ts). */
+   VERSION, MEDIA_VERSION et ASSETS sont remplis au build (plugin « sw » de vite.config.ts). */
 const VERSION = "dev";
 const ASSETS = [];
 const CACHE = `ne-${VERSION}`;
+/* Démonstrations 3D : gardées d'une version de l'app à l'autre, tant qu'elles n'ont pas changé. */
+const MEDIA_VERSION = "dev";
+const MEDIA = `ne-3d-${MEDIA_VERSION}`;
 const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icons/icon-192.png"];
 /** Au-delà, la navigation retombe sur la copie en cache (réseau faible à la salle). */
 const NAV_TIMEOUT_MS = 3000;
@@ -21,15 +24,15 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== MEDIA).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
 
-const put = (req, res) => {
+const put = (req, res, cache = CACHE) => {
   if (res.ok) {
     const copy = res.clone();
-    caches.open(CACHE).then((c) => c.put(req, copy));
+    caches.open(cache).then((c) => c.put(req, copy)).catch(() => {});
   }
   return res;
 };
@@ -51,6 +54,12 @@ self.addEventListener("fetch", (e) => {
   // Fichiers du build : leur nom change à chaque version, le cache suffit.
   if (url.pathname.startsWith("/assets/")) {
     e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => put(req, res))));
+    return;
+  }
+
+  // Démonstrations 3D : le cache d'abord. Leur adresse porte leur version, une copie ne vieillit pas.
+  if (url.pathname.startsWith("/3d/")) {
+    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => put(req, res, MEDIA))));
     return;
   }
 

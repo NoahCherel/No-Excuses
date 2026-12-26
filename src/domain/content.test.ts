@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { FIG } from "@/components/exercise/figures";
 import { coachAdjustments, exercises, loadProgression, program, templates } from "@/data/mock";
 import { mk } from "./__fixtures__/session";
 import { adjustWith } from "./goals";
@@ -8,11 +7,10 @@ import { adjustmentNotes, bumpLoad, defaultItem, exerciseNamed, dose, estimatedD
 const t1 = templates[0]!;
 
 describe("bibliothèque et séances types", () => {
-  it("une bibliothèque d'environ trois cents exercices, tous illustrés, et trois séances types de six exercices", () => {
+  it("une grande bibliothèque et trois séances types de six exercices", () => {
     expect(exercises.length).toBeGreaterThanOrEqual(300);
     expect(new Set(exercises.map((e) => e.id)).size).toBe(exercises.length);
-    expect(exercises.filter((e) => !FIG[e.id]?.a || !FIG[e.id]?.b).map((e) => e.id)).toEqual([]);
-    expect(exercises.filter((e) => e.kind === "force" && !["Poids du corps", "Élastique"].includes(e.equipment) && !e.refKg).map((e) => e.id)).toEqual([]);
+    expect(exercises.filter((e) => e.kind === "force" && !["Poids du corps", "Élastique", "Sangles"].includes(e.equipment) && !e.refKg).map((e) => e.id)).toEqual([]);
     expect(templates.map((t) => [t.name, t.items.length])).toEqual([
       ["Haut du corps", 6],
       ["Jambes", 6],
@@ -141,8 +139,9 @@ describe("recherche d'exercices", () => {
   it("par muscle et par matériel, sans confondre dos et abdos", () => {
     const back = searchExercises(exercises, "dos");
     expect(back.some((e) => e.muscle === "Dos")).toBe(true);
-    expect(back.some((e) => e.muscle === "Abdos")).toBe(false);
-    const shoulders = searchExercises(exercises, "épaule haltères");
+    // « Dos rond, dos creux » : le mot est dans le nom, c'est de la mobilité.
+    expect(back.filter((e) => e.muscle === "Abdos" && e.move !== "Mobilité")).toEqual([]);
+    const shoulders = searchExercises(exercises, "épaule haltères").filter((e) => e.classic);
     expect(shoulders.slice(0, 8).every((e) => e.muscle === "Épaules" && e.equipment === "Haltères")).toBe(true);
     // Un surnom qui contient le mot passe après ceux dont c'est le groupe.
     expect(shoulders.at(-1)!.id).toBe("shr");

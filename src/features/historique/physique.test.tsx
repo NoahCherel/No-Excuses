@@ -57,11 +57,11 @@ describe("volume par muscle", () => {
     expect(within(list).getAllByRole("button")).toHaveLength(3);
     fireEvent.click(within(list).getByRole("button", { name: /^Dos/ }));
     expect(screen.getByRole("tab", { name: "Exercices", selected: true })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Dos", pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dos. Revenir à tous les muscles." })).toBeInTheDocument();
     // Le filtre ne reste pas collé à la visite suivante.
     fireEvent.click(screen.getByRole("tab", { name: "Semaine" }));
     fireEvent.click(screen.getByRole("tab", { name: "Exercices" }));
-    expect(screen.queryByRole("button", { name: "Dos", pressed: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Dos. Revenir à tous les muscles." })).toBeNull();
   });
 
   it("la barre suit le chiffre affiché : « 10 séries » touche le trait", async () => {

@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { Chips, Note, Options, Rows } from "@/components/Choices";
-import { BodyMap, ExerciseMedia } from "@/components/exercise/ExerciseMedia";
+import { Demo, DemoMini } from "@/components/exercise/Demo";
+import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { Field } from "@/components/Field";
 import { useChunks } from "@/components/MoreList";
 import { Stepper } from "@/components/Stepper";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
-import { bumpLoad, EQUIPMENTS, exerciseOf, exercisesLabel, kg, loadText, moveItem, MUSCLES, searchExercises, takesLoad, typedLoad } from "@/domain/content";
+import { bumpLoad, EQUIPMENTS, exerciseOf, exercisesLabel, isMobility, kg, loadText, moveItem, MUSCLES, searchExercises, takesLoad, typedLoad } from "@/domain/content";
 import { addDays, instant, instantDate, minutesBetween, minutesToTime, timeToMinutes, weekday, weekStart } from "@/domain/dates";
 import { capitalize, DAY_LONG, endDot, formatDate, formatDuration, formatTime, plural } from "@/domain/format";
 import { goalNext, goalText, redose } from "@/domain/goals";
 import { lastPerf } from "@/domain/progression";
+import { alternatives } from "@/domain/similar";
 import { statusMeta } from "@/domain/status";
 import { suggestedTime } from "@/domain/today";
 import type { Exercise, HourMinute, Intensity, PlanItem, Weekday } from "@/domain/types";
@@ -332,9 +334,7 @@ export function ItemEditSheet({ sheet }: { sheet: SheetState }) {
       <p className="m-0 text-[15px] text-texte-2">
         {e.muscle} · {e.equipment}
       </p>
-      <div className="flex justify-center rounded-carte bg-surface-2 py-1.5">
-        <ExerciseMedia exercise={e} width={270} animated label={`Démonstration animée : ${e.name}`} />
-      </div>
+      <DemoMini exercise={e} className="h-[230px]" />
       <div className="flex flex-col gap-3.5">
         {e.kind === "cardio" ? (
           <Stepper
@@ -472,78 +472,93 @@ export function ExercisePickSheet({ sheet }: { sheet: SheetState }) {
 }
 
 /** Fiche d'un exercice : démonstration, carte du corps, consigne en étapes, records et séances. */
+const LEVEL_TEXT = { 1: "Accessible", 2: "Un peu de technique", 3: "Technique ou exigeant" } as const;
+
+/** Fiche d'un exercice. Ouverte pendant une séance (`look`), elle ne propose rien qui en change le contenu. */
 export function ExerciseSheet({ sheet }: { sheet: SheetState }) {
   const library = useApp(libraryOf);
   const templates = useApp((s) => s.templates);
   const e = exerciseOf(sheet.exerciseId as string, library);
+  const from = sheet.from ? exerciseOf(sheet.from as string, library) : null;
+  const look = !!sheet.look;
   const inTemplates = templates.filter((t) => t.items.some((i) => i.exerciseId === e.id)).map((t) => t.name);
-  const all = e.muscle === "Cardio";
   const tips = e.tip.split(/\. /).filter(Boolean).map((x) => x.replace(/\.$/, "") + ".");
+  const others = alternatives(e, library);
   return (
-    <Sheet open onClose={closeSheet} title={e.name}>
-      {e.own && <p className="m-0 text-[15px] text-texte-2">Exercice perso</p>}
-      <div className="flex justify-center rounded-carte bg-surface-2 py-1.5">
-        <ExerciseMedia exercise={e} width={270} animated label={`Démonstration animée : ${e.name}`} />
-      </div>
-      <div className="flex items-center gap-3.5">
-        <BodyMap main={e.muscle} secondary={e.secondary} label={`Carte du corps. Muscle principal : ${e.muscle}${e.secondary.length ? `. Secondaires : ${e.secondary.join(", ")}` : ""}.`} />
-        <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-          <div className="flex flex-col gap-0.5">
-            <span className="libelle">Travaille surtout</span>
-            <span className="affiche text-[28px] text-accent">{all ? "Cœur et souffle" : e.muscle}</span>
-          </div>
-          <div className="flex flex-col gap-0.5">
-            <span className="libelle">Aide aussi</span>
-            <span className="text-sm">
-              {all ? (e.secondary.length ? `${e.secondary.join(", ")}, et tout le corps` : "Tout le corps, un peu") : e.secondary.length ? e.secondary.join(", ") : "Rien d'autre : exercice ciblé"}
-            </span>
-          </div>
-          <div className="flex flex-col gap-0.5">
-            <span className="libelle">Matériel</span>
-            <span className="text-sm">{e.equipment}</span>
-          </div>
-        </div>
-      </div>
-      <div className="flex flex-col gap-2.5">
-        <span className="libelle">Comment faire</span>
-        <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
+    <Sheet key={e.id} open onClose={closeSheet} title={e.name}>
+      <p className="m-0 -mt-2 text-[15px] text-texte-2">
+        {e.muscle}
+        {e.secondary.length ? `, avec ${e.secondary.join(", ").toLowerCase()}` : ""} · {e.equipment}
+        {e.own ? " · perso" : ` · ${LEVEL_TEXT[e.level]}`}
+      </p>
+      {from && (
+        <button type="button" className="tbtn -my-2 self-start px-0" onClick={() => openSheet({ kind: "exo", exerciseId: from.id, look })}>
+          Revenir à {from.name}
+        </button>
+      )}
+      <Demo exercise={e} />
+      <section className="mt-1 flex flex-col gap-2.5">
+        <h3 className="m-0 text-lg font-bold">Comment faire</h3>
+        <ol className="m-0 flex list-none flex-col gap-2 p-0">
           {tips.map((t, i) => (
             <li key={i} className="flex items-start gap-3">
-              <span className="affiche flex size-8 flex-none items-center justify-center rounded-[10px] bg-accent text-xl text-sur-accent" aria-hidden="true">
+              <span className="affiche w-5 flex-none text-center text-[22px] leading-[1.1] text-accent" aria-hidden="true">
                 {i + 1}
               </span>
-              <span className="pt-1">{t}</span>
+              <span>{t}</span>
             </li>
           ))}
         </ol>
-      </div>
+      </section>
+      {others.length > 0 && (
+        <section className="mt-2 flex flex-col gap-2.5">
+          <h3 className="m-0 text-lg font-bold">{e.equipment === "Poids du corps" || isMobility(e) ? "À la place" : "Matériel pris ?"}</h3>
+          <div className="une-ligne flex gap-2 lg:flex-wrap" role="group" aria-label="Exercices qui font le même travail">
+            {others.map((x) => (
+              <button key={x.id} type="button" className="row flex w-[132px] flex-none flex-col overflow-hidden rounded-bouton bg-surface-2 text-left" onClick={() => openSheet({ kind: "exo", exerciseId: x.id, from: from?.id ?? e.id, look })}>
+                <span className="flex justify-center pt-1.5">
+                  <ExerciseMedia exercise={x} width={116} />
+                </span>
+                <span className="flex flex-col gap-0.5 px-2.5 pt-1 pb-2.5">
+                  <span className="text-sm leading-tight font-semibold">{x.name}</span>
+                  <span className="text-xs text-texte-2">{x.equipment}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       <ExerciseProgress exercise={e} />
       {takesLoad(e) && <StepChips exercise={e} weightKg={Infinity} />}
-      <Rows rows={[{ k: "Dans tes séances types", v: inTemplates.length ? inTemplates.join(", ") : "Aucune" }]} />
-      <Button onClick={() => openSheet({ kind: "exoToTpl", exerciseId: e.id })}>Ajouter à une séance type</Button>
-      {e.own && (
-        <Button variant="secondary" onClick={() => openSheet({ kind: "exoNew", editId: e.id })}>
-          Modifier cet exercice
-        </Button>
+      {!look && (
+        <>
+          <Rows rows={[{ k: "Dans tes séances types", v: inTemplates.length ? inTemplates.join(", ") : "Aucune" }]} />
+          <Button onClick={() => openSheet({ kind: "exoToTpl", exerciseId: e.id })}>Ajouter à une séance type</Button>
+        </>
       )}
-      {e.own && (
-        <Button
-          variant="tertiary"
-          onClick={() =>
-            askConfirm({
-              title: `Supprimer « ${e.name} » ?`,
-              body: "Il sort de ta bibliothèque et de tes séances types.",
-              okLabel: "Supprimer",
-              danger: true,
-              onOk: () => deleteExercise(e.id),
-            })
-          }
-        >
-          Supprimer cet exercice
-        </Button>
+      {e.own && !look && (
+        <>
+          <Button variant="secondary" onClick={() => openSheet({ kind: "exoNew", editId: e.id })}>
+            Modifier cet exercice
+          </Button>
+          <Button
+            variant="tertiary"
+            onClick={() =>
+              askConfirm({
+                title: `Supprimer « ${e.name} » ?`,
+                body: "Il sort de ta bibliothèque et de tes séances types.",
+                okLabel: "Supprimer",
+                danger: true,
+                onOk: () => deleteExercise(e.id),
+              })
+            }
+          >
+            Supprimer cet exercice
+          </Button>
+        </>
       )}
-      <Button variant="tertiary" onClick={closeSheet}>
-        Fermer
+      <Button variant={look ? "secondary" : "tertiary"} onClick={closeSheet}>
+        {look ? "Revenir à la séance" : "Fermer"}
       </Button>
     </Sheet>
   );

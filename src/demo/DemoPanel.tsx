@@ -139,7 +139,7 @@ export function DemoPanel() {
       <div className="mx-auto flex max-w-[640px] flex-col gap-[18px] px-5 pt-14 pb-[34px]">
         <div className="flex items-center justify-between">
           <h2 className="affiche m-0 text-[28px]">Panneau de démo</h2>
-          <button type="button" aria-label="Fermer le panneau" onClick={close} className="flex size-11 items-center justify-center rounded-full border border-contour">
+          <button type="button" aria-label="Fermer le panneau" onClick={close} className="icone">
             <X size={18} aria-hidden="true" />
           </button>
         </div>

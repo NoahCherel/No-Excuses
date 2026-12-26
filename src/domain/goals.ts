@@ -198,6 +198,8 @@ export interface ExerciseStats {
   records: { label: string; value: string; detail: string; date: IsoDate }[];
   /** Les séances jouées, de la plus récente à la plus ancienne. */
   list: { date: IsoDate; text: string }[];
+  /** Le meilleur de chaque séance, de la plus ancienne à la plus récente : charge, ou répétitions, ou durée sans charge. */
+  trend: { date: IsoDate; value: number; text: string }[];
 }
 
 const repsLabel = (n: number) => plural(n, "répétition", "répétitions");
@@ -212,13 +214,18 @@ export function exerciseStats(sessions: Session[], library: Exercise[], exercise
     })
     .filter((d) => d.sets.length);
   const list = [...days].reverse().map((d) => ({ date: d.date, text: setsText(e, d.sets) }));
-  if (!days.length) return { records: [], list };
+  const loaded = e.kind === "force" && days.some((d) => d.sets.some((q) => q.weightKg));
+  const trend = days.map((d) => {
+    const value = loaded ? hardestOf(e, d.sets.map((q) => q.weightKg ?? 0)) : Math.max(...d.sets.map((q) => (e.kind === "cardio" ? q.minutes : e.kind === "temps" ? q.seconds : q.reps) ?? 0));
+    return { date: d.date, value, text: loaded ? loadText(e, value) : e.kind === "cardio" ? `${value} min` : e.kind === "temps" ? `${value} s` : repsLabel(value) };
+  });
+  if (!days.length) return { records: [], list, trend };
   const flat = days.flatMap((d) => d.sets.map((q) => ({ date: d.date, reps: q.reps ?? 0, w: q.weightKg ?? 0, time: e.kind === "cardio" ? (q.minutes ?? 0) : (q.seconds ?? 0) })));
   const first = (wins: (a: (typeof flat)[number], b: (typeof flat)[number]) => boolean) => flat.reduce((m, q) => (wins(q, m) ? q : m));
 
   if (e.kind !== "force") {
     const top = first((a, b) => a.time > b.time);
-    return { records: [{ label: "Durée", value: `${top.time} ${e.kind === "cardio" ? "min" : "s"}`, detail: "", date: top.date }], list };
+    return { records: [{ label: "Durée", value: `${top.time} ${e.kind === "cardio" ? "min" : "s"}`, detail: "", date: top.date }], list, trend };
   }
   const records: ExerciseStats["records"] = [];
   const heavy = first((a, b) => isHarder(e, a.w, b.w) || (a.w === b.w && a.reps > b.reps));
@@ -229,7 +236,7 @@ export function exerciseStats(sessions: Session[], library: Exercise[], exercise
     const max = first((a, b) => estimated1RM(a.w, a.reps) > estimated1RM(b.w, b.reps));
     records.push({ label: "1RM estimé", value: kg(estimated1RM(max.w, max.reps)), detail: `${max.reps} × ${kg(max.w)}`, date: max.date });
   }
-  return { records, list };
+  return { records, list, trend };
 }
 
 /** Les séries d'une séance : « 60 kg × 10, 10, 9 », « 10 × 50 kg, 8 × 55 kg », « 45 s, 40 s ». */

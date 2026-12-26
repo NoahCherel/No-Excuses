@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, screen } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { warmMotions } from "@/api/motions";
 import { useApp } from "@/store/app";
 import { actionContext, coachTiming } from "@/store/coach";
 import { demoStatus } from "@/store/demo";
@@ -21,6 +22,9 @@ const say = (text: string) => {
   act(() => useApp.setState({ coachDraft: text }));
   fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
 };
+
+// La liste des mouvements 3D, déjà là comme après la première question.
+beforeAll(warmMotions);
 
 describe("santé : rien ne part à l'IA", () => {
   it("douleur, blessure et maladie restent dans l'app ; le reste part à l'IA", () => {

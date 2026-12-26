@@ -59,7 +59,7 @@ export function PhotoProofBlock({ session }: { session: Session }) {
   };
 
   return (
-    <div className="flex flex-col gap-2 rounded-carte border border-bordure bg-surface-1 p-3.5">
+    <div className="flex flex-col gap-2 rounded-carte bg-surface-1 p-3.5">
       <div className="flex items-center justify-between gap-2">
         <span className="libelle">Preuve photo · facultatif</span>
         {session.photoProof && (

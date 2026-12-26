@@ -83,7 +83,7 @@ export function BilanHebdo() {
         <span className="libelle">
           Bilan · semaine {num} · {step + 1} sur 4
         </span>
-        <button type="button" aria-label="Fermer le bilan" onClick={close} className="flex size-11 items-center justify-center rounded-full border border-contour">
+        <button type="button" aria-label="Fermer le bilan" onClick={close} className="icone">
           <X size={20} aria-hidden="true" />
         </button>
       </div>

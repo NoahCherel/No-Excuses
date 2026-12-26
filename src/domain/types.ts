@@ -98,7 +98,23 @@ export type Muscle =
   | "Mollets"
   | "Abdos"
   | "Cardio";
-export type Equipment = "Barre" | "Haltères" | "Machine" | "Poulie" | "Kettlebell" | "Élastique" | "Poids du corps" | "Cardio";
+export type Equipment = "Barre" | "Haltères" | "Machine" | "Poulie" | "Kettlebell" | "Élastique" | "Sangles" | "Poids du corps" | "Cardio";
+/** Famille de mouvement : sert à trouver un remplaçant qui fait le même travail avec un autre matériel. */
+export type Movement =
+  | "Pousser"
+  | "Pousser en haut"
+  | "Tirer"
+  | "Tirer d'en haut"
+  | "Squat"
+  | "Fente"
+  | "Charnière"
+  | "Isolation"
+  | "Gainage"
+  | "Rotation"
+  | "Porter"
+  | "Explosif"
+  | "Mobilité"
+  | "Cardio";
 export type Intensity = "Léger" | "Modéré" | "Soutenu";
 
 /** Objectif du jour d'un exercice, fixé d'après les dernières séances (`domain/goals.ts`). */
@@ -149,17 +165,14 @@ export interface Template {
   items: PlanItem[];
 }
 
-export interface ExerciseMediaRef {
-  kind: "illustration" | "photo" | "video" | "gif";
-  src?: string;
-}
-
 export interface Exercise {
   id: string;
   name: string;
   muscle: Muscle;
   secondary: Muscle[];
   equipment: Equipment;
+  /** Absent : exercice perso. « Mobilité » reste hors du volume par muscle. */
+  move?: Movement;
   kind: "force" | "temps" | "cardio";
   level: 1 | 2 | 3;
   /** Charge de référence (niveau intermédiaire), en kg : sert à recaler les charges et à en proposer une. */
@@ -168,9 +181,14 @@ export interface Exercise {
   assisted?: boolean;
   /** Pas de charge réglé par la personne (réglages du coach, `steps`). Sinon : celui du matériel. */
   step?: number;
+  /** Un côté à la fois : la dose vaut pour chaque côté. */
+  sides?: boolean;
+  /** Un classique de la salle : en premier dans les listes. */
+  classic?: boolean;
+  /** Mouvement 3D (`public/3d/clips`). Absent : exercice perso, sans démonstration. */
+  motion?: string;
   tip: string;
   own?: boolean;
-  media?: ExerciseMediaRef;
 }
 
 export interface SetLog {
@@ -221,6 +239,7 @@ export interface GoalChange {
   goal: number;
 }
 
+export type Body = "homme" | "femme";
 export type Demand = "souple" | "normale" | "stricte";
 export type Personality = "lucide" | "sergent" | "mentor";
 export type Tone = "pose" | "direct" | "sansfiltre";
@@ -233,6 +252,8 @@ export interface CoachSettings {
   frequency: Frequency;
   /** Pas de charge par exercice, en kg, quand le matériel de la salle n'est pas celui par défaut. */
   steps?: Record<string, number>;
+  /** Corps des démonstrations 3D. Absent : homme. */
+  body?: Body;
 }
 
 export type ReminderKey = "rappel" | "confirmation" | "relance" | "insist" | "derniere" | "bilan";

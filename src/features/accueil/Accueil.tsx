@@ -43,7 +43,7 @@ export function Accueil() {
     <div className="flex flex-col gap-4 px-5 pb-7 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start lg:gap-x-14 lg:px-0">
       <div className="contents min-w-0 lg:flex lg:flex-col lg:gap-4">
         {cond.offline && (
-          <div role="status" className="flex items-center gap-2.5 rounded-bouton border border-bordure bg-surface-1 px-3.5 py-2.5 text-[13px] text-texte-2">
+          <div role="status" className="flex items-center gap-2.5 rounded-bouton bg-surface-1 px-3.5 py-2.5 text-[13px] text-texte-2">
             <WifiOff size={16} aria-hidden="true" />
             <span>Hors ligne. Tes actions partent au retour du réseau. Le coach attend aussi.</span>
           </div>
@@ -117,7 +117,7 @@ export function Accueil() {
           </div>
         ) : (
           <>
-            <div className="order-1 flex rounded-carte border border-bordure bg-surface-1 lg:order-none">
+            <div className="order-1 flex rounded-carte bg-surface-1 lg:order-none">
               <button type="button" className="flex flex-[1.25] flex-col gap-0.5 p-4 text-left" onClick={() => navigate("/historique")} aria-label={firstDay || st.attendance8.rate === null ? "Assiduité : rien à mesurer encore. Ouvrir l'historique." : `Assiduité : ${formatPercent(st.attendance8.rate)} sur 8 semaines. Ouvrir l'historique.`}>
                 <span className="libelle">Assiduité</span>
                 <span className={cn("affiche text-[56px] leading-none", !firstDay && st.attendance8.rate !== null && TONE_LINE[rateTone(Math.round(st.attendance8.rate))])}>{firstDay || st.attendance8.rate === null ? "—" : formatPercent(st.attendance8.rate)}</span>
@@ -147,7 +147,7 @@ export function Accueil() {
                 type="button"
                 onClick={() => navigate("/historique")}
                 aria-label={`Évolution sur 8 semaines : ${st.attendance8.held} séances tenues sur ${st.attendance8.counted} comptabilisées. Ouvrir l'historique.`}
-                className="order-3 flex w-full flex-col gap-3 rounded-carte border border-bordure bg-surface-1 p-4 lg:order-none"
+                className="order-3 flex w-full flex-col gap-3 rounded-carte bg-surface-1 p-4 lg:order-none"
               >
                 <span className="flex items-baseline justify-between">
                   <span className="libelle">8 dernières semaines</span>

@@ -3,7 +3,7 @@
  * remplaçable par l'API. Les chiffres affichés (83 %, + 33 points, série 4, record 6…) en découlent.
  * Le prototype s'ouvre le lundi 9 novembre 2026 à 18 h 12, semaine 46.
  */
-import { addDays, weekday } from "@/domain/dates";
+import { addDays, daysBetween, weekday } from "@/domain/dates";
 import type {
   CalendarContext,
   CoachSettings,
@@ -15,6 +15,7 @@ import type {
   PlanItem,
   ProgramDay,
   Session,
+  SetLog,
   Template,
   ThreadItem,
 } from "@/domain/types";
@@ -205,7 +206,6 @@ const CURRENT_WEEK: Session[] = program.map((p) => {
   return { id: `s-${date}`, date, time: p.time, status: "prevue", templateId: p.templateId };
 });
 
-export const sessions: Session[] = [...earlyWeeks(), ...LAST_WEEKS, ...CURRENT_WEEK];
 
 /* ---------- Mémoire du coach ---------- */
 
@@ -290,6 +290,23 @@ export const loadProgression: Record<string, number[]> = {
   ht: [40, 45, 45, 50, 50, 55, 60, 60],
   cr: [17.5, 20, 20, 20, 22.5, 22.5, 25, 25],
 };
+
+/** Les séances tenues de S38 à S45 ont leur saisie, d'après les charges de la semaine. */
+function played(s: Session): Session {
+  const t = s.status === "terminee" ? templates.find((x) => x.id === s.templateId) : undefined;
+  if (!t) return s;
+  const week = Math.floor(daysBetween("2026-09-14", s.date) / 7);
+  const items = t.items.map((i): PlanItem => (i.weightKg ? { ...i, weightKg: loadProgression[i.exerciseId]?.[week] ?? i.weightKg } : i));
+  const log = items.map((i): SetLog[] => {
+    if (!i.sets) return [{ done: true, minutes: i.minutes }];
+    const fresh = week > 0 && loadProgression[i.exerciseId]?.[week] !== loadProgression[i.exerciseId]?.[week - 1];
+    // Nouvelle charge : les répétitions prévues. La même la semaine d'après : deux de plus, et la charge peut monter.
+    return Array.from({ length: i.sets }, () => (i.seconds ? { done: true, seconds: i.seconds } : { done: true, reps: i.reps! + (fresh ? 0 : 2), weightKg: i.weightKg }));
+  });
+  return { ...s, plan: { name: t.name, items }, log };
+}
+
+export const sessions: Session[] = [...earlyWeeks(), ...LAST_WEEKS.map(played), ...CURRENT_WEEK];
 
 /* ---------- Mesures du corps (facultatives) ---------- */
 

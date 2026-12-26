@@ -408,7 +408,7 @@ export function Onboarding() {
             setErr(false);
             set({ step: Math.max(1, st - 1) });
           }}
-          className="flex size-11 flex-none items-center justify-center rounded-full border border-contour disabled:invisible"
+          className="icone disabled:invisible"
         >
           <ChevronLeft size={22} aria-hidden="true" />
         </button>

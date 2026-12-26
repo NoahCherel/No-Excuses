@@ -2,7 +2,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Chips } from "@/components/Choices";
-import { BodyMap, ExerciseMedia } from "@/components/exercise/ExerciseMedia";
+import { BodyMap } from "@/components/exercise/BodyMap";
+import { ExerciseMedia } from "@/components/exercise/ExerciseMedia";
 import { StatusBadge, StatusIconGlyph } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { exerciseOf, hardestOf, kg, loadText, MUSCLES, SMALL_MUSCLES } from "@/domain/content";
@@ -84,9 +85,9 @@ export function Historique() {
         </div>
       ) : (
         <>
-          <div className="flex gap-1.5" role="tablist" aria-label="Ce que tu regardes">
+          <div className="segments" role="tablist" aria-label="Ce que tu regardes">
             {TABS.map(([k, l]) => (
-              <button key={k} type="button" role="tab" aria-selected={tab === k} className="chip flex-auto px-2 text-[13px] aria-selected:border-texte aria-selected:bg-texte aria-selected:text-fond" onClick={() => setTab(k)}>
+              <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
                 {l}
               </button>
             ))}
@@ -121,7 +122,7 @@ export function Historique() {
                 <Bars weeks={weeks} key={`b${period}`} />
                 <Evolution weeks={weeks} key={`l${period}`} />
                 <MonthCalendar />
-                <button type="button" onClick={() => navigate("/bilan-hebdo")} className="flex w-full items-center gap-3 self-start rounded-carte border border-bordure bg-surface-1 p-4 text-left">
+                <button type="button" onClick={() => navigate("/bilan-hebdo")} className="flex w-full items-center gap-3 self-start rounded-carte bg-surface-1 p-4 text-left">
                   <span className="flex flex-1 flex-col gap-1">
                     <span className="libelle">Bilan du dimanche</span>
                     <span className="affiche text-[28px]">
@@ -346,10 +347,10 @@ function MonthCalendar() {
         <h2 className="libelle m-0 flex-1">
           Calendrier · {MONTH_LONG[month]} {year}
         </h2>
-        <button type="button" aria-label="Mois précédent" disabled={offset <= minOffset} onClick={() => setOffset(offset - 1)} className="flex size-11 items-center justify-center rounded-full border border-contour disabled:opacity-35">
+        <button type="button" aria-label="Mois précédent" disabled={offset <= minOffset} onClick={() => setOffset(offset - 1)} className="icone">
           <ChevronLeft size={18} aria-hidden="true" />
         </button>
-        <button type="button" aria-label="Mois suivant" disabled={offset >= 0} onClick={() => setOffset(offset + 1)} className="flex size-11 items-center justify-center rounded-full border border-contour disabled:opacity-35">
+        <button type="button" aria-label="Mois suivant" disabled={offset >= 0} onClick={() => setOffset(offset + 1)} className="icone">
           <ChevronRight size={18} aria-hidden="true" />
         </button>
       </div>
@@ -475,9 +476,12 @@ function Muscles() {
           onChange={(v) => setMode(v as "cur" | "prev")}
         />
       </div>
-      <div className="flex items-start gap-3.5">
-        <BodyMap counts={counts} width={150} label={`Carte du corps : ${rows.filter((r) => r.n).map((r) => `${r.m} ${label(r.n)}`).join(", ") || "rien"}.`} />
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="scene flex justify-center rounded-carte py-4">
+        <BodyMap counts={counts} width={286} label={`Carte du corps : ${rows.filter((r) => r.n).map((r) => `${r.m} ${label(r.n)}`).join(", ") || "rien"}.`} />
+      </div>
+      <span className="affiche text-2xl">{line}</span>
+      <div>
+        <div className="grid grid-cols-2 gap-x-5 gap-y-2.5">
           {rows.map((r) => (
             <div key={r.m} className="flex flex-col gap-0.5">
               <div className="flex justify-between gap-1.5 text-[13px]">
@@ -495,12 +499,11 @@ function Muscles() {
           ))}
         </div>
       </div>
-      <span className="affiche text-2xl">{line}</span>
       <span className="text-[13px] text-texte-2">
         Le trait : environ {WEEK_SETS} séries par semaine et par muscle, le repère pour prendre du muscle. Un muscle qui aide compte pour une demi-série.
       </span>
       {behind.length > 0 && (
-        <div className="flex flex-col gap-2 rounded-carte border border-bordure bg-surface-1 p-4">
+        <div className="flex flex-col gap-2 rounded-carte bg-surface-1 p-4">
           <h3 className="libelle m-0">À renforcer</h3>
           <div className="flex flex-wrap gap-2" role="group" aria-label="À renforcer">
             {behind.map((b) => (

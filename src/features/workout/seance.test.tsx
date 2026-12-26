@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it } from "vitest";
+import { warmMotions } from "@/api/motions";
 import { applyTime, setConditions } from "@/store/app";
 import { coachTiming } from "@/store/coach";
 import { useWorkoutUi } from "@/store/workout";
@@ -21,6 +22,9 @@ function enter() {
   act(() => applyTime("2026-11-09T19:32"));
   click("J'arrive à la salle");
 }
+
+// La liste des mouvements 3D, déjà là comme après la première question.
+beforeAll(warmMotions);
 
 describe("mode séance : régler en cours de route", () => {
   it("ajoute et retire une série ; le contenu et la saisie suivent", () => {
@@ -62,9 +66,28 @@ describe("mode séance : régler en cours de route", () => {
 
   it("dit que c'est la première fois quand rien n'a encore été saisi sur l'exercice", () => {
     enter();
-    click("Passer cet exercice");
-    expect(title()).toHaveTextContent("Rowing barre");
+    click("Remplacer");
+    click(/Développé incliné barre/);
     expect(screen.getByText(/Première fois sur cet exercice/)).toBeInTheDocument();
+  });
+
+  it("met chaque série en face de la dernière fois", () => {
+    enter();
+    const sets = within(screen.getByRole("group", { name: "Séries" }));
+    expect(sets.getByText("Mar. 3 nov.")).toBeInTheDocument();
+    const first = sets.getByRole("button", { name: /^Série 1, à faire/ });
+    expect(first).toHaveTextContent("10 × 60 kg");
+    expect(first).toHaveTextContent("8 × 62,5 kg");
+  });
+
+  it("la fiche s'ouvre pendant la séance sans rien pouvoir y changer", () => {
+    enter();
+    click(/^Fiche de Développé couché/);
+    const sheet = within(screen.getByRole("dialog", { name: "Développé couché" }));
+    expect(sheet.getByRole("group", { name: "Exercices qui font le même travail" })).toBeInTheDocument();
+    expect(sheet.queryByRole("button", { name: "Ajouter à une séance type" })).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Revenir à la séance" }));
+    expect(title()).toHaveTextContent("Développé couché");
   });
 
   it("affiche les disques par côté sur une barre, modifie une série seule et enchaîne un superset", () => {
@@ -107,7 +130,7 @@ describe("mode séance : le coach", () => {
     click("Explique cet exercice");
     expect(screen.getAllByText("Développé couché").some((el) => el.tagName === "STRONG")).toBe(true);
     expect(screen.getByText("Omoplates serrées, pieds au sol.")).toBeInTheDocument();
-    expect(screen.getByText(": pectoraux, triceps, épaules.", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText(": pectoraux, avant d'épaule, triceps.", { exact: false })).toBeInTheDocument();
   });
 });
 

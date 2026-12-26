@@ -1,15 +1,18 @@
 /* Couleurs nommées par rôle : un thème clair se fera en redéfinissant ces variables. */
 :root {
-  --fond: #0B0D0C;
-  --surface-1: #151917;
-  --surface-2: #1E2320;
-  --bordure: #2A302C;
-  --contour: #4A524C;
+  --fond: #0A0C0B;
+  --surface-1: #161A18;
+  --surface-2: #232926;
+  --bordure: #2C332F;
+  --contour: #4E5751;
   --texte: #F4F6F1;
-  --texte-2: #8E968F;
+  --texte-2: #9BA49D;
   --neutre: #8E968F;
   --accent: #B6FF2E;
   --sur-accent: #0B0D0C;
+  /* Vert d'eau, à côté de l'accent : le muscle qui aide pendant que l'autre travaille, et le temps de repos. */
+  --muscle-aide: #4FC3A1;
+  --repos: var(--muscle-aide);
   --tension: #FF6A2B;
   --echec: #FF4D4D;
   --hachure: #3A413C;

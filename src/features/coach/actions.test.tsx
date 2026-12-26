@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it } from "vitest";
+import { warmMotions } from "@/api/motions";
 import { useApp } from "@/store/app";
 import { actionContext, applyReply, coachTiming } from "@/store/coach";
 import { proposedPlan } from "@/store/planning";
@@ -17,6 +18,9 @@ const say = (text: string) => {
   fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
 };
 
+// La liste des mouvements 3D, déjà là comme après la première question.
+beforeAll(warmMotions);
+
 describe("le coach modifie une séance", () => {
   it("« Allège ma séance » : carte avant → après, et « Annuler » rétablit tout", () => {
     renderApp("/coach");
@@ -25,7 +29,7 @@ describe("le coach modifie une séance", () => {
     expect(monday().plan).toMatchObject({ accepted: true, source: "coach+" });
     expect(monday().plan!.items[1]).toMatchObject({ exerciseId: "rb", sets: 3 });
     expect(screen.getByText("Séance modifiée")).toBeInTheDocument();
-    expect(screen.getByText("4 × 8 · 50 kg → 3 × 8 · 50 kg")).toBeInTheDocument();
+    expect(screen.getByText("4 × 8 · 52,5 kg → 3 × 8 · 50 kg")).toBeInTheDocument();
     expect(lastCoach()).toMatchObject({ text: "Allégée : une série ou 10 % de moins partout. 19 h 30, tu y vas quand même ?" });
     fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
     expect(monday().plan).toBeUndefined();
@@ -84,7 +88,7 @@ describe("le coach modifie une séance", () => {
     expect(c.sessions![0]).toMatch(/^s-2026-11-09 \| lundi 2026-11-09 19 h 30 \| Prévue \| Haut du corps : dc 4 × 8 · /);
     expect(c.sessions).toHaveLength(3);
     expect(c.templates).toHaveLength(3);
-    expect(c.exercises![0]).toMatch(/^dc \| Développé couché \| Pectoraux \| Barre( \| objectif [^|]+)? \| conseil : /);
+    expect(c.exercises![0]).toMatch(/^dc \| Développé couché \| Pectoraux \| Barre \| dernière fois 4 × 10 à 60 kg \| objectif [^|]+ \| conseil : /);
     expect(c.program).toBe("0 lundi 19 h 30 ; 2 mercredi 19 h 30 ; 4 vendredi 19 h 30");
   });
 
@@ -181,7 +185,7 @@ describe("conversations à part", () => {
     const added = useApp.getState().thread.slice(before);
     expect(added.map((x) => x.kind)).toEqual(["me", "coach"]);
     // Sans IA, l'exercice nommé dans la question est expliqué avec son conseil.
-    expect(added[1]).toMatchObject({ kind: "coach", text: ["**Squat**", "- Pieds largeur d'épaules.", "- Les hanches descendent sous les genoux, dos gainé.", "- **Muscles** : quadriceps, fessiers, ischios."].join("\n") });
+    expect(added[1]).toMatchObject({ kind: "coach", text: ["**Squat**", "- Pieds largeur d'épaules.", "- Les hanches descendent sous les genoux, dos gainé.", "- **Muscles** : quadriceps, fessiers, adducteurs.", "- **Erreur courante** : les genoux rentrent vers l'intérieur. Pousse-les vers les petits orteils, à la descente comme à la montée."].join("\n") });
     expect(new Set(added.map((x) => x.conv)).size).toBe(1);
     expect(added[0]!.conv).toBeTruthy();
     expect(screen.queryByText("Lundi, 19 h 30. 4 reports sur tes 6 derniers lundis. Ce soir, tu y vas ou on en reparle ?")).not.toBeInTheDocument();
@@ -220,13 +224,17 @@ describe("le coach oublie une observation", () => {
 });
 
 describe("la bibliothèque envoyée au coach", () => {
-  it("tout y est, tes exercices et ceux dont tu parles d'abord, et la demande reste légère", () => {
+  it("tes exercices et ceux dont tu parles d'abord, puis les classiques, et la demande reste légère", () => {
     renderApp("/coach");
     act(() => useApp.setState((s) => ({ exercises: [...s.exercises, { ...s.exercises[0]!, id: "perso-9", name: "Tirage maison", own: true }] })));
     const c = actionContext("comment faire un hip thrust à la Smith ?");
     const ids = c.exercises!.map((l) => l.split(" | ")[0]!);
-    expect(ids).toHaveLength(useApp.getState().exercises.length);
     expect(ids.length).toBeLessThanOrEqual(400);
+    // Tous les classiques y sont ; les autres, seulement si la question les vise.
+    expect(useApp.getState().exercises.filter((e) => e.classic && !ids.includes(e.id))).toEqual([]);
+    expect(ids).not.toContain("suspension-row");
+    expect(actionContext("je peux faire quoi avec des sangles ?").exercises!.some((l) => l.startsWith("suspension-row |"))).toBe(true);
+    expect(actionContext("un étirement pour les hanches ?").exercises!.some((l) => l.startsWith("spiderman-stretch |"))).toBe(true);
     const mine = new Set(useApp.getState().templates.flatMap((t) => t.items.map((i) => i.exerciseId)));
     const head = ids.slice(0, mine.size + 4);
     for (const id of [...mine, "htsm", "perso-9"]) expect(head, id).toContain(id);

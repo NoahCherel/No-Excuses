@@ -112,7 +112,7 @@ export function Interpellation() {
     <main className="anim-in mx-auto flex min-h-dvh max-w-[430px] flex-col gap-4 px-5 pt-[max(54px,env(safe-area-inset-top))] pb-[max(34px,env(safe-area-inset-bottom))] lg:my-6 lg:min-h-0 lg:rounded-[24px] lg:border lg:border-bordure lg:pt-8">
       <div className="flex items-center justify-between">
         <span className="libelle">{when}</span>
-        <button type="button" aria-label="Fermer et rejoindre l'accueil" onClick={home} className="flex size-11 items-center justify-center rounded-full border border-contour">
+        <button type="button" aria-label="Fermer et rejoindre l'accueil" onClick={home} className="icone">
           <X size={20} aria-hidden="true" />
         </button>
       </div>

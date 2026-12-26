@@ -6,7 +6,7 @@ import { renderApp } from "@/test/render";
 
 afterEach(() => vi.unstubAllGlobals());
 const click = (name: string | RegExp) => fireEvent.click(screen.getAllByRole("button", { name })[0]!);
-const pictures = (el: ParentNode = document) => el.querySelectorAll("svg[viewBox='0 0 120 100']").length;
+const pictures = (el: ParentNode = document) => el.querySelectorAll("[data-exercise-image]").length;
 
 describe("bibliothèque : une longue liste, affichée par morceaux", () => {
   it("compte tout, n'en dessine que le début, et déroule la suite", () => {

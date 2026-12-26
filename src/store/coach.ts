@@ -1,10 +1,11 @@
 import { aiCoach } from "@/coach/ai";
+import { motionNow, motionsReady, warmMotions } from "@/api/motions";
 import { PROGRAMS } from "@/data/programs";
 import { healthSignal, MISSED_REPLIES, mentionsHealth, parseTopic, type Intent, type Suggestion } from "@/coach/intents";
 import { FEEL_WORD, R, type ReplyContext } from "@/coach/replies";
 import { parseActions, planActions, type CoachAction } from "@/domain/coachActions";
 import { threadOf, withoutConversation } from "@/domain/conversations";
-import { dose, estimatedDuration, exerciseNamed, exerciseOf, exercisesLabel, exercisesMentioned, kg, withLoad } from "@/domain/content";
+import { dose, estimatedDuration, exerciseNamed, exerciseOf, exercisesLabel, exercisesMentioned, kg, shortList, withLoad } from "@/domain/content";
 import { currentSession } from "@/domain/today";
 import { addDays, addMinutes, instant, instantDate, instantTime, minutesBetween, weekday } from "@/domain/dates";
 import { excusedReview, excuseEntries } from "@/domain/excuses";
@@ -247,8 +248,10 @@ function askCoach(text: string) {
   if (aiCoach && cond.ia && !cond.offline && !cond.limit) {
     const s = get();
     set({ typing: true });
-    aiCoach
-      .reply({
+    // Une question sur un exercice part avec ses articulations et ses erreurs fréquentes : on attend la liste, une seule fois.
+    const ready = motionsReady() || !exercisesMentioned(text, s.exercises).length ? null : warmMotions().catch(() => {});
+    const ask = () =>
+      aiCoach!.reply({
         message: text,
         context: R.status(replyContext()),
         personality: s.coach.personality,
@@ -262,7 +265,8 @@ function askCoach(text: string) {
         aside: !!s.conv && !s.conv.startsWith("w-"),
         history: aiHistory(threadOf(s.thread, s.conv)),
         ...actionContext(text),
-      })
+      });
+    (ready ? ready.then(ask) : ask())
       .then(applyReply)
       .catch(() => runIntent(intent));
     return;
@@ -284,6 +288,14 @@ const aid = (e: { assisted?: boolean }) => (e.assisted ? " | sa charge est une a
 function progressText(e: Exercise, it: PlanItem | undefined, history: History) {
   const stalled = stallOf(e, it, history);
   return `${it?.goal && it.why ? ` | objectif ${goalText(e, it)} (${it.why})` : ""}${stalled ? ` | stagne depuis ${stalled} séances` : ""}`;
+}
+
+/** Ce que montre la démonstration 3D : de quoi expliquer un exercice sans inventer. */
+function motionText(e: Exercise) {
+  const m = motionNow(e.motion);
+  if (!m) return "";
+  const joints = m.joints.slice(0, 4).map((j) => `${j.name.toLowerCase()} ${j.degrees}°`);
+  return `${joints.length ? ` | articulations : ${joints.join(", ")}` : ""}${m.mistakes.length ? ` | erreurs fréquentes : ${m.mistakes.map((x) => `${x.title.toLowerCase()} (${x.fix})`).join(" ; ")}` : ""}`;
 }
 
 /** Texte écrit par la personne (nom de séance, objectif, engagement) : remplacé s'il parle de santé. */
@@ -309,7 +321,7 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "s
       return [ex.muscle, ...ex.secondary];
     }));
     const mentioned = new Set(exercisesMentioned(messageText, s.exercises).map((e) => e.id));
-    const relevant = s.exercises.filter((e) => curIds.has(e.id) || mentioned.has(e.id) || curMuscles.has(e.muscle));
+    const relevant = s.exercises.filter((e) => curIds.has(e.id) || mentioned.has(e.id) || (curMuscles.has(e.muscle) && (e.classic || e.own)));
     return {
       today: `${DAY_LONG[weekday(day)]} ${day}, ${formatTime(instantTime(s.now))}`,
       sessions: [],
@@ -317,7 +329,7 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "s
       exercises: relevant.map((e) => {
         const last = lastPerf(s.sessions, s.exercises, e.id, playing.id);
         const detailed = curIds.has(e.id) || mentioned.has(e.id);
-        return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${aid(e)}${detailed && e.secondary.length ? ` | sec: ${e.secondary.join(", ")}` : ""}${last ? ` | dernière fois ${last.text}` : ""}${progressText(e, playing.plan!.items.find((i) => i.exerciseId === e.id), history)}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}`;
+        return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${aid(e)}${detailed && e.secondary.length ? ` | sec: ${e.secondary.join(", ")}` : ""}${last ? ` | dernière fois ${last.text}` : ""}${progressText(e, playing.plan!.items.find((i) => i.exerciseId === e.id), history)}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}${mentioned.has(e.id) || e.id === playing.plan!.items[f.index]?.exerciseId ? motionText(e) : ""}`;
       }),
     };
   }
@@ -353,7 +365,6 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "s
   ].join(" ");
   const mentioned = new Set(exercisesMentioned(recentText, s.exercises).map((e) => e.id));
   const mine = new Set([...s.templates.flatMap((t) => t.items), ...upcoming.flatMap((x) => proposedPlan(x)?.items ?? [])].map((i) => i.exerciseId));
-  const rank = (e: Exercise) => (mentioned.has(e.id) || mine.has(e.id) ? 0 : e.own ? 1 : 2);
   // L'objectif de la prochaine séance où l'exercice est prévu.
   const goals = new Map<string, PlanItem>();
   for (const x of upcoming) for (const i of canPlan(x.status, !!x.log) ? (proposedPlan(x)?.items ?? []) : []) if (i.goal && !goals.has(i.exerciseId)) goals.set(i.exerciseId, i);
@@ -378,11 +389,10 @@ export function actionContext(messageText = ""): Pick<CoachRequest, "today" | "s
       .join(" ; ") || undefined,
     templates: s.templates.map((t) => `${t.id} | ${safe(t.name, "Séance")} : ${itemsText(t.items)}`),
     programs: PROGRAMS.map((x) => `${x.id} | ${x.name} | ${x.days.join(", ")} séances par semaine | ${x.pitch}`),
-    // Ses exercices et ceux dont il parle d'abord, puis ceux qu'il a créés : si la liste devait être coupée, ce serait par la fin.
-    exercises: [...s.exercises].sort((a, b) => rank(a) - rank(b)).map((e) => {
+    exercises: shortList(s.exercises, new Set([...mentioned, ...mine]), recentText).map((e) => {
       const detailed = mine.has(e.id) || mentioned.has(e.id);
       const last = detailed ? lastPerf(s.sessions, s.exercises, e.id) : null;
-      return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${aid(e)}${last ? ` | dernière fois ${last.text}` : ""}${progressText(e, goals.get(e.id), history)}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}${detailed && e.secondary.length ? ` | sec : ${e.secondary.join(", ")}` : ""}${detailed && e.refKg ? ` | ref ${kg(e.refKg)}` : ""}`;
+      return `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}${aid(e)}${last ? ` | dernière fois ${last.text}` : ""}${progressText(e, goals.get(e.id), history)}${detailed && e.tip ? ` | conseil : ${e.tip}` : ""}${detailed && e.secondary.length ? ` | sec : ${e.secondary.join(", ")}` : ""}${detailed && e.refKg ? ` | ref ${kg(e.refKg)}` : ""}${mentioned.has(e.id) ? motionText(e) : ""}`;
     }),
   };
 }
@@ -855,7 +865,16 @@ export function runIntent(intent: Intent): void {
       const asked = intent === "explain" ? exerciseNamed(lastMine(), s.exercises) : null;
       if (!it && !asked) return coachSay(intent === "explain" ? R.explainNowhere : R.harderNowhere);
       const e = asked ?? exerciseOf(it!.exerciseId, libraryOf(s));
-      if (intent === "explain") return coachSay(R.explainHere(e.name, e.tip || "Mouvement contrôlé, amplitude complète.", [e.muscle, ...e.secondary].join(", ").toLowerCase()));
+      if (intent === "explain") {
+        const say = () => {
+          const m = motionNow(e.motion);
+          coachSay(R.explainHere(e.name, e.tip || "Mouvement contrôlé, amplitude complète.", m ? m.muscles.filter((x) => x.role !== "stabilise").map((x) => x.name.toLowerCase()) : [e.muscle, ...e.secondary].map((x) => x.toLowerCase()), m?.mistakes[0]));
+        };
+        // Les erreurs fréquentes viennent avec la démonstration 3D ; sans elle, le conseil suffit.
+        if (!e.motion || motionsReady()) return say();
+        void warmMotions().then(say, say);
+        return;
+      }
       if (!it) return coachSay(R.harderNowhere);
       const w = it.weightKg ?? 0;
       return applyReply({ text: "Un cran de plus sur les séries qui restent. Tu me dis.", actions: [w ? { type: "w_set", weightKg: harderLoad(e, w) } : { type: "w_set", reps: (it.reps ?? 10) + 2 }] });

@@ -2,7 +2,7 @@ import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import { brand } from "./src/config/brand.ts";
@@ -29,7 +29,21 @@ const manifest = () =>
     2,
   );
 
-export default defineConfig({
+/**
+ * Version des démonstrations 3D (`public/3d`) : le téléphone les garde d'une mise à jour de l'app à l'autre, et ne les
+ * recharge que si elles ont changé. Seul un build a besoin de la vraie.
+ */
+function mediaVersion() {
+  const dir = "public/3d";
+  const hash = createHash("sha256");
+  for (const f of (readdirSync(dir, { recursive: true }) as string[]).sort()) if (/\.(bin|webp)$/.test(f)) hash.update(f).update(readFileSync(path.join(dir, f)));
+  return hash.digest("hex").slice(0, 10);
+}
+
+export default defineConfig(({ command }) => {
+  const media = command === "build" ? mediaVersion() : "dev";
+  return {
+  define: { __MEDIA_VERSION__: JSON.stringify(media) },
   plugins: [
     react(),
     tailwindcss(),
@@ -60,8 +74,13 @@ export default defineConfig({
         const version = createHash("sha256").update(assets.join("\n")).digest("hex").slice(0, 12);
         const file = path.join(dir, "sw.js");
         const src = readFileSync(file, "utf8");
-        const out = src.replace('const VERSION = "dev";', `const VERSION = "${version}";`).replace("const ASSETS = [];", `const ASSETS = ${JSON.stringify(assets)};`);
-        if (out === src) throw new Error("sw.js : marqueurs VERSION / ASSETS introuvables");
+        const marks: [string, string][] = [
+          ['const VERSION = "dev";', `const VERSION = "${version}";`],
+          ['const MEDIA_VERSION = "dev";', `const MEDIA_VERSION = "${media}";`],
+          ["const ASSETS = [];", `const ASSETS = ${JSON.stringify(assets)};`],
+        ];
+        if (!marks.every(([a]) => src.includes(a))) throw new Error("sw.js : marqueurs VERSION / MEDIA_VERSION / ASSETS introuvables");
+        const out = marks.reduce((s, [a, b]) => s.replace(a, b), src);
         writeFileSync(file, out);
       },
     },
@@ -73,4 +92,5 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
     setupFiles: ["src/test/setup.ts"],
   },
+  };
 });

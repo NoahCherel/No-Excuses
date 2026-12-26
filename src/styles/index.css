@@ -15,6 +15,8 @@
   --color-neutre: var(--neutre);
   --color-accent: var(--accent);
   --color-sur-accent: var(--sur-accent);
+  --color-muscle-aide: var(--muscle-aide);
+  --color-repos: var(--repos);
   --color-tension: var(--tension);
   --color-echec: var(--echec);
   --color-hachure: var(--hachure);
@@ -84,26 +86,28 @@
   .btn:disabled { opacity: .35; cursor: not-allowed; }
   .btn-p { background: var(--accent); color: var(--sur-accent); min-height: 56px; font-size: 17px; font-weight: 700; }
   .btn-xl { min-height: 76px; font-size: 30px; }
-  .btn-s { border: 1px solid var(--contour); color: var(--texte); }
+  .btn-s { background: var(--surface-2); color: var(--texte); }
   .btn-t { color: var(--texte); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--contour); }
   .btn-d { background: var(--echec); color: var(--sur-accent); min-height: 56px; font-weight: 700; }
   .chip {
     display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px;
-    border-radius: 999px; border: 1px solid var(--contour); font-size: 15px; font-weight: 500;
-    transition: background var(--duree-courte) ease;
+    border-radius: 999px; background: var(--surface-2); font-size: 15px; font-weight: 600;
+    transition: background var(--duree-courte) ease, transform var(--duree-courte) ease;
   }
-  .chip[aria-pressed="true"], .chip.on { background: var(--texte); color: var(--fond); border-color: var(--texte); }
+  .chip[aria-pressed="true"], .chip.on { background: var(--texte); color: var(--fond); }
+  .chip:disabled { opacity: .4; cursor: not-allowed; }
   .opt {
     display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 56px; justify-content: center;
-    padding: 10px 14px; border-radius: var(--rayon-bouton); border: 1px solid var(--contour); text-align: left;
+    padding: 10px 14px; border-radius: var(--rayon-bouton); background: var(--surface-2); border: 1px solid transparent; text-align: left;
     transition: background var(--duree-courte) ease;
   }
-  .opt[aria-pressed="true"], .opt.on { border-color: var(--accent); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--accent); }
+  .opt[aria-pressed="true"], .opt.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
   .opt:active, .chip:active, .row:active { opacity: .75; }
   .field {
     width: 100%; min-height: 48px; border-radius: var(--rayon-bouton); border: 1px solid var(--contour);
     background: var(--fond); color: var(--texte); font: inherit; padding: 12px 14px;
   }
+  .field.affiche { font-family: var(--police-titre); font-weight: 900; }
   .field[aria-invalid="true"] { border-color: var(--echec); }
   .tg { position: relative; display: block; width: 52px; height: 32px; border-radius: 999px; background: var(--hachure); flex: none; transition: background var(--duree-courte) ease; }
   .tg::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--texte); transition: transform var(--duree-courte) ease; }
@@ -117,6 +121,26 @@
     .une-ligne { overflow-x: auto; margin: -3px -20px; padding: 3px 20px; scrollbar-width: none; }
     .une-ligne::-webkit-scrollbar { display: none; }
   }
+  /* Bouton rond ou carré à icône seule. */
+  .icone { display: flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: var(--rayon-bouton); background: var(--surface-2); transition: transform var(--duree-courte) ease; }
+  .icone:active { transform: scale(.94); }
+  .icone:disabled { opacity: .3; cursor: not-allowed; }
+  /* Réglage en tuile : icône, valeur dessous. */
+  .tuile { display: flex; min-width: 0; min-height: 64px; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px 2px; border-radius: var(--rayon-bouton); background: var(--surface-1); font-size: 12px; font-weight: 600; text-align: center; line-height: 1.15; }
+  .tuile[aria-pressed="true"] { background: var(--texte); color: var(--fond); }
+  .tuile:disabled { opacity: .35; cursor: not-allowed; }
+  .tuile:active { transform: scale(.97); }
+  ::selection { background: var(--accent); color: var(--sur-accent); }
+  input, textarea { caret-color: var(--accent); }
+  /* Deux à quatre onglets dans une même barre. */
+  .segments { display: flex; gap: 4px; padding: 4px; border-radius: var(--rayon-bouton); background: var(--surface-2); }
+  .segments > button { flex: 1 1 auto; min-height: 44px; padding: 0 8px; white-space: nowrap; border-radius: calc(var(--rayon-bouton) - 4px); text-align: center; font-size: 14px; font-weight: 600; color: var(--texte-2); transition: background var(--duree-courte) ease; }
+  .segments > button[aria-selected="true"], .segments > button[aria-pressed="true"] { background: var(--texte); color: var(--fond); }
+  .scene { background: radial-gradient(110% 85% at 50% 36%, var(--surface-2), var(--surface-1) 72%); }
+  /* Carte du corps : l'image grise, puis une couche de couleur par muscle, découpée par son masque ; les fibres restent visibles. */
+  .corps { position: relative; isolation: isolate; }
+  .corps > img { width: 100%; height: 100%; }
+  .corps > span { position: absolute; inset: 0; mix-blend-mode: multiply; mask-size: 100% 100%; -webkit-mask-size: 100% 100%; mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat; transition: opacity var(--duree) ease; }
   .hatch { background: repeating-linear-gradient(135deg, var(--hachure) 0 5px, transparent 5px 10px); }
   .contract { padding: 18px 16px; border-radius: 4px; border: 1px dashed var(--texte-2); }
   .signature { font-style: italic; font-weight: 600; font-size: 20px; color: var(--accent); transform: rotate(-4deg); }

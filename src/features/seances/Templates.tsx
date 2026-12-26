@@ -41,7 +41,7 @@ export function TemplatesList() {
             <button
               key={t.id}
               type="button"
-              className="row flex w-full items-center gap-3 rounded-carte border border-bordure bg-surface-1 p-4 text-left"
+              className="row flex w-full items-center gap-3 rounded-carte bg-surface-1 p-4 text-left"
               onClick={() => useSeancesUi.setState({ template: t.id })}
             >
               <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -85,7 +85,7 @@ function ProgramsSheet({ open, onClose }: { open: boolean; onClose: () => void }
         {list.map((p) => {
           const fits = !days || p.days.includes(days);
           return (
-            <div key={p.id} className="flex flex-col gap-2.5 rounded-carte border border-bordure bg-surface-1 p-4">
+            <div key={p.id} className="flex flex-col gap-2.5 rounded-carte bg-surface-1 p-4">
               <div className="flex items-start justify-between gap-2">
                 <span className="affiche text-[26px] leading-tight">{p.name}</span>
                 {p.id === best && <Badge icon={Check} label="Conseillé" tone="accent" small />}

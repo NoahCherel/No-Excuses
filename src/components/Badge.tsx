@@ -4,6 +4,14 @@ import { cn } from "@/lib/utils";
 
 export type Tone = StatusTone | "texte";
 
+const TONE_FILL: Record<Tone, string> = {
+  neutre: "bg-surface-2",
+  accent: "bg-accent/12",
+  tension: "bg-tension/14",
+  echec: "bg-echec/14",
+  texte: "bg-surface-2",
+};
+
 export const TONE_TEXT: Record<Tone, string> = {
   neutre: "text-neutre",
   accent: "text-accent",
@@ -29,8 +37,9 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 self-start rounded-full border border-current font-semibold whitespace-nowrap",
+        "inline-flex items-center gap-1.5 self-start rounded-full font-semibold whitespace-nowrap",
         small ? "h-6 px-2 text-xs" : "h-7 px-2.5 text-[13px]",
+        TONE_FILL[tone],
         TONE_TEXT[tone],
         className,
       )}

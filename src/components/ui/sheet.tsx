@@ -35,7 +35,7 @@ export function Sheet({
           <div aria-hidden="true" className="h-1 w-10 self-center rounded-sm bg-contour lg:hidden" />
           <div className="flex items-start justify-between gap-3">
             <Dialog.Title className="affiche m-0 mt-1.5 text-[28px]">{title}</Dialog.Title>
-            <Dialog.Close aria-label="Fermer" className="flex size-11 flex-none items-center justify-center rounded-full border border-contour">
+            <Dialog.Close aria-label="Fermer" className="icone">
               <X size={18} aria-hidden="true" />
             </Dialog.Close>
           </div>

@@ -13,6 +13,7 @@ import { tickReal, tickSecond, useApp } from "@/store/app";
 import { bootAccount, refreshAccount } from "@/store/account";
 import { useEntree } from "@/features/entree/state";
 import { Layout } from "./Layout";
+import { useWarmMedia } from "./warmMedia";
 import { BilanHebdo, Coach, Connexion, Historique, Installation, Interpellation, LockScreen, Onboarding, Parametres, preloadPages, Recap, Relances, Seances, SheetHost, Signature, Workout } from "./pages";
 import { BannerHost, ConfirmHost, ConfrontationHost, ToastHost } from "./Overlays";
 
@@ -91,6 +92,7 @@ function ScrollTop() {
 export function App() {
   const phase = useBoot();
   useClock();
+  useWarmMedia(phase === "ready");
   if (phase === "launch") {
     return (
       <div className="fixed inset-0 z-[55] flex items-center justify-center bg-fond">

@@ -26,6 +26,7 @@ import { fetchAiUsage } from "@/api/remote";
 import { DEMANDS, FREQUENCIES, labelOf, PAUSE_MOTIVES, PERSONALITIES, preview, SPORT_GOALS, TONES } from "@/coach/settings";
 import { Badge } from "@/components/Badge";
 import { Chips, Note, Options, Rows } from "@/components/Choices";
+import { bodyUrl, licencesUrl } from "@/components/exercise/3d/files";
 import { Contract } from "@/components/HoldToSign";
 import { Monogram } from "@/components/Monogram";
 import { Stepper } from "@/components/Stepper";
@@ -55,6 +56,7 @@ const SECTIONS: Record<string, string> = {
   confidentialite: "Confidentialité",
   ia: "Fournisseur d'IA",
   compte: "Compte",
+  licences: "Sources et licences",
 };
 
 /** Paramètres : régler le coach, les relances et ses données. Tout s'enregistre seul. */
@@ -96,6 +98,7 @@ export function Parametres() {
           {section === "confidentialite" && <Confidentialite />}
           {section === "ia" && <Ia />}
           {section === "compte" && <Compte />}
+          {section === "licences" && <Licences />}
         </>
       ) : cond.error ? (
         <div role="alert" className="flex flex-col gap-2.5 rounded-carte border border-echec bg-surface-1 p-4">
@@ -143,7 +146,7 @@ function Root() {
   return (
     <div className="flex flex-col gap-6">
       <h1 className="affiche m-0 text-[28px]">Paramètres</h1>
-      <Link to="/parametres/profil" className="row flex w-full items-center gap-3.5 rounded-carte border border-bordure bg-surface-1 p-4">
+      <Link to="/parametres/profil" className="row flex w-full items-center gap-3.5 rounded-carte bg-surface-1 p-4">
         <span className="affiche flex size-14 flex-none items-center justify-center rounded-bouton bg-accent text-[32px] text-sur-accent" aria-hidden="true">
           {s.profile.firstName.charAt(0).toUpperCase()}
         </span>
@@ -198,7 +201,12 @@ function Root() {
         <Row to="compte" icon={Mail} title="Compte" sub={s.profile.email} />
       </section>
       <DeleteButton />
-      <span className="text-center text-xs text-texte-2">{brand.name} · version {VERSION}</span>
+      <Link to="/parametres/licences" className="tbtn flex items-center self-center text-texte-2">
+        Sources et licences
+      </Link>
+      <span className="text-center text-xs text-texte-2">
+        {brand.name} · version {VERSION}
+      </span>
     </div>
   );
 }
@@ -298,6 +306,7 @@ function Profil() {
           </Button>
         )}
       </div>
+      <BodyChoice />
       <TextSetting
         id="salle"
         label="Salle"
@@ -307,7 +316,7 @@ function Profil() {
       />
       <div className="flex flex-col gap-2">
         <span className="libelle">Programme et durée</span>
-        <div className="flex flex-col gap-2.5 rounded-carte border border-bordure bg-surface-1 p-4">
+        <div className="flex flex-col gap-2.5 rounded-carte bg-surface-1 p-4">
           <span className="affiche text-[28px]">
             {s.program.length ? `${s.program.map((p) => DAY_SHORT[p.weekday]).join(" ")} · ${same ? formatTime(s.program[0]!.time) : "horaires variés"}` : "Aucun programme"}
           </span>
@@ -349,6 +358,44 @@ function usePreviewData() {
   const time = useApp((s) => s.program[0]?.time ?? "19:30");
   const { mondays } = useStats();
   return { time, mondays };
+}
+
+/** Le corps des démonstrations et de la carte des muscles. */
+function BodyChoice() {
+  const body = useApp((s) => s.coach.body ?? "homme");
+  return (
+    <div className="flex flex-col gap-2" role="group" aria-label="Corps des démonstrations">
+      <span className="libelle" aria-hidden="true">
+        Corps des démonstrations
+      </span>
+      <div className="grid grid-cols-2 gap-2">
+        {(["homme", "femme"] as const).map((b) => (
+          <button key={b} type="button" className="opt items-center gap-2 pt-3" aria-pressed={body === b} onClick={() => b !== body && saved((s) => ({ coach: { ...s.coach, body: b } }))}>
+            <img src={bodyUrl(b === "femme" ? "female" : "male", "base")} alt="" width={132} height={140} loading="lazy" />
+            <span className="font-semibold">{capitalize(b)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Licences() {
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => {
+    fetch(licencesUrl)
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+      .then(setText, () => setText(""));
+  }, []);
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="m-0">
+        Les démonstrations viennent de talktofit-3d-exercises, un projet libre (licence MIT). Les machines viennent de gym3d, libre aussi. 49 mouvements, les erreurs en français et les articulations ont été ajoutés ici.
+      </p>
+      <p className="m-0 text-texte-2">Les démonstrations montrent le geste. Elles ne remplacent ni un médecin ni un kiné.</p>
+      {text === null ? <span className="sk h-40" aria-label="Chargement" /> : <pre className="m-0 rounded-carte bg-surface-1 p-4 font-texte text-xs whitespace-pre-wrap text-texte-2">{text || "Le texte complet n'a pas pu se charger. Réessaie avec du réseau."}</pre>}
+    </div>
+  );
 }
 
 function CoachSection() {
@@ -533,7 +580,7 @@ function Notifications() {
   const testBody = preview(coach.personality, n.tone ?? coach.tone, sample);
   return (
     <div className="flex flex-col gap-6">
-      <div className="rounded-carte border border-bordure bg-surface-1 px-4 py-2">
+      <div className="rounded-carte bg-surface-1 px-4 py-2">
         <Toggle
           label="Relances du coach"
           sub={n.enabled ? "Je t'écris selon le scénario ci-dessous." : "Coupées. Tu ne recevras rien, même les jours de séance."}
@@ -756,7 +803,7 @@ function Verification() {
         onToggle={() => saved((s) => ({ verification: { ...s.verification, gps: !v.gps } }), v.gps ? "Présence GPS désactivée." : "Présence GPS activée.")}
       />
       {v.gps && (
-        <div className="flex flex-col gap-2.5 rounded-carte border border-bordure bg-surface-1 p-4">
+        <div className="flex flex-col gap-2.5 rounded-carte bg-surface-1 p-4">
           <span className="libelle">Position de ta salle · appareil uniquement</span>
           <span className="text-sm text-texte-2">
             {hasCoords ? `Position de ${gym} enregistrée sur cet appareil.` : `Enregistre la position quand tu es à ${gym} pour activer le rayon de 150 m.`}
