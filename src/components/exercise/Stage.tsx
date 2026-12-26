@@ -54,6 +54,7 @@ export function Stage({ motion, data, label, layer = "muscles", muscle = 0, angl
   const [playing, setPlaying] = useState(false);
   const key = `${motion} ${sex}`;
   const [blank, setBlank] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
 
   // Le moteur, une fois pour toutes : changer d'exercice ne le recrée pas.
   useEffect(() => {
@@ -91,6 +92,7 @@ export function Stage({ motion, data, label, layer = "muscles", muscle = 0, angl
   useEffect(() => {
     if (!player || !data) return;
     let on = true;
+    setState("attente");
     player.load(motion, sex, data.muscles.map((m) => m.share), data.joints.map((j) => j.id), data.side).then(
       (shown) => {
         if (!on || !shown) return;
@@ -105,7 +107,19 @@ export function Stage({ motion, data, label, layer = "muscles", muscle = 0, angl
     return () => {
       on = false;
     };
-  }, [player, data, motion, sex, key]);
+  }, [player, data, motion, sex, key, tries]);
+
+  // Le réseau revient : on réessaie tout seul.
+  const missing = !!player && state === "absent";
+  useEffect(() => {
+    if (!missing) return;
+    const again = () => {
+      setBlank(null);
+      setTries((n) => n + 1);
+    };
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [missing]);
 
   const on = ready === key;
   useEffect(() => {
@@ -153,7 +167,16 @@ export function Stage({ motion, data, label, layer = "muscles", muscle = 0, angl
         style={blank === key ? { visibility: "hidden" } : undefined}
         onError={() => setBlank(key)}
       />
-      {state !== "absent" && <canvas ref={canvas} role="img" aria-label={label} className={cn("absolute inset-0 h-full w-full transition-opacity duration-200", !on && "opacity-0")} />}
+      {/* Toujours là, même vide : le moteur garde ce canvas d'un exercice à l'autre. */}
+      {hasGL() && (
+        <canvas
+          ref={canvas}
+          role="img"
+          aria-label={label}
+          aria-hidden={state === "absent" || undefined}
+          className={cn("absolute inset-0 h-full w-full transition-opacity duration-200", !on && "opacity-0")}
+        />
+      )}
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
         {data?.joints.map((j) => (
           <span
@@ -185,7 +208,7 @@ export function Stage({ motion, data, label, layer = "muscles", muscle = 0, angl
         </div>
       )}
       {state === "absent" && hasGL() && (
-        <p role="status" className="absolute inset-x-3 top-3 m-0 text-center text-[13px] text-texte-2">
+        <p role="status" className="absolute top-2 left-1/2 m-0 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded-full bg-fond/85 px-3 py-1 text-center text-[13px] text-texte-2">
           Pas encore gardée sur le téléphone : il faut du réseau.
         </p>
       )}

@@ -61,7 +61,7 @@ export function Demo({ exercise }: { exercise: Exercise }) {
         fallback={<BodyMap main={exercise.muscle} secondary={exercise.secondary} width={210} bare />}
         controls={
           <div className="absolute right-2 bottom-2 flex gap-1.5">
-            <button type="button" className="h-11 rounded-full bg-fond/70 px-3.5 text-[13px] font-semibold" aria-pressed={slow} aria-label="Ralenti" onClick={() => setSlow(!slow)}>
+            <button type="button" className="h-11 min-w-11 rounded-full bg-fond/70 px-3.5 text-[13px] font-semibold" aria-pressed={slow} aria-label="Ralenti" onClick={() => setSlow(!slow)}>
               {slow ? "Ralenti" : "1×"}
             </button>
             <button

@@ -308,8 +308,9 @@ function MonthView() {
               aria-label={`${formatDate(date)}, ${its.length ? its.map(itemLabel).join(", ") : "aucune séance"}`}
               onClick={() => (its.length === 1 ? openFiche(its[0]!) : its.length ? openSheet({ kind: "jour", date }) : openSheet({ kind: "addDay", date }))}
               className={cn(
-                "flex h-14 flex-col items-center justify-center gap-[3px] rounded-[10px] border disabled:opacity-45 lg:h-20",
-                date === today ? "border-texte" : "border-bordure",
+                "flex h-14 flex-col items-center justify-center gap-[3px] rounded-[10px] disabled:opacity-45 lg:h-20",
+                its.length ? "bg-surface-2" : "text-texte-2",
+                date === today && "ring-2 ring-texte ring-inset",
               )}
             >
               <span className="text-sm font-semibold">{i + 1}</span>

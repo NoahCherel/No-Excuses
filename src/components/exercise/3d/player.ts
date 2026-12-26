@@ -36,7 +36,7 @@ export interface PlayerOptions {
   palette: Palette;
   /** Pas de lecture automatique ni de transition. */
   still?: boolean;
-  /** « Réduire les animations » : le mouvement attend qu'on le lance. */
+  /** « Réduire les animations » : le mouvement attend qu'on le lance, la caméra change de place d'un coup. */
   quiet?: boolean;
   onFrame?: (frame: number, frames: number) => void;
   onJoints?: (tags: JointTag[]) => void;
@@ -277,7 +277,7 @@ export class ExercisePlayer {
     this.mistake = mistake;
     this.wrong = !!mistake && wrong;
     const to = this.wrong ? mistake!.id : "good";
-    if (this.options.still) {
+    if (this.options.still || this.options.quiet) {
       this.change = null;
       this.weights = { [to]: 1 };
       this.draw();
@@ -546,7 +546,8 @@ export class ExercisePlayer {
   }
 
   private go(to: View) {
-    if (this.options.still) {
+    if (this.options.still || this.options.quiet) {
+      this.move = null;
       this.look(to);
       return this.render();
     }
