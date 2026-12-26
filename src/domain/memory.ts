@@ -17,7 +17,7 @@ export const sameFact = (a: string, b: string): boolean => flat(a) === flat(b);
 export function categoryOf(text: string): MemoryCategory {
   const t = flat(text);
   if (/\b(manqu\w+|excuses?|pretextes?|fatigue|flemme|motivation|manque de temps)\b/.test(t)) return "Excuses";
-  if (/\b(maison|domicile|materiel|travail\w*|boulot|horaires?|enfants?|seulement|uniquement|pas de|n a pas|ne peut|deplacements?)\b/.test(t)) return "Contraintes";
+  if (/\b(maison|domicile|chez (lui|elle|soi)|materiel|travail\w*|boulot|horaires?|enfants?|seulement|uniquement|pas de|n a pas|ne peut|deplacements?)\b/.test(t)) return "Contraintes";
   if (/\b(mieux|aime|prefere|marche|motive)\b/.test(t)) return "Ce qui marche";
   return "Habitudes";
 }

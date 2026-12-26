@@ -51,6 +51,7 @@ describe("ce qui entre en mémoire", () => {
   it("range une observation dans la bonne catégorie", () => {
     expect(categoryOf("Excuse la plus fréquente : la fatigue")).toBe("Excuses");
     expect(categoryOf("Pas de barre à la maison, seulement des haltères")).toBe("Contraintes");
+    expect(categoryOf("S'entraîne chez lui avec des haltères jusqu'au 20 novembre")).toBe("Contraintes");
     expect(categoryOf("Tient mieux quand le sac est prêt")).toBe("Ce qui marche");
     expect(categoryOf("Au printemps, court le dimanche")).toBe("Habitudes");
   });
