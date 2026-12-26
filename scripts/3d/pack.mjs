@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
+import { sculpt } from "./sculpt.mjs";
 
 const [src, ...only] = process.argv.slice(2);
 if (!src) throw new Error("Chemin du dépôt talktofit-3d-exercises manquant");
@@ -284,15 +285,17 @@ function packRig(name, points) {
       odd.push(k);
       shift.push(...d.map((x) => Math.round(x * 16384)));
     }
-    rest.push(...best.map((x) => Math.round(x * 16384)));
+    rest.push(...best);
   }
+  const weld = get("weld", Uint16Array);
+  const skin = sculpt(rest, get("indices", Uint16Array).map((i) => weld[i]), name.endsWith("-female") ? "female" : "male").map((x) => Math.round(x * 16384));
   return write(path.join(OUT, "rigs", `${name}.bin`), { joints: h.joints, points }, [
-    ["weld", "ids", get("weld", Uint16Array).length, bytes(delta(get("weld", Uint16Array)))],
+    ["weld", "ids", weld.length, bytes(delta(weld))],
     ["uv", "real", uv.length, bytes(series(Array.from(uv, (v) => v >> 4), 2, 1)), { c: 2, q: 4095, o: 1 }],
     ["indices", "ids", get("indices", Uint16Array).length, bytes(delta(get("indices", Uint16Array)))],
     ["spans", "ids", spans.length, bytes(delta(spans))],
     ["bones", "ids", bones.length, bytes(delta(bones))],
-    ["rest", "real", rest.length, bytes(series(rest, 3, 1)), { c: 3, q: 16384, o: 1 }],
+    ["rest", "real", skin.length, bytes(series(skin, 3, 1)), { c: 3, q: 16384, o: 1 }],
     ["weights", "real", weights.length, bytes(weights), { q: 4096, o: 0 }],
     ["odd", "ids", odd.length, bytes(delta(Uint16Array.from(odd)))],
     ["shift", "real", shift.length, bytes(shift), { q: 16384, o: 0 }],

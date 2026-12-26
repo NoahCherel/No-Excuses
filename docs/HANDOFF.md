@@ -18,7 +18,7 @@ Repères dans `Main.dc.html` : les constantes en tête du script (`ST`, `EXOS`, 
 ## 1. Stack et architecture
 
 - **Vite + React 18 + TypeScript strict**, Tailwind CSS, shadcn/ui, icônes `lucide-react`.
-- **PWA** : `manifest.webmanifest` (standalone, fond `#0B0D0C`, icône monogramme), service worker pour le push et le cache hors ligne.
+- **PWA** : `manifest.webmanifest` (standalone, fond `#060A13`, icône monogramme), service worker pour le push et le cache hors ligne.
 - **Routage** : React Router. Les écrans hors navigation (interpellation, mode séance, récapitulatif, bilan hebdomadaire, entrée) sont des routes plein écran sans barre.
 - **État** : un store léger (Zustand) découpé par domaine. Pas de logique métier dans les composants.
 - **Tests** : Vitest pour le domaine, Testing Library pour les parcours clés.
@@ -48,29 +48,29 @@ src/
 
 ## 2. Système visuel
 
-Repris le 26 décembre 2026 : les surfaces pleines remplacent les contours, sauf pour les champs à remplir et les cartes du coach qui attendent une réponse. Classes communes dans `styles/` : `.icone`, `.tuile`, `.segments` (barre d'onglets), `.corps` (carte du corps).
+Repris le 26 décembre 2026, palette **Cobalt** (choisie par l'utilisateur, à la place du vert de la maquette et du brief) : les surfaces pleines remplacent les contours, sauf pour les champs à remplir et les cartes du coach qui attendent une réponse. Classes communes dans `styles/` : `.icone`, `.tuile`, `.segments` (barre d'onglets), `.corps` (carte du corps).
 
 Thème sombre uniquement, couleurs nommées par rôle pour permettre un thème clair plus tard.
 
 | Rôle | Valeur | Usage |
 |---|---|---|
-| `--fond` | `#0A0C0B` | écran |
-| `--surface-1` | `#161A18` | cartes, feuilles |
-| `--surface-2` | `#232926` | boutons secondaires, tuiles, éléments surélevés |
-| `--bordure` | `#2C332F` | séparateurs 1 px |
-| `--contour` | `#4E5751` | contour des champs (la bordure seule ne tient pas 3:1) |
-| `--texte` | `#F4F6F1` | texte |
-| `--texte-2` | `#9BA49D` | texte secondaire (`--neutre`, `#8E968F`, pour les statuts neutres) |
-| `--accent` | `#B6FF2E` | action principale, réussite ; texte posé dessus en `#0B0D0C` |
-| `--muscle-aide`, `--repos` | `#4FC3A1` | muscle qui aide pendant que l'autre travaille, temps de repos |
-| `--tension` | `#FF6A2B` | relances, reports, à valider |
-| `--echec` | `#FF4D4D` | manquée, abandonnée, destructif |
+| `--fond` | `#090B10` | écran |
+| `--surface-1` | `#141821` | cartes, feuilles |
+| `--surface-2` | `#202633` | boutons secondaires, tuiles, éléments surélevés |
+| `--bordure` | `#2A3140` | séparateurs 1 px |
+| `--contour` | `#4B566B` | contour des champs (la bordure seule ne tient pas 3:1) |
+| `--texte` | `#F2F5FA` | texte |
+| `--texte-2` | `#9AA5B8` | texte secondaire (`--neutre`, `#8D97A9`, pour les statuts neutres) |
+| `--accent` | `#5B96FF` | action principale, réussite ; texte posé dessus en `#060A13` |
+| `--muscle-aide`, `--repos` | `#56CFB4` | muscle qui aide pendant que l'autre travaille, temps de repos |
+| `--tension` | `#FF9340` | relances, reports, à valider |
+| `--echec` | `#FF4F5C` | manquée, abandonnée, destructif |
 
 - **Titres et chiffres** : Big Shoulders (Google Fonts, famille « Big Shoulders », poids 900, majuscules, chiffres tabulaires). Réplique du coach 56 pt, réduite à 46, 40 puis 36 selon la longueur.
 - **Texte** : Geist 16 pt, légendes 13 pt, jamais sous 12.
 - **Rayons** : cartes 20, boutons 14, pastilles rondes. Cibles tactiles 44 pt minimum.
 - **Mouvement** : 150 à 250 ms, respecte `prefers-reduced-motion`. Aucun retour haptique.
-- **Monogramme** : un N suivi d'un point carré, noir sur vert pour l'icône, vert sur noir au lancement (SVG dans `Systeme.dc.html`).
+- **Monogramme** : un N suivi d'un point carré, sombre sur bleu pour l'icône, bleu sur fond sombre au lancement (`scripts/icons.mjs`, qui lit les tokens).
 
 ## 3. Les neuf statuts
 
@@ -79,10 +79,10 @@ Couleur, icône Lucide et libellé toujours ensemble, identiques partout.
 | Statut | Couleur | Lucide | Case de la semaine |
 |---|---|---|---|
 | Prévue | texte-2 | `Circle` | contour gris |
-| Confirmée | accent | `CircleCheck` | contour vert |
-| En cours | accent | `Timer` | contour vert pulsé |
+| Confirmée | accent | `CircleCheck` | contour bleu |
+| En cours | accent | `Timer` | contour bleu pulsé |
 | À valider | tension | `CircleHelp` | contour orange |
-| Terminée | accent | `Check` | pleine verte (remplissage animé) |
+| Terminée | accent | `Check` | pleine bleue (remplissage animé) |
 | Reportée | tension | `ArrowRight` | pointillés, « → mar. » |
 | Abandonnée | echec | `Ban` | pleine rouge |
 | Manquée | echec | `X` | pleine rouge |
@@ -97,7 +97,7 @@ Ces points s'écartent du brief ou le précisent. Ils priment sur le brief.
 **Navigation et accueil**
 - L'onglet « Planning » s'appelle **« Séances »** et contient quatre vues sur un seul niveau d'onglets : Semaine, Mois, Séances types, Exercices.
 - L'accueil montre, dans l'ordre : la réplique du coach et l'action du moment, l'assiduité et la série (visibles sans défiler), la semaine, les huit dernières semaines.
-- La couleur de « tension du jour » s'applique à la réplique du coach elle-même (vert → orange → vert).
+- La couleur de « tension du jour » s'applique à la réplique du coach elle-même (bleu → orange → bleu).
 - Sous l'heure, une ligne « Ce soir : Haut du corps · 6 exercices, proposée par le coach » ouvre le contenu de la séance.
 
 **Contenu des séances** (ajouté au brief, qui le mettait hors périmètre)

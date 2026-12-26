@@ -1,4 +1,4 @@
-/** Monogramme : un N suivi d'un point carré. `tile` : noir sur vert (icône) ; sinon vert sur noir (lancement). */
+/** Monogramme : un N suivi d'un point carré. `tile` : sombre sur bleu (icône) ; sinon bleu sur sombre (lancement). */
 export function Monogram({ size = 36, tile = true, label }: { size?: number; tile?: boolean; label?: string }) {
   return (
     <svg

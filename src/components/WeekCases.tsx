@@ -30,7 +30,7 @@ function caseStyle(s: Session) {
 }
 
 /**
- * La semaine en cases : chaque séance est une case physique. Une case tenue se remplit de vert,
+ * La semaine en cases : chaque séance est une case physique. Une case tenue se remplit de bleu,
  * avec une animation brève la première fois qu'elle passe en Terminée.
  */
 /** Sans `onOpen`, les cases ne se touchent pas : ce ne sont pas des boutons (bilan de la semaine). */

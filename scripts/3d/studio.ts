@@ -13,8 +13,8 @@ canvas.style.width = `${w}px`;
 canvas.style.height = `${h}px`;
 const views = q.get("mode") === "views";
 const palette = views
-  ? { main: "#ff00ff", help: "#808080", good: "#b6ff2e", bad: "#ff4d4d" }
-  : { main: q.get("main") ?? "#b6ff2e", help: q.get("help") ?? "#4fc3a1", good: "#b6ff2e", bad: "#ff4d4d" };
+  ? { main: "#ff00ff", help: "#808080", good: "#5b96ff", bad: "#ff4f5c" }
+  : { main: q.get("main") ?? "#5b96ff", help: q.get("help") ?? "#56cfb4", good: "#5b96ff", bad: "#ff4f5c" };
 const player = new ExercisePlayer(canvas, { palette, still: true });
 const say = (text: string) => fetch("/__log", { method: "POST", body: text });
 const save = async (file: string, c: HTMLCanvasElement, type: string, quality?: number) => {
@@ -168,7 +168,7 @@ try {
     const jobs = ids.flatMap((id) => sexes.map((sex) => [id, sex] as const));
     two.width = w * shots.length * across;
     two.height = h * Math.ceil(jobs.length / across);
-    ctx.fillStyle = "#1e2320";
+    ctx.fillStyle = "#141821";
     ctx.fillRect(0, 0, two.width, two.height);
     ctx.font = "12px sans-serif";
     for (const [n, [id, sex]] of jobs.entries()) {
@@ -183,16 +183,16 @@ try {
           else player.still(player.frames * t, fit);
           ctx.drawImage(canvas, x + i * w, y, w, h);
           if (sides) {
-            ctx.fillStyle = "#9ba49d";
+            ctx.fillStyle = "#9aa5b8";
             ctx.fillText(String(t), x + i * w + 4, y + h - 5);
           }
         });
       } catch (e) {
         await say(`${id} ${sex} : ${String(e)}`);
       }
-      ctx.fillStyle = "#f4f6f1";
+      ctx.fillStyle = "#f2f5fa";
       ctx.fillText(`${id}${sexes.length > 1 ? ` ${sex}` : ""}`, x + 4, y + 13);
-      ctx.strokeStyle = "#4a524c";
+      ctx.strokeStyle = "#4b566b";
       ctx.strokeRect(x, y, w * shots.length, h);
     }
     await save(q.get("out")!, two, "image/png");

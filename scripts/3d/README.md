@@ -9,6 +9,7 @@ atelier, à rouvrir pour ajouter ou corriger un mouvement.
 | --- | --- |
 | `no_excuses.py` | Les 55 mouvements écrits ici, et la pose de la carte du corps. Même langage que le dépôt d'origine. |
 | `pack.mjs` | Compresse mouvements, corps et matériel (160 Ko deviennent une quinzaine), mesure l'amplitude des articulations, écrit `motions.json`. |
+| `sculpt.mjs` | Retouche du corps, appelée par `pack.mjs` : bassin de mannequin (moins de volume, aucun détail), poitrine neutre. |
 | `render.mjs` | Ouvre le studio dans Chrome sans fenêtre : vignettes, meilleur côté de caméra, carte du corps, planches de contrôle. |
 | `studio.html`, `studio.ts` | La page que `render.mjs` photographie. Elle utilise le même lecteur que l'app. |
 | `points.json` | Position des articulations sur chaque corps. |
@@ -48,6 +49,8 @@ trompe, le comparer à l'œil (`sheet planche.png sides=-125,-75,0,75,125 across
 (`render.mjs`). La vignette est prise au moment où le corps est le plus loin de sa position de départ.
 
 Sans identifiant, `pack.mjs`, `views` et `thumbs` refont tout, et `sheet` met toute la bibliothèque en planches de 48. La carte du corps se refait avec `node scripts/3d/render.mjs body`.
+
+Après une retouche du corps (`sculpt.mjs`) : `node scripts/3d/pack.mjs ../talktofit corps` ne refait que les corps (aucun mouvement ne porte ce nom), puis `body` et `thumbs`. Après un changement de palette (`src/styles/tokens.css`) : `body`, `thumbs`, et `node scripts/icons.mjs`.
 
 ## Cache
 

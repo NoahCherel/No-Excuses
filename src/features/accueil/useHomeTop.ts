@@ -44,7 +44,7 @@ export interface HomeTop {
   badge: { icon: LucideIcon; label: string; tone: Tone };
   line: string;
   size: number;
-  /** Couleur de la réplique : la tension du jour (vert, orange quand une relance attend, vert dès la réponse). */
+  /** Couleur de la réplique : la tension du jour (accent, tension quand une relance attend, accent dès la réponse). */
   tone: Tone;
   figure: string;
   caption: string;

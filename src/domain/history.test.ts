@@ -44,7 +44,7 @@ describe("courbes", () => {
     expect(monthlyAttendance(sessions, weeks8).map((m) => m.month)).toEqual([8, 9, 10]);
   });
 
-  it("couleurs : 85 % et plus vert, 60 à 84 orange, sinon rouge", () => {
+  it("couleurs : 85 % et plus réussite, 60 à 84 orange, sinon rouge", () => {
     expect([rateTone(100), rateTone(83), rateTone(50)]).toEqual(["accent", "tension", "echec"]);
   });
 });

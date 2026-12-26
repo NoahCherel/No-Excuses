@@ -8,7 +8,7 @@
 735 exercices en 3D, hors ligne et sans IA s'il le faut. Un projet personnel, en français.
 
 [![CI](https://github.com/NoahCherel/No-Excuses/actions/workflows/ci.yml/badge.svg)](https://github.com/NoahCherel/No-Excuses/actions/workflows/ci.yml)
-[![Licence : MIT](https://img.shields.io/badge/licence-MIT-B6FF2E.svg)](LICENSE)
+[![Licence : MIT](https://img.shields.io/badge/licence-MIT-5B96FF.svg)](LICENSE)
 ![React 18](https://img.shields.io/badge/React-18-61dafb?logo=react&logoColor=white)
 ![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![Supabase](https://img.shields.io/badge/Supabase-Postgres-3FCF8E?logo=supabase&logoColor=white)
@@ -59,7 +59,7 @@ fais ce que tu as dit que tu ferais.
 
 <img src="docs/images/demonstrations.webp" alt="La fiche du squat en trois vues : les muscles qui travaillent, les articulations avec leurs angles, et l'erreur des genoux qui rentrent, en rouge" />
 
-- **Muscles** : en vert ce qui fait le travail, en vert d'eau ce qui aide. Un toucher en isole un.
+- **Muscles** : en bleu ce qui fait le travail, en turquoise ce qui aide. Un toucher en isole un.
 - **Articulations** : l'angle au moment même, et l'amplitude totale du mouvement.
 - **Erreurs** : le mauvais geste, puis le bon, vus du même endroit, avec la correction.
 - On tourne autour au doigt, on ralentit, on choisit un corps d'homme ou de femme.

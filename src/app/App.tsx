@@ -40,7 +40,7 @@ function useClock() {
   }, []);
 }
 
-/** Lancement : monogramme vert sur noir, puis chargement des données. */
+/** Lancement : monogramme bleu sur fond sombre, puis chargement des données. */
 function useBoot() {
   const [phase, setPhase] = useState<"launch" | "ready">("launch");
   useEffect(() => {

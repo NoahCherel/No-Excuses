@@ -2,7 +2,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { forwardRef, type ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
-/** Boutons du système : principal plein vert, secondaire contour, tertiaire texte, destructif rouge. */
+/** Boutons du système : principal plein bleu, secondaire contour, tertiaire texte, destructif rouge. */
 export const buttonVariants = cva("btn", {
   variants: {
     variant: { primary: "btn-p", secondary: "btn-s", tertiary: "btn-t", danger: "btn-d" },

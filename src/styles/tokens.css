@@ -1,21 +1,21 @@
-/* Couleurs nommées par rôle : un thème clair se fera en redéfinissant ces variables. */
+/* Palette Cobalt. Couleurs nommées par rôle : un thème clair se fera en redéfinissant ces variables. */
 :root {
-  --fond: #0A0C0B;
-  --surface-1: #161A18;
-  --surface-2: #232926;
-  --bordure: #2C332F;
-  --contour: #4E5751;
-  --texte: #F4F6F1;
-  --texte-2: #9BA49D;
-  --neutre: #8E968F;
-  --accent: #B6FF2E;
-  --sur-accent: #0B0D0C;
-  /* Vert d'eau, à côté de l'accent : le muscle qui aide pendant que l'autre travaille, et le temps de repos. */
-  --muscle-aide: #4FC3A1;
+  --fond: #090B10;
+  --surface-1: #141821;
+  --surface-2: #202633;
+  --bordure: #2A3140;
+  --contour: #4B566B;
+  --texte: #F2F5FA;
+  --texte-2: #9AA5B8;
+  --neutre: #8D97A9;
+  --accent: #5B96FF;
+  --sur-accent: #060A13;
+  /* Turquoise, à côté de l'accent : le muscle qui aide pendant que l'autre travaille, et le temps de repos. */
+  --muscle-aide: #56CFB4;
   --repos: var(--muscle-aide);
-  --tension: #FF6A2B;
-  --echec: #FF4D4D;
-  --hachure: #3A413C;
+  --tension: #FF9340;
+  --echec: #FF4F5C;
+  --hachure: #384153;
 
   --police-titre: "Big Shoulders Variable", "Big Shoulders", "Arial Narrow", Impact, sans-serif;
   --police-texte: "Geist Variable", "Geist", system-ui, -apple-system, sans-serif;
