@@ -7,7 +7,7 @@ import type { CalendarContext, Instant, IsoDate, Session, Weekday } from "./type
 const inRange = (date: IsoDate, from: IsoDate, to: IsoDate) =>
   daysBetween(from, date) >= 0 && daysBetween(date, to) >= 0;
 
-export interface AttendanceCount {
+interface AttendanceCount {
   held: number;
   failed: number;
   excused: number;
@@ -44,7 +44,7 @@ export function attendanceWindow(sessions: Session[], now: Instant, weeks: numbe
   return attendance(sessions, addDays(weekStart(today), -7 * weeks), today);
 }
 
-export interface AttendanceTrend {
+interface AttendanceTrend {
   recent: number | null;
   previous: number | null;
   /** Écart en points entre les pourcentages arrondis affichés. */
@@ -61,9 +61,9 @@ export function attendanceTrend(sessions: Session[], now: Instant, weeks = 4): A
   return { recent, previous, delta };
 }
 
-export type RegularityKey = "regulier" | "fragile" | "decrochage";
+type RegularityKey = "regulier" | "fragile" | "decrochage";
 
-export interface Regularity {
+interface Regularity {
   key: RegularityKey;
   label: "Régulier" | "Fragile" | "En décrochage";
 }
@@ -92,7 +92,7 @@ export function baseGoal(week: IsoDate, ctx: CalendarContext): number {
   return changes.at(-1)?.goal ?? ctx.program.length;
 }
 
-export interface WeekGoal {
+interface WeekGoal {
   goal: number;
   /** Semaine entièrement en pause : ne compte ni dans l'assiduité ni dans la série. */
   paused: boolean;
@@ -189,7 +189,7 @@ export function averagePerWeek(sessions: Session[], ctx: CalendarContext, now: I
   return counted ? held / counted : null;
 }
 
-export interface WeekdayHold {
+interface WeekdayHold {
   weekday: Weekday;
   held: number;
   total: number;

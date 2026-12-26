@@ -22,7 +22,7 @@ const hasGL = () => {
   }
 };
 
-export interface StageProps {
+interface StageProps {
   motion: string;
   data: Motion | null | undefined;
   /** Dit au lecteur d'écran ce qu'on voit. */

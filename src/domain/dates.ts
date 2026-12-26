@@ -3,7 +3,7 @@ import type { HourMinute, Instant, IsoDate, Weekday } from "./types";
 /** Calendrier sans fuseau : toutes les dates sont locales, comptées en jours et en minutes depuis l'époque. */
 
 const MS_PER_DAY = 86_400_000;
-export const MINUTES_PER_DAY = 1440;
+const MINUTES_PER_DAY = 1440;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -12,7 +12,7 @@ export function dayNumber(date: IsoDate): number {
   return Math.round(Date.UTC(y, m - 1, d) / MS_PER_DAY);
 }
 
-export function fromDayNumber(n: number): IsoDate {
+function fromDayNumber(n: number): IsoDate {
   const d = new Date(n * MS_PER_DAY);
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
@@ -70,7 +70,7 @@ export function toMinutes(at: Instant): number {
   return dayNumber(instantDate(at)) * MINUTES_PER_DAY + timeToMinutes(instantTime(at));
 }
 
-export function fromMinutes(total: number): Instant {
+function fromMinutes(total: number): Instant {
   const day = Math.floor(total / MINUTES_PER_DAY);
   return instant(fromDayNumber(day), minutesToTime(total - day * MINUTES_PER_DAY));
 }

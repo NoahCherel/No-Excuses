@@ -12,12 +12,12 @@ export const EXCUSE_REASONS: readonly ExcuseReason[] = [
 export const CONSTRAINT_MOTIVES: readonly ConstraintMotive[] = ["Maladie", "Blessure", "Déplacement", "Imprévu sérieux"];
 
 /** Les excusées sur 30 jours : les deux premières passent sans discussion. */
-export const EXCUSED_WINDOW_DAYS = 30;
-export const EXCUSED_FREE = 2;
+const EXCUSED_WINDOW_DAYS = 30;
+const EXCUSED_FREE = 2;
 
-export type ExcuseKind = "Reportée" | "Abandonnée" | "Manquée";
+type ExcuseKind = "Reportée" | "Abandonnée" | "Manquée";
 
-export interface ExcuseEntry {
+interface ExcuseEntry {
   reason: ExcuseReason;
   text?: string;
   date: IsoDate;
@@ -88,7 +88,7 @@ export function countOnWeekday(row: LockerRow, day: Weekday): number {
   return row.entries.filter((e) => weekday(e.date) === day).length;
 }
 
-export interface ExcusedReview {
+interface ExcusedReview {
   /** Rang de la nouvelle séance excusée sur 30 jours. */
   rank: number;
   /** À partir de la troisième, le coach demande des précisions et propose le mode pause. */

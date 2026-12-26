@@ -8,7 +8,7 @@ import type { Exercise, PlanItem, Session, SetLog } from "./types";
  * Le contenu (plan) et la saisie (log) restent toujours alignés : même nombre d'exercices, même nombre de séries.
  */
 
-export const MAX_SETS = 10;
+const MAX_SETS = 10;
 export const REST_CHOICES = [60, 90, 120, 180];
 
 type Playing = Session & { plan: NonNullable<Session["plan"]>; log: SetLog[][] };

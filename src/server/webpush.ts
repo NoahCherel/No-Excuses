@@ -34,7 +34,7 @@ async function hkdf(salt: Uint8Array, ikm: Uint8Array, info: Uint8Array, length:
   return new Uint8Array(bits);
 }
 
-export interface VapidKeys {
+interface VapidKeys {
   /** Clé publique non compressée (65 octets), en base64url. */
   publicKey: string;
   /** Clé privée (32 octets), en base64url. */
@@ -63,7 +63,7 @@ export async function vapidAuthorization(endpoint: string, k: VapidKeys, now = D
   return `vapid t=${unsigned}.${bytesToB64url(new Uint8Array(sig))}, k=${k.publicKey}`;
 }
 
-export interface PushTarget {
+interface PushTarget {
   endpoint: string;
   p256dh: string;
   auth: string;

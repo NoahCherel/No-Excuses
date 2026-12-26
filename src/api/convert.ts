@@ -24,7 +24,7 @@ export interface ProfileRow {
   verification: Snapshot["verification"] | null;
 }
 
-export interface Row<T> {
+interface Row<T> {
   user_id: string;
   id: string;
   data: T;

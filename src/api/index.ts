@@ -51,7 +51,7 @@ export interface Snapshot {
   firstDay?: boolean;
 }
 
-export interface AuthApi {
+interface AuthApi {
   sendCode(email: string): Promise<void>;
   verify(code: string, email: string): Promise<"ok" | "faux" | "expire">;
 }
@@ -95,4 +95,3 @@ export const authApi: AuthApi = demoMode
   : { sendCode: remote.sendCode, verify: (code, email) => remote.verifyCode(email, code) };
 
 export const aiUsage = { model: mock.aiProvider.model, used: mock.aiProvider.messagesUsed, limit: mock.aiProvider.messagesLimit };
-export const devices = mock.devices;

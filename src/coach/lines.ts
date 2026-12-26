@@ -10,12 +10,12 @@ import type { ConstraintMotive, Exercise, Instant, IsoDate, ReminderKey, Session
  * avec ou sans IA. Voix : phrases courtes, chiffres réels, quatre phrases au plus, une question ou une échéance.
  */
 
-export const ORDINAL = ["", "Premier", "Deuxième", "Troisième", "Quatrième", "Cinquième", "Sixième"] as const;
+const ORDINAL = ["", "Premier", "Deuxième", "Troisième", "Quatrième", "Cinquième", "Sixième"] as const;
 export const ordinal = (n: number) => ORDINAL[Math.max(1, Math.min(n, 6))]!;
 
 const dayName = (s: Pick<Session, "date">) => DAY_LONG[weekday(s.date)];
 
-export interface Notification {
+interface Notification {
   title: string;
   body: string;
 }
@@ -121,7 +121,7 @@ export function recordLine(e: Pick<Exercise, "name" | "assisted">, weightKg: num
 
 /* ---------- Accueil : réplique du haut, selon la situation ---------- */
 
-export interface WeekdayStat {
+interface WeekdayStat {
   reported: number;
   total: number;
 }
@@ -158,7 +158,7 @@ export function doneLine(s: Session, held: number, goal: number): string {
 }
 
 /** « Quatre semaines tenues. Ce n'est plus un coup de chance. » */
-export const WEEKS_WORD = ["Zéro", "Une", "Deux", "Trois", "Quatre", "Cinq", "Six", "Sept", "Huit", "Neuf", "Dix"] as const;
+const WEEKS_WORD = ["Zéro", "Une", "Deux", "Trois", "Quatre", "Cinq", "Six", "Sept", "Huit", "Neuf", "Dix"] as const;
 export const weeksWord = (n: number) => (n <= 10 ? WEEKS_WORD[n]! : String(n));
 
 export function goalReachedLine(held: number, goal: number, streak: number): string {

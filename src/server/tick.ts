@@ -38,7 +38,7 @@ export interface TickInput {
   streak?: number;
 }
 
-export interface Push {
+interface Push {
   sessionId: string;
   key: string;
   title: string;
@@ -46,7 +46,7 @@ export interface Push {
   url: string;
 }
 
-export interface TickResult {
+interface TickResult {
   updates: Session[];
   thread: ThreadItem[];
   pushes: Push[];

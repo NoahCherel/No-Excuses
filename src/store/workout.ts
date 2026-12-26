@@ -19,7 +19,7 @@ export { canPlan };
 const get = () => useApp.getState();
 const set = useApp.setState;
 
-export const REST_SECONDS = 90;
+const REST_SECONDS = 90;
 
 const REST_KEY = "ne-repos";
 function savedRest(): Record<string, number> {
@@ -108,7 +108,7 @@ export function prepareWorkout(id: string): boolean {
   return true;
 }
 
-export function setLog(id: string, log: SetLog[][]) {
+function setLog(id: string, log: SetLog[][]) {
   set((st) => ({ sessions: st.sessions.map((x) => (x.id === id ? { ...x, log } : x)) }));
 }
 

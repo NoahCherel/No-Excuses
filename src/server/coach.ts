@@ -338,7 +338,7 @@ const noNoise = (text: string) => text.replace(/^\s*\[[^\]\n]{3,20}\]\s*/, "").r
 const SHORT = /(?:^|[\s(«'’])(?:lun|mar|mer|jeu|ven|sam|dim|janv|févr|avr|juil|sept|oct|nov|déc|env|ex|max|min|réps?|séc?|cf)\.$/i;
 
 /** Les phrases d'un texte. « le mer. 11 nov., à 19 h » n'en fait qu'une. */
-export function sentencesOf(flat: string): string[] {
+function sentencesOf(flat: string): string[] {
   const out: string[] = [];
   let start = 0;
   for (const m of flat.matchAll(/[.?!…]+(?=\s|$)/g)) {

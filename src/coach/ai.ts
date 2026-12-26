@@ -6,7 +6,7 @@ import type { CoachReply, CoachRequest } from "@/server/coach";
  * Adaptateur IA du coach : la fonction serveur `coach` appelle NanoGPT (GLM) avec la clé, qui ne quitte
  * jamais le serveur. Elle renvoie un texte et des actions proposées, validées ensuite dans l'app. En démo, ou si l'appel échoue ou tarde, ce sont les répliques de secours (coach/replies.ts).
  */
-export interface AiCoach {
+interface AiCoach {
   reply(input: CoachRequest): Promise<CoachReply>;
 }
 
@@ -41,5 +41,3 @@ export const aiCoach: AiCoach | null = devCoach
         },
       }
     : null;
-
-export type { CoachRequest };

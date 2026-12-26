@@ -10,7 +10,7 @@ import type { CalendarContext, Instant, IsoDate, Session, SessionStatus, Weekday
 
 export type Period = "4" | "8" | "6m" | "all";
 
-export interface HistoryWeek extends WeekSummary {
+interface HistoryWeek extends WeekSummary {
   label: string;
   paused: boolean;
 }
@@ -41,7 +41,7 @@ export function recapWeek(today: IsoDate, signupDate: IsoDate): IsoDate {
   return weekday(today) === 6 || before < weekStart(signupDate) ? current : before;
 }
 
-export interface RecapWeek {
+interface RecapWeek {
   weekStart: IsoDate;
   label: string;
   /** Objectif atteint, manqué, encore jouable ce dimanche, ou rien à juger (pause, tout excusé). */
@@ -59,7 +59,7 @@ export function recapStreak(sessions: Session[], ctx: CalendarContext, now: Inst
     });
 }
 
-export interface Kpis {
+interface Kpis {
   planned: number;
   held: number;
   missed: number;

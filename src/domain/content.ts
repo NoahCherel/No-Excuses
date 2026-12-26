@@ -9,7 +9,7 @@ export const MUSCLES: Muscle[] = ["Pectoraux", "Dos", "Trapèzes", "Lombaires", 
 export const SMALL_MUSCLES: Muscle[] = ["Trapèzes", "Lombaires", "Avant-bras", "Adducteurs"];
 export const EQUIPMENTS: Exercise["equipment"][] = ["Barre", "Haltères", "Machine", "Poulie", "Kettlebell", "Élastique", "Sangles", "Poids du corps", "Cardio"];
 /** Familles de mouvement, dans l'ordre des filtres. */
-export const MOVEMENTS: Movement[] = ["Pousser", "Pousser en haut", "Tirer", "Tirer d'en haut", "Squat", "Fente", "Charnière", "Isolation", "Gainage", "Rotation", "Porter", "Explosif", "Mobilité", "Cardio"];
+const MOVEMENTS: Movement[] = ["Pousser", "Pousser en haut", "Tirer", "Tirer d'en haut", "Squat", "Fente", "Charnière", "Isolation", "Gainage", "Rotation", "Porter", "Explosif", "Mobilité", "Cardio"];
 
 /** « 62,5 kg », « 61,25 kg » : au quart de kilo, comme les plus petits disques. */
 export function kg(w: number): string {
@@ -91,9 +91,9 @@ export function defaultItem(e: Exercise): PlanItem {
   return { exerciseId: e.id, sets: 3, reps: 10, weightKg: OWN_LOAD.includes(e.equipment) ? (e.refKg ?? 0) : 20 };
 }
 
-export type PlanSource = NonNullable<SessionPlan["source"]>;
+type PlanSource = NonNullable<SessionPlan["source"]>;
 
-export interface ProposedPlan extends SessionPlan {
+interface ProposedPlan extends SessionPlan {
   source: PlanSource;
 }
 
@@ -179,7 +179,7 @@ export function goalReached(e: Exercise, it: PlanItem, log: SetLog[]): boolean {
   return ok.length >= g.sets;
 }
 
-export interface Recap {
+interface Recap {
   name: string;
   done: number;
   total: number;

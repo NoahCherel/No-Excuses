@@ -17,7 +17,7 @@ export interface Conversation {
   count: number;
 }
 
-export const MAIN_TITLE = "Suivi";
+const MAIN_TITLE = "Suivi";
 
 /** Conversation ouverte depuis le mode séance : une par séance. */
 export const workoutConv = (sessionId: string) => `w-${sessionId}`;

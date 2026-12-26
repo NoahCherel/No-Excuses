@@ -19,7 +19,7 @@ export function inQuietHours(time: HourMinute, from: HourMinute, to: HourMinute)
   return a < b ? t >= a && t < b : t >= a || t < b;
 }
 
-export interface SendContext {
+interface SendContext {
   settings: NotificationSettings;
   paused: boolean;
   /** Durée habituelle d'une séance : elle fixe l'heure où une séance sans réponse passe manquée. */
@@ -88,7 +88,7 @@ export function reminderWhen(s: Session, settings: NotificationSettings): string
   return reminderSilenced(s, settings) && canSendAt(eve, { settings, paused: false }) ? "la veille à 20 h" : null;
 }
 
-export interface EveReminder {
+interface EveReminder {
   session: Session;
   /** Son rappel du jour même ne partira pas : la veille le remplace. */
   silenced: boolean;
@@ -116,7 +116,7 @@ export function eveReminder(
   return null;
 }
 
-export interface SentReminder {
+interface SentReminder {
   key: ReminderKey;
   at: Instant;
 }
@@ -148,7 +148,7 @@ export function sentReminders(s: Session, now: Instant, ctx: SendContext): SentR
   return out.slice(0, ctx.settings.maxPerDay);
 }
 
-export type Intensity = NotificationSettings["intensity"] | "perso";
+type Intensity = NotificationSettings["intensity"] | "perso";
 
 const INTENSITY: Record<NotificationSettings["intensity"], ReminderKey[]> = {
   legere: ["rappel", "bilan"],

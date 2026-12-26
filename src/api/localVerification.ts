@@ -105,7 +105,7 @@ export async function deleteLocalPhoto(sessionId: string): Promise<void> {
 }
 
 /** Supprime toutes les vignettes expirées (> 30 jours) stockées localement. */
-export async function pruneExpiredLocalPhotos(): Promise<void> {
+async function pruneExpiredLocalPhotos(): Promise<void> {
   const db = await openPhotoDb();
   if (!db) return;
   const now = Date.now();

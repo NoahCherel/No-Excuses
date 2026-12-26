@@ -3,15 +3,15 @@ import { sessionStart, transition, type TransitionError } from "./transitions";
 import type { Demand, ExcuseReason, HourMinute, Instant, IsoDate, Session, Weekday } from "./types";
 
 /** Déplacer plus de 24 h avant l'heure est une simple modification ; à moins de 24 h, c'est un report. */
-export const MOVE_NOTICE_MIN = 1440;
+const MOVE_NOTICE_MIN = 1440;
 /** Une même séance se reporte 2 fois au maximum. */
-export const MAX_REPORTS = 2;
+const MAX_REPORTS = 2;
 /** La nouvelle date doit tomber dans les 7 jours. */
 export const REPORT_WINDOW_DAYS = 7;
 /** Fenêtre de comptage des reports pour la confrontation. */
-export const CONFRONTATION_WINDOW_DAYS = 14;
+const CONFRONTATION_WINDOW_DAYS = 14;
 
-export type ChangeKind = "deplacement" | "report";
+type ChangeKind = "deplacement" | "report";
 
 export function changeKind(s: Session, now: Instant): ChangeKind {
   return minutesBetween(now, sessionStart(s)) > MOVE_NOTICE_MIN ? "deplacement" : "report";
@@ -27,10 +27,10 @@ export interface ReportRequest {
   reasonText?: string;
 }
 
-export type ReportError = "max_atteint" | "date_passee" | "hors_delai" | TransitionError;
-export type ReportWarning = "jour_occupe";
+type ReportError = "max_atteint" | "date_passee" | "hors_delai" | TransitionError;
+type ReportWarning = "jour_occupe";
 
-export interface ReportCheck {
+interface ReportCheck {
   errors: ReportError[];
   warnings: ReportWarning[];
 }
@@ -52,7 +52,7 @@ export function checkReport(s: Session, req: ReportRequest, now: Instant, sessio
   return { errors, warnings };
 }
 
-export type ReportResult =
+type ReportResult =
   | { ok: true; trace: Session; created: Session }
   | { ok: false; errors: ReportError[] };
 
@@ -137,7 +137,7 @@ export function reportsInWindow(sessions: Session[], now: Instant, days = CONFRO
   }).length;
 }
 
-export interface Confrontation {
+interface Confrontation {
   /** Rang du report en cours dans la fenêtre : 2 pour « Deuxième report en 14 jours ». */
   rank: number;
   needed: boolean;

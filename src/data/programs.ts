@@ -7,7 +7,7 @@ import { exercises } from "./library";
  * Ce ne sont pas des données fictives : le catalogue vaut pour tous les comptes.
  */
 
-export interface Program {
+interface Program {
   id: string;
   name: string;
   /** Une phrase : pour qui, et pourquoi. */

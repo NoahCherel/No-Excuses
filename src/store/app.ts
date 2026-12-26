@@ -36,10 +36,8 @@ import type {
   ProgramDay,
   ReminderKey,
   Session,
-  SessionStatus,
   Template,
-  ThreadItem,
-} from "@/domain/types";
+  ThreadItem } from "@/domain/types";
 
 /** État de l'app. La logique métier vient de domain/ ; ce store orchestre et garde l'état local. */
 
@@ -255,7 +253,6 @@ const set = useApp.setState;
 
 /* ---------- Lecture ---------- */
 
-export const today = (s: Pick<AppState, "now"> = get()) => instantDate(s.now);
 export const timing = (s: Pick<AppState, "profile"> = get()) => ({ durationMin: s.profile.durationMin });
 export const sessionById = (id: string, s: Pick<AppState, "sessions"> = get()) => s.sessions.find((x) => x.id === id) ?? null;
 export const calendarOf = (s: Pick<AppState, "profile" | "program" | "goals" | "pauses"> = get()) => ({
@@ -290,7 +287,7 @@ export function snapshotUndo(): Undo {
   return { sessions: s.sessions, program: s.program, pause: s.pause, pauses: s.pauses, durationMin: s.profile.durationMin };
 }
 
-export type AppPatch = Partial<AppState> | ((s: AppState) => Partial<AppState>);
+type AppPatch = Partial<AppState> | ((s: AppState) => Partial<AppState>);
 
 export function commit(patch: AppPatch, message: string, before: Undo) {
   clearTimeout(toastTimer);
@@ -446,7 +443,7 @@ export function markNotDone(id: string) {
   apply(id, { type: "declarer_non_faite" }, "Notée comme manquée.");
 }
 
-export interface BilanInput {
+interface BilanInput {
   durationMin: number;
   feel?: Feel;
   note?: string;
@@ -727,5 +724,3 @@ export function closeSheet() {
 export function askConfirm(c: ConfirmDialog) {
   set({ confirm: c });
 }
-
-export type { SessionStatus, Feel };

@@ -91,7 +91,6 @@ export const notificationSettings: NotificationSettings = {
 
 export const verification = { photo: false, gps: false, photoRetentionDays: 30 } as const;
 
-export const devices = [{ id: "d1", name: `iPhone de ${user.firstName}`, receives: true }] as const;
 
 export const aiProvider = {
   status: "connecte" as "connecte" | "degrade" | "indisponible",

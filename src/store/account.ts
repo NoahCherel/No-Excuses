@@ -15,7 +15,7 @@ import { pushSupported, subscribePush, unsubscribePush } from "@/api/push";
  * En dehors de la démo, l'app s'ouvre sur la copie locale du compte, se met à jour depuis Supabase,
  * et y renvoie chaque changement.
  */
-export type AccountState = "demo" | "anonyme" | "onboarding" | "ok";
+type AccountState = "demo" | "anonyme" | "onboarding" | "ok";
 
 /** Déconnexion ou suppression voulue : la fin de session qui suit n'est pas une expiration. */
 let leaving = false;

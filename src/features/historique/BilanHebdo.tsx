@@ -19,7 +19,7 @@ import { weeksWord } from "@/coach/lines";
 import { Sticks } from "../coach/Coach";
 
 /** Verdict du coach sur une semaine, en une phrase. `slipped` : le jour reporté, et s'il l'est souvent. */
-export function weeklyVerdict(held: number, goal: number, slipped: { day: string; again: boolean } | null): string {
+function weeklyVerdict(held: number, goal: number, slipped: { day: string; again: boolean } | null): string {
   if (!goal) return held ? `${held} sans objectif. Rien ne t'y obligeait. Cette semaine, on repart comme prévu ?` : "Rien à juger cette semaine-là. Cette semaine, on repart comme prévu ?";
   if (held < goal) return `${held} sur ${goal}. Ce qui a manqué, tu le sais. Lequel tu tiens d'abord cette semaine ?`;
   if (!slipped) return `${held} sur ${goal}. Rien à redire. Cette semaine, même chose ?`;

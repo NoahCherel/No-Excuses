@@ -384,7 +384,7 @@ export function FeelPicker({ value, onChange, label = "Ressenti sur 5" }: { valu
 }
 
 /** Lignes de la fiche d'une séance (date, heure, statut, preuve, reports, raisons). */
-export function ficheRows(s: Session, all: Session[], gym: string): { k: string; v: string }[] {
+function ficheRows(s: Session, all: Session[], gym: string): { k: string; v: string }[] {
   const rows: { k: string; v: string }[] = [];
   const origin = s.reportedFrom ? all.find((x) => x.id === s.reportedFrom) : null;
   if (s.status === "terminee") {

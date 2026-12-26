@@ -13,7 +13,7 @@ import { mockSnapshot } from "@/api";
 import { initialConditions, newId, toast, useApp } from "@/store/app";
 
 /** Réponses de l'entrée : onboarding en sept étapes, puis signature. */
-export interface Onboarding {
+interface Onboarding {
   email: string;
   firstName: string;
   goal: string | null;
@@ -55,7 +55,7 @@ export const engagementOf = (o: Onboarding) => commitmentText(o.days.length, o.e
 export const timeOf = (o: Onboarding, d: Weekday) => (o.sameTime || o.times[d] == null ? o.time : o.times[d]!);
 
 /** Le premier jour : lundi 2 mars 2026 dans la démo ; aujourd'hui sur un vrai compte. */
-export const SIGNUP = "2026-03-02";
+const SIGNUP = "2026-03-02";
 const signupInstant = () => (demoMode ? instant(SIGNUP, "10:00") : localInstant());
 export const signupDate = () => signupInstant().slice(0, 10);
 

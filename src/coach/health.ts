@@ -3,7 +3,7 @@
  * Règle du projet : ces textes ne partent jamais à l'IA, ni comme message, ni dans l'historique, la mémoire ou les notes.
  * En cas de doute, le texte est retenu et le coach demande. Mieux vaut une question de trop qu'une douleur envoyée.
  */
-export type HealthSignal = "urgent" | "sick" | "hurt" | "distress" | "unsure";
+type HealthSignal = "urgent" | "sick" | "hurt" | "distress" | "unsure";
 
 const plain = (t: string) =>
   t

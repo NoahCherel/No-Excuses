@@ -9,7 +9,7 @@ import type { CalendarContext, Instant, IsoDate, Session } from "./types";
  * La semaine en cours n'entre dans la série que lorsqu'elle est atteinte.
  */
 
-export interface Streak {
+interface Streak {
   weeks: number;
   /** Lundi de la première semaine. */
   from: IsoDate | null;
@@ -61,7 +61,7 @@ export function bestStreak(sessions: Session[], ctx: CalendarContext, now: Insta
   return best;
 }
 
-export interface Consecutive {
+interface Consecutive {
   count: number;
   /** Date de la première séance de la suite. */
   since: IsoDate | null;

@@ -74,7 +74,7 @@ export type CoachAction =
   | { type: "w_skip" }
   | { type: "w_rest"; seconds: number };
 
-export const MAX_ACTIONS = 20;
+const MAX_ACTIONS = 20;
 const MAX_ITEMS = 12;
 const TYPES = [
   "set_item",
@@ -135,7 +135,7 @@ export const COACH_INTENTS = ["go", "report", "confirm_report", "nope", "arrive"
 export type CoachIntent = (typeof COACH_INTENTS)[number];
 
 /** Écrans que le coach peut ouvrir, avec le libellé du bouton quand il ne vise rien de précis. */
-export const COACH_SCREENS: Record<CoachScreen, string> = {
+const COACH_SCREENS: Record<CoachScreen, string> = {
   exercice: "Voir l'exercice en 3D",
   bibliotheque: "Ouvrir les exercices",
   seance: "Voir la séance",

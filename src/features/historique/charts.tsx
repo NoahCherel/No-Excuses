@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 export const TONE_FILL = { accent: "var(--accent)", tension: "var(--tension)", echec: "var(--echec)" } as const;
 
-export interface ChartPoint {
+interface ChartPoint {
   y: number;
   tone: "accent" | "tension" | "echec" | "texte";
   /** Place dans le temps, de 0 à 1, quand les points ne sont pas à intervalles réguliers. */

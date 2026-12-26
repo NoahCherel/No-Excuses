@@ -15,11 +15,11 @@ import type {
  * T = heure prévue. Les délais supposent une durée habituelle de 1 h et suivent la durée réglée dans le profil.
  */
 
-export const DEFAULT_DURATION_MIN = 60;
+const DEFAULT_DURATION_MIN = 60;
 /** 24 h : délai de validation, de correction et de verrouillage. */
-export const DAY_MIN = 1440;
+const DAY_MIN = 1440;
 
-export interface Timing {
+interface Timing {
   durationMin: number;
 }
 
@@ -35,12 +35,12 @@ export function noShowDeadline(s: Session, timing: Timing = DEFAULT_TIMING): Ins
 }
 
 /** 3 h après l'arrivée pour une durée de 1 h : sans fin signalée, En cours devient À valider. */
-export function inProgressDeadline(s: Session, timing: Timing = DEFAULT_TIMING): Instant | null {
+function inProgressDeadline(s: Session, timing: Timing = DEFAULT_TIMING): Instant | null {
   return s.arrivedAt ? addMinutes(s.arrivedAt, timing.durationMin + 120) : null;
 }
 
 /** Une séance passée ne se modifie plus au-delà de 24 h. */
-export function lockDeadline(s: Session, timing: Timing = DEFAULT_TIMING): Instant {
+function lockDeadline(s: Session, timing: Timing = DEFAULT_TIMING): Instant {
   const base = [noShowDeadline(s, timing), s.missedAt, s.endedAt]
     .filter((x): x is Instant => !!x)
     .reduce((a, b) => (isBefore(a, b) ? b : a));
@@ -71,7 +71,7 @@ export type TransitionError =
   | "motif_requis"
   | "delai_depasse";
 
-export type TransitionResult = { ok: true; session: Session } | { ok: false; error: TransitionError };
+type TransitionResult = { ok: true; session: Session } | { ok: false; error: TransitionError };
 
 /** Statuts de départ autorisés pour chaque événement. */
 const FROM: Record<SessionEvent["type"], readonly SessionStatus[]> = {

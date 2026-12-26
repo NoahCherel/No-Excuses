@@ -16,7 +16,7 @@ export type Milestone =
   | { kind: "reprise" }
   | { kind: "palier"; count: number };
 
-export const COUNT_STEPS = [10, 25, 50, 100];
+const COUNT_STEPS = [10, 25, 50, 100];
 
 /** Moment fort déclenché par le passage de `before` à `after` (une séance qui vient d'être tenue). */
 export function milestoneOf(before: Session[], after: Session[], ctx: CalendarContext, now: Instant): Milestone | null {

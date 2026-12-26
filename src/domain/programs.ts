@@ -3,7 +3,7 @@ import type { ProgramDay, Template } from "./types";
 
 /** Choix et mise en place d'un programme prêt à l'emploi (le catalogue est dans data/programs.ts). */
 
-export interface ProgramLike {
+interface ProgramLike {
   id: string;
   days: number[];
   templates: Template[];

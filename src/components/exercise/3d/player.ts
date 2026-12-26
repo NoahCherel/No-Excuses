@@ -10,14 +10,14 @@ import { Skin, type JointId, type Weights } from "./skin";
  * deux couleurs de muscles, vue des articulations, rotation au doigt qui laisse défiler la page, 30 images par seconde.
  */
 
-export interface Mistake {
+interface Mistake {
   id: string;
   region: string;
 }
 export type Angle = "auto" | "face" | "profil" | "dos";
 export type Layer = "muscles" | "articulations";
 
-export interface Palette {
+interface Palette {
   main: THREE.ColorRepresentation;
   help: THREE.ColorRepresentation;
   good: THREE.ColorRepresentation;
@@ -34,7 +34,7 @@ export interface JointTag {
   angle: number;
 }
 
-export interface PlayerOptions {
+interface PlayerOptions {
   palette: Palette;
   /** Pas de lecture automatique ni de transition. */
   still?: boolean;

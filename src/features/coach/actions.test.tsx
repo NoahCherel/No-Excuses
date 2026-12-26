@@ -3,7 +3,8 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { warmMotions } from "@/api/motions";
 import { useApp } from "@/store/app";
-import { actionContext, aiHistory, applyReply, coachTiming, openConversation, runIntent } from "@/store/coach";
+import { actionContext, applyReply, coachTiming, openConversation, runIntent } from "@/store/coach";
+import { aiHistory } from "@/store/coachContext";
 import { proposedPlan } from "@/store/planning";
 import { monday, renderApp } from "@/test/render";
 

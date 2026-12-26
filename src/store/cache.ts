@@ -10,7 +10,7 @@ export interface Cached {
   pending: Pending;
 }
 
-export function toSnapshot(s: AppState): Snapshot {
+function toSnapshot(s: AppState): Snapshot {
   return {
     now: s.now,
     profile: s.profile,
@@ -53,7 +53,7 @@ export function startCache(uid: string) {
   save();
 }
 
-export function stopCache() {
+function stopCache() {
   clearTimeout(timer);
   unsubscribe?.();
   unsubscribe = null;

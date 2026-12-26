@@ -53,7 +53,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let unsubscribe: (() => void) | null = null;
 let failures = 0;
 
-export function enqueue(next: AppState, prev: AppState) {
+function enqueue(next: AppState, prev: AppState) {
   if (muted) return;
   for (const t of Object.keys(pick) as Table[]) {
     const { changed, removed } = diffById(pick[t](next), pick[t](prev));

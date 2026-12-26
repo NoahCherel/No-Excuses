@@ -13,7 +13,7 @@ const isProgramSession = (s: Session) => s.status === "prevue" && !s.extra && !s
 
 const farEnough = (s: Session, now: Instant) => minutesBetween(now, instant(s.date, s.time)) > 1440;
 
-export interface ProgramChange {
+interface ProgramChange {
   program: ProgramDay[];
   sessions: Session[];
   /** Première date concernée par le changement. */
@@ -66,7 +66,7 @@ const isBorn = (sessions: Session[], monday: IsoDate) =>
     return origin ? inWeek(origin, monday) : inWeek(s.date, monday) && !s.extra && !s.reportedFrom && !s.moved;
   });
 
-export interface ApplyOptions {
+interface ApplyOptions {
   /** Aucune séance n'est créée pendant une pause. */
   pauses?: PausePeriod[];
   /** Délai minimum avant une séance créée : 24 h, ou 0 à la reprise d'une pause (celle de ce soir revient). */

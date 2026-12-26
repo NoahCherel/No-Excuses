@@ -29,7 +29,7 @@ export const FREQUENCIES: [Frequency, string, string][] = [
   ["soutenue", "Soutenue", "Aussi la veille de chaque séance."],
 ];
 
-export interface PreviewData {
+interface PreviewData {
   /** Heure habituelle de séance. */
   time: HourMinute;
   /** Lundis reportés, sur les derniers lundis. */

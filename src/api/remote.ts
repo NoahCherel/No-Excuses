@@ -20,7 +20,7 @@ export async function currentUserId(): Promise<string | null> {
   return data.session?.user.id ?? null;
 }
 
-export async function currentEmail(): Promise<string | null> {
+async function currentEmail(): Promise<string | null> {
   const { data } = await db().auth.getSession();
   return data.session?.user.email ?? null;
 }
@@ -48,7 +48,7 @@ export function onSignedOut(fn: () => void): () => void {
   return () => data.subscription.unsubscribe();
 }
 
-export type LoadResult = { kind: "anonyme" } | { kind: "onboarding"; email: string } | { kind: "ok"; snapshot: Snapshot };
+type LoadResult = { kind: "anonyme" } | { kind: "onboarding"; email: string } | { kind: "ok"; snapshot: Snapshot };
 
 /** Supabase coupe chaque lecture à 1 000 lignes, sans le dire (`max_rows`) : au-delà, il faut lire page par page. */
 const PAGE = 1000;

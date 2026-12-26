@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-export interface OptionItem {
+interface OptionItem {
   key: string;
   title: string;
   detail?: string;

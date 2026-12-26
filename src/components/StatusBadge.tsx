@@ -3,7 +3,7 @@ import { statusMeta, type StatusIcon } from "@/domain/status";
 import type { SessionStatus } from "@/domain/types";
 import { Badge, TONE_TEXT } from "./Badge";
 
-export const STATUS_ICONS: Record<StatusIcon, LucideIcon> = { Circle, CircleCheck, Timer, CircleHelp, Check, ArrowRight, Ban, X, Minus };
+const STATUS_ICONS: Record<StatusIcon, LucideIcon> = { Circle, CircleCheck, Timer, CircleHelp, Check, ArrowRight, Ban, X, Minus };
 
 export const statusIcon = (status: SessionStatus): LucideIcon => STATUS_ICONS[statusMeta(status).icon];
 export const statusText = (status: SessionStatus) => TONE_TEXT[statusMeta(status).tone];

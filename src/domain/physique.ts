@@ -49,7 +49,7 @@ export function behindMuscles(counts: Record<string, number>): { muscle: Muscle;
 
 /* ---------- Mesures ---------- */
 
-export interface MeasureKind {
+interface MeasureKind {
   key: MeasureKey;
   label: string;
   unit: "kg" | "cm";
@@ -70,7 +70,7 @@ export const MEASURES: MeasureKind[] = [
   { key: "mollets", label: "Mollet", unit: "cm", min: 15, max: 80, how: "Au plus large, debout. Toujours le même." },
 ];
 
-export const measureKind = (key: MeasureKey): MeasureKind => MEASURES.find((m) => m.key === key)!;
+const measureKind = (key: MeasureKey): MeasureKind => MEASURES.find((m) => m.key === key)!;
 
 const num = (n: number) => (Math.round(n * 10) / 10).toString().replace(".", ",");
 export const measureText = (key: MeasureKey, value: number): string => `${num(value)} ${measureKind(key).unit}`;

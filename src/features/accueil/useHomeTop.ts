@@ -34,12 +34,12 @@ import { prepareWorkout } from "@/store/workout";
 
 /** Haut de l'accueil : réplique, chiffre, légende et action du moment, selon la situation. */
 
-export interface Action {
+interface Action {
   label: string;
   run: () => void;
 }
 
-export interface HomeTop {
+interface HomeTop {
   mode: HomeMode;
   badge: { icon: LucideIcon; label: string; tone: Tone };
   line: string;
@@ -280,10 +280,10 @@ export function useHomeTop(st: Stats): HomeTop {
   return { ...top, mode, size: lineSize(top.line), session: x };
 }
 
-export function goConfirm(s: Session) {
+function goConfirm(s: Session) {
   confirmGo(s.id);
 }
 
-export function openReport(s: Session) {
+function openReport(s: Session) {
   openSheet({ kind: (s.reportCount ?? 0) >= 2 ? "reportMax" : "report", id: s.id });
 }

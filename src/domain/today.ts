@@ -103,7 +103,7 @@ export function reminderPhase(s: Pick<Session, "date" | "time">, now: Instant, d
   return 5;
 }
 
-export interface AddOption {
+interface AddOption {
   date: IsoDate;
   time: HourMinute;
 }

@@ -53,7 +53,7 @@ export function paintMuscles(skin: Skin, shares: number[], selected = 0): Float3
 }
 
 /** À partir de cette part de l'effort, un muscle compte comme principal. */
-export const MAIN_SHARE = 0.8;
+const MAIN_SHARE = 0.8;
 
 /** Zone d'une erreur : pleine au centre, éteinte à `radius` mètres, mesurés le long de la peau. */
 export function paintSpot(skin: Skin, region: string, radius: number): Float32Array | null {

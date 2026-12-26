@@ -153,13 +153,13 @@ export function redose(item: PlanItem, patch: Partial<PlanItem>): PlanItem {
 /* ---------- Stagnation ---------- */
 
 /** Séances sans progrès avant de parler de stagnation. */
-export const STALL_AFTER = 3;
+const STALL_AFTER = 3;
 
 /** Mieux : une charge plus dure, ou plus de répétitions (de secondes) en tout à la même charge. */
 const better = (e: Exercise, a: Perf, b: Perf) => isHarder(e, a.weight, b.weight) || (a.weight === b.weight && total(a) > total(b));
 
 /** Séances de suite sans faire mieux qu'avant, depuis le dernier allègement (séance allégée, ou charge baissée). */
-export function stalledFor(e: Exercise, history: History): number {
+function stalledFor(e: Exercise, history: History): number {
   const all = history[e.id] ?? [];
   let from = 0;
   all.forEach((p, k) => {
@@ -194,7 +194,7 @@ export const shouldLighten = (items: PlanItem[], stalled: string[]): boolean => 
 
 /* ---------- Historique et records d'un exercice ---------- */
 
-export interface ExerciseStats {
+interface ExerciseStats {
   records: { label: string; value: string; detail: string; date: IsoDate }[];
   /** Les séances jouées, de la plus récente à la plus ancienne. */
   list: { date: IsoDate; text: string }[];

@@ -5,7 +5,7 @@ import { unpack } from "./pack";
 /** L'adresse porte la version des fichiers (calculée au build) : le navigateur et `sw.js` peuvent les garder sans fin. */
 const at = (file: string) => `/3d/${file}?v=${__MEDIA_VERSION__}`;
 
-export const clipUrl = (motion: string, sex: Sex) => at(`clips/${sex}/${motion}.bin`);
+const clipUrl = (motion: string, sex: Sex) => at(`clips/${sex}/${motion}.bin`);
 export const thumbUrl = (motion: string, sex: Sex) => at(`thumbs/${sex}/${motion}.webp`);
 export const skinUrl = (sex: Sex) => at(`skins/${sex}.webp`);
 export const bodyUrl = (sex: Sex, layer: string) => at(`body/${sex}/${layer}.webp`);

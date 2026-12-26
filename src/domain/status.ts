@@ -7,16 +7,16 @@ export type StatusTone = "neutre" | "accent" | "tension" | "echec";
 export type StatusIcon = "Circle" | "CircleCheck" | "Timer" | "CircleHelp" | "Check" | "ArrowRight" | "Ban" | "X" | "Minus";
 
 /** Apparence de la case dans « la semaine en cases ». */
-export type WeekCaseStyle = "contour" | "contour-anime" | "pleine" | "pointilles" | "hachuree";
+type WeekCaseStyle = "contour" | "contour-anime" | "pleine" | "pointilles" | "hachuree";
 
 /**
  * Effet sur l'assiduité.
  * tenue : compte comme tenue · ratee : compte comme ratée · exclue : retirée du calcul (excusée)
  * trace : report, c'est la séance recréée qui compte · en_attente : issue pas encore connue
  */
-export type StatusOutcome = "tenue" | "ratee" | "exclue" | "trace" | "en_attente";
+type StatusOutcome = "tenue" | "ratee" | "exclue" | "trace" | "en_attente";
 
-export interface StatusMeta {
+interface StatusMeta {
   key: SessionStatus;
   label: string;
   meaning: string;
