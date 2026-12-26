@@ -244,5 +244,35 @@ ex('Heavy Bag', 'fd sd.7 tr.7 co.8 ca.4 ob.7', [{}, jab, {}, cross, {'drop': .04
 like('r_cardio')
 
 
+# --- écarts restants avec MoveKit
+from sets.f_bench import bar_press, CH as PEC
+from sets.e_glutes import backext, roman_one
+from sets.h_press import bar_ohp, reverse_pec, SIT
+from sets.q_mobility import QW, QB, SLOW
+
+bar_press('Larsen Press', PEC + ' co.4', leg='fk', lf='w', floor=dict(hf=93, kb=5, ha=9, ap=-14))
+like('f_bench')
+bar_ohp('Smith Machine Standing Overhead Press', gear=smith, prop='bar-heavy', keys=[dict(bar=(.03, .055), el=(.35, -1, .45)), dict(bar=(.60, .055), el=(1, -.4, .3), sh=(-.004, .03, 0))])
+
+
+def one_pec(g):
+    hand = g.handle; g.handle = lambda k, *a, **q: hand(k, *a, **q) if k == 'L' else None; reverse_pec(g); g.handle = hand
+
+
+ex('Single Arm Reverse Pec Deck', 'rd ub.7 tp.4 co.3', [dict(uL=(.06, -.06, 1)), dict(uL=(1, -.04, -.18))], 3.4, REP, {**SIT, 'hip': (0, .55, -.30), 'lean': 4, 'elL': (.8, -.6, -.2), 'ebL': 16, 'twL': 95, 'uR': (.30, -1, .24), 'elR': (.4, 0, -1), 'ebR': 34, 'twR': 90}, root='fix', rig='grip', gear=one_pec, camera=(-.85, .28, -.75))
+like('h_press')
+backext('Single Leg Back Extension', 'g h.9 lb.7', 45, 46, 104, dict(hfR=8, kbR=74, apR=20), gear=lambda g: roman_one(g))
+like('e_glutes')
+
+
+def low_band(g): x, z = .62, .10; g.fix(0, .05, .05, DARK, [x, .02, z - .12], [x, .02, z + .12]); g.stretch(V(x, .05, z), lambda i: g.grip('L', i), .024); g.handle('L', .05, BAND)
+
+
+# Diagonale : de la hanche opposée jusqu'au-dessus de l'épaule, pouce vers l'arrière en haut.
+ex('Band D2 Flexion', 'sd fd.8 rd.7 ub.5', [dict(uL=(-.62, -.80, .46), elL=(1, 0, -.4), twL=60), dict(uL=(.10, .10, 1), elL=(1, -.3, 0), twL=80), dict(uL=(.66, .90, .16), elL=(1, -.4, -.2), twL=110, shL=(-.004, .026, 0))], 3.4, [(0, 0), (.06, 0), (.25, 1), (.44, 2), (.54, 2), (.75, 1), (.96, 0), (1, 0)], {**SW, **REST, 'ebL': 9}, rig='grip', gear=low_band, camera=(.4, .20, 1))
+like('i_raise')
+ex('Thread the Needle', 'ob ub.8 rd.5', [dict(twist=30, look=16, uR=(1, .05, .05), elR=(0, -.4, -1), lean=92, ebR=12), dict(twist=-6, look=0, uR=(.75, -.45, .45), elR=(1, -.2, -.6), lean=96, ebR=118), dict(twist=-42, look=-12, uR=(-.64, .02, .80), elR=(0, .4, 1), lean=103, ebR=14)], 5.4, [(0, 0), (.08, 0), (.24, 1), (.42, 2), (.62, 2), (.80, 1), (.96, 0), (1, 0)], {**QB, 'twR': 90, 'hL': (.17, 0, .50), 'hyL': 20}, **{**QW, 'arm': 'fk', 'armL': 'flat', 'camera': (.7, .3, 1)}); ALL[-1]['spec']['modes']['af'] = 'c'
+like('q_mobility')
+
 # --- carte du corps : debout, tous les muscles nommés (`node scripts/3d/render.mjs body`). Pas un exercice : `pack.mjs` ne le liste pas.
 ex('Anatomy', 'q g h ad ab ca ti hf ch fd sd rd tr bi fa la ub tp lb co ob ne', [dict(nod=0), dict(nod=.4)], 4.0, HOLD, {**SW, 'fw': .115, 'fo': 14, 'u': (.34, -1, .02), 'el': (.2, 0, -1), 'eb': 10, 'tw': 150}, camera=(0, .06, 1))

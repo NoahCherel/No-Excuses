@@ -1,3 +1,4 @@
+import { isMobility } from "./content";
 import type { Exercise } from "./types";
 
 /**
@@ -27,10 +28,10 @@ export function byCloseness(from: Exercise, list: Exercise[]): Exercise[] {
 
 /** Les quelques remplaçants à montrer sur la fiche d'un exercice, sur au moins deux matériels quand c'est possible. */
 export function alternatives(from: Exercise, library: Exercise[], n = 6): Exercise[] {
-  const near = byCloseness(
-    from,
-    library.filter((e) => e.id !== from.id && e.muscle === from.muscle && e.kind === from.kind && (from.own || e.move === from.move)),
-  );
+  const same = library.filter((e) => e.id !== from.id && e.muscle === from.muscle && isMobility(e) === isMobility(from));
+  // Geste rare : on élargit au même muscle travaillé autrement, puis au même muscle sans chrono (ou avec).
+  const pools = [same.filter((e) => e.kind === from.kind && (from.own || e.move === from.move)), same.filter((e) => e.kind === from.kind)];
+  const near = byCloseness(from, pools.find((p) => p.length >= 3) ?? same);
   // Deux au plus par matériel tant qu'il reste du choix ailleurs.
   const count: Record<string, number> = {};
   const varied = near.filter((e) => (count[e.equipment] = (count[e.equipment] ?? 0) + 1) <= 2);

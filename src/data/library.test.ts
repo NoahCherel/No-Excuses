@@ -18,7 +18,7 @@ const list = (ok: (e: (typeof exercises)[number]) => boolean) => exercises.filte
 
 describe("bibliothèque complète", () => {
   it("chaque exercice est complet : conseil en phrases, muscles et matériel connus", () => {
-    expect(exercises.length).toBe(729);
+    expect(exercises.length).toBe(735);
     expect(new Set(exercises.map((e) => e.id)).size).toBe(exercises.length);
     expect(list((e) => /^[A-ZÉÈÀÊÎÔ].+[.]$/.test(e.tip) && e.tip.length > 30 && e.tip.length < 170)).toEqual([]);
     expect(list((e) => MUSCLES.includes(e.muscle) && e.secondary.every((m) => MUSCLES.includes(m) && m !== e.muscle) && new Set(e.secondary).size === e.secondary.length)).toEqual([]);
@@ -143,7 +143,8 @@ describe("démonstrations 3D", () => {
     expect(alternatives(of("dc"), exercises).every((e) => e.muscle === "Pectoraux" && e.move === "Pousser" && e.id !== "dc")).toBe(true);
     expect(new Set(alternatives(of("dc"), exercises).map((e) => e.equipment)).size).toBeGreaterThanOrEqual(3);
     expect(near("tv")).toContain("tr");
-    // Presque tous les exercices de force en ont au moins trois.
-    expect(exercises.filter((e) => e.kind === "force" && alternatives(e, exercises).length < 3).map((e) => e.id).length).toBeLessThan(30);
+    expect(exercises.filter((e) => alternatives(e, exercises).length < 3).map((e) => e.id)).toEqual([]);
+    // Un étirement ne remplace jamais une série de travail.
+    expect(alternatives(of("sq"), exercises).some((e) => e.move === "Mobilité")).toBe(false);
   });
 });

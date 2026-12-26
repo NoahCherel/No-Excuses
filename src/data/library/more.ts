@@ -7,6 +7,7 @@ import type { Row } from "./row";
 export const FORCE: Row[] = [
   // Pectoraux
   ["wide-grip-barbell-bench-press", "Développé couché prise large", "Pectoraux", ["Épaules"], "Barre", "Pousser", 2, 55, "Mains un peu plus larges que d'habitude, omoplates serrées. Moins d'amplitude : ne laisse pas la barre rebondir."],
+  ["larsen-press", "Larsen press", "Pectoraux", ["Triceps", "Épaules"], "Barre", "Pousser", 3, 50, "Développé couché jambes tendues, talons en l'air. Sans l'appui des pieds, tout vient du haut du corps : pars plus léger."],
   ["reverse-grip-barbell-bench-press", "Développé couché prise inversée", "Pectoraux", ["Triceps", "Épaules"], "Barre", "Pousser", 3, 45, "Paumes vers toi, pouces bien refermés. La barre descend au bas de la poitrine : demande un pareur."],
   ["smith-machine-decline-bench-press", "Développé décliné à la Smith", "Pectoraux", ["Triceps"], "Machine", "Pousser", 1, 50, "Jambes calées, barre au bas de la poitrine. Descente contrôlée, tu pousses droit."],
   ["neutral-grip-dumbbell-bench-press", "Développé couché prise neutre", "Pectoraux", ["Triceps", "Épaules"], "Haltères", "Pousser", 1, 20, "Paumes face à face, coudes près du corps. La version la plus douce pour les épaules."],
@@ -116,6 +117,9 @@ export const FORCE: Row[] = [
   ["dumbbell-push-press", "Push press haltères", "Épaules", ["Triceps", "Quadriceps"], "Haltères", "Explosif", 2, 16, "Petite flexion des genoux, puis tu pousses avec les jambes et les bras. Freine la descente."],
   ["kettlebell-push-press", "Push press kettlebells", "Épaules", ["Triceps", "Quadriceps"], "Kettlebell", "Explosif", 2, 14, "Les jambes lancent, les bras terminent. Reçois les kettlebells genoux souples."],
   ["machine-plate-loaded-front-military-press", "Développé épaules à disques", "Épaules", ["Triceps"], "Machine", "Pousser en haut", 1, 35, "Dos plaqué, poignées à hauteur d'oreilles. Tu pousses sans hausser les épaules."],
+  ["smith-machine-standing-overhead-press", "Développé militaire debout à la Smith", "Épaules", ["Triceps"], "Machine", "Pousser en haut", 1, 30, "Barre à hauteur de clavicules, fessiers serrés. Tu pousses droit, sans cambrer."],
+  ["single-arm-reverse-pec-deck", "Pec deck inversé, un bras", "Épaules", ["Dos"], "Machine", "Isolation", 1, 12, "Poitrine contre le dossier, bras presque tendu. Tu ouvres jusqu'à l'alignement de l'épaule, le buste ne tourne pas.", { sides: true }],
+  ["band-d2-flexion", "Diagonale d'épaule élastique", "Épaules", ["Dos"], "Élastique", "Isolation", 1, 0, "La main part de la hanche opposée et monte en diagonale, comme on tire une épée. Lent à la descente.", { sides: true }],
   ["cable-overhead-press", "Développé épaules à la poulie", "Épaules", ["Triceps"], "Poulie", "Pousser en haut", 1, 15, "Poulies basses, mains aux épaules. La tension ne lâche jamais : monte lentement."],
   ["band-overhead-press", "Développé épaules élastique", "Épaules", ["Triceps"], "Élastique", "Pousser en haut", 1, 0, "Élastique sous les pieds. Tu pousses jusqu'en haut, là où il tire le plus fort."],
   ["dumbbell-seated-lateral-raises", "Élévations latérales assis", "Épaules", [], "Haltères", "Isolation", 1, 7, "Assis, plus d'élan possible. Coudes souples, tu montes à hauteur d'épaule."],
@@ -303,6 +307,7 @@ export const FORCE: Row[] = [
   ["dumbbell-figure-four-heels-elevated-hip-thrust", "Hip thrust jambe croisée", "Fessiers", ["Ischios"], "Haltères", "Charnière", 3, 14, "Une cheville posée sur l'autre genou. Tout passe par une seule fesse : commence léger.", { sides: true }],
   ["dumbbell-feet-elevated-glute-bridge", "Pont fessier pieds surélevés", "Fessiers", ["Ischios"], "Haltères", "Charnière", 1, 18, "Pieds sur une caisse, haltère sur le bassin. Tu montes sans creuser le bas du dos."],
   ["b-stance-back-extension", "Extension au banc pied décalé", "Fessiers", ["Ischios", "Lombaires"], "Poids du corps", "Charnière", 2, 0, "Une jambe porte presque tout. Tu descends dos plat et tu remontes en serrant la fesse.", { sides: true }],
+  ["single-leg-back-extension", "Extension au banc sur une jambe", "Fessiers", ["Ischios", "Lombaires"], "Poids du corps", "Charnière", 3, 0, "Une seule cheville calée, l'autre jambe libre. Bassin droit, tu remontes en serrant la fesse.", { sides: true }],
   ["suspension-hip-press", "Pont fessier aux sangles", "Fessiers", ["Ischios"], "Sangles", "Charnière", 2, 0, "Talons dans les sangles, genoux fléchis. Tu montes le bassin sans que les pieds se balancent."],
   ["suspension-crossing-balance-lunge", "Fente croisée aux sangles", "Fessiers", ["Quadriceps"], "Sangles", "Fente", 2, 0, "La jambe libre passe derrière toi sans toucher le sol. Tu remontes avec la jambe d'appui.", { sides: true }],
   ["band-hip-abduction", "Abduction debout élastique", "Fessiers", [], "Élastique", "Isolation", 1, 0, "Élastique à la cheville, main en appui. Tu ouvres la jambe sans pencher le buste.", { sides: true }],
@@ -438,6 +443,7 @@ export const MOBILITY: Row[] = [
   ["open-book-rotation", "Livre ouvert", "Abdos", ["Dos"], "Poids du corps", "Mobilité", 1, 0, "Sur le côté, genoux pliés, le bras du dessus s'ouvre jusqu'au sol. Les yeux suivent la main.", { sides: true }],
   ["cat-camel", "Dos rond, dos creux", "Abdos", ["Lombaires", "Dos"], "Poids du corps", "Mobilité", 1, 0, "À quatre pattes, tu arrondis le dos, puis tu le creuses. Lentement, avec la respiration."],
   ["quadruped-thoracic-rotation", "Rotation du dos à quatre pattes", "Abdos", ["Dos"], "Poids du corps", "Mobilité", 1, 0, "Main derrière la tête, le coude va vers l'autre bras puis vers le plafond. Bassin fixe.", { sides: true }],
+  ["thread-the-needle", "Passer le bras sous le corps", "Abdos", ["Dos"], "Poids du corps", "Mobilité", 1, 0, "À quatre pattes, un bras s'ouvre vers le plafond puis glisse sous la poitrine. L'épaule descend vers le sol, tu souffles.", { sides: true }],
   ["abdominals-stretch-variation-one", "Étirement du cobra", "Abdos", [], "Poids du corps", "Mobilité", 1, 0, "Avant-bras puis mains au sol, tu ouvres le ventre. Épaules basses, fessiers relâchés."],
   ["abdominals-stretch-variation-two", "Étirement du ventre debout", "Abdos", [], "Poids du corps", "Mobilité", 1, 0, "Bras vers le plafond, tu te grandis puis tu t'inclines à peine en arrière."],
   ["abdominals-stretch-variation-three", "Étirement latéral debout", "Abdos", [], "Poids du corps", "Mobilité", 1, 0, "Un bras au-dessus de la tête, tu t'inclines de l'autre côté. Les pieds restent à plat.", { sides: true }],
