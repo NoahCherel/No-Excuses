@@ -24,6 +24,30 @@ describe("bibliothèque : une longue liste, affichée par morceaux", () => {
     expect(screen.getByText("Rouleau de poignets")).toBeInTheDocument();
   });
 
+  it("entre par le muscle, les étirements à part ; une recherche vide propose de chercher partout", () => {
+    renderApp("/seances");
+    fireEvent.click(screen.getByRole("tab", { name: "Exercices" }));
+    click("Étirements");
+    expect(screen.getByRole("button", { name: /^Étirement de l'épaule au mur/ })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "développé couché" } });
+    click("Chercher partout");
+    expect(screen.getByRole("button", { name: /^Développé couché haltères/ })).toBeInTheDocument();
+    click("Effacer la recherche");
+    click("Mollets");
+    // Le renforcement seul, et seulement le matériel qui existe pour ce muscle.
+    expect(screen.queryByRole("button", { name: /^Cercles de cheville/ })).toBeNull();
+    expect(within(screen.getByRole("group", { name: "Matériel" })).queryByRole("button", { name: "Sangles" })).toBeNull();
+  });
+
+  it("la fiche propose des remplaçants, et on revient à l'exercice de départ", () => {
+    renderApp("/seances");
+    act(() => openSheet({ kind: "exo", exerciseId: "dc" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Exercices qui font le même travail" })).getAllByRole("button")[0]!);
+    expect(screen.queryByRole("dialog", { name: "Développé couché" })).toBeNull();
+    click("Revenir à Développé couché");
+    expect(screen.getByRole("dialog", { name: "Développé couché" })).toBeInTheDocument();
+  });
+
   it("la suite arrive seule en défilant", () => {
     let fire: (() => void) | null = null;
     vi.stubGlobal(

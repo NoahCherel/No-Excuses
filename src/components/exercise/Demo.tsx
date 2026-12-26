@@ -59,21 +59,23 @@ export function Demo({ exercise }: { exercise: Exercise }) {
         wrong={wrong}
         className="h-[300px] lg:h-[340px]"
         fallback={<BodyMap main={exercise.muscle} secondary={exercise.secondary} width={210} bare />}
+        controls={
+          <div className="absolute right-2 bottom-2 flex gap-1.5">
+            <button type="button" className="h-11 rounded-full bg-fond/70 px-3.5 text-[13px] font-semibold" aria-pressed={slow} aria-label="Ralenti" onClick={() => setSlow(!slow)}>
+              {slow ? "Ralenti" : "1×"}
+            </button>
+            <button
+              type="button"
+              className="flex h-11 items-center gap-1.5 rounded-full bg-fond/70 px-3.5 text-[13px] font-semibold"
+              aria-label={`Angle : ${ANGLES[angle]!.label.toLowerCase()}. Toucher pour changer.`}
+              onClick={() => setAngle((angle + 1) % ANGLES.length)}
+            >
+              <RotateCw size={15} aria-hidden="true" />
+              {ANGLES[angle]!.label}
+            </button>
+          </div>
+        }
       >
-        <div className="absolute right-2 bottom-2 flex gap-1.5">
-          <button type="button" className="h-11 rounded-full bg-fond/70 px-3.5 text-[13px] font-semibold" aria-pressed={slow} aria-label="Ralenti" onClick={() => setSlow(!slow)}>
-            {slow ? "Ralenti" : "1×"}
-          </button>
-          <button
-            type="button"
-            className="flex h-11 items-center gap-1.5 rounded-full bg-fond/70 px-3.5 text-[13px] font-semibold"
-            aria-label={`Angle : ${ANGLES[angle]!.label.toLowerCase()}. Toucher pour changer.`}
-            onClick={() => setAngle((angle + 1) % ANGLES.length)}
-          >
-            <RotateCw size={15} aria-hidden="true" />
-            {ANGLES[angle]!.label}
-          </button>
-        </div>
         {mistake && (
           <span className={cn("absolute top-3 left-3 rounded-full px-3 py-1 text-[13px] font-bold text-sur-accent", wrong ? "bg-echec" : "bg-accent")}>{wrong ? "À éviter" : "Le bon geste"}</span>
         )}
@@ -184,22 +186,25 @@ function Joints({ data }: { data: Motion }) {
 }
 
 function Mistakes({ data, value, wrong, onPick, onSide }: { data: Motion; value: number; wrong: boolean; onPick: (n: number) => void; onSide: (wrong: boolean) => void }) {
-  const m = data.mistakes[value];
   return (
     <>
+      {/* Tout près de la scène : on compare sans la quitter des yeux. */}
+      <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Ce que montre la démonstration">
+        <button type="button" className={cn("min-h-11 rounded-bouton text-center text-sm font-bold", wrong ? "bg-echec text-sur-accent" : "bg-surface-2")} aria-pressed={wrong} onClick={() => onSide(true)}>
+          L'erreur
+        </button>
+        <button type="button" className={cn("min-h-11 rounded-bouton text-center text-sm font-bold", !wrong ? "bg-accent text-sur-accent" : "bg-surface-2")} aria-pressed={!wrong} onClick={() => onSide(false)}>
+          Le bon geste
+        </button>
+      </div>
       <div className="flex flex-col gap-1.5" role="group" aria-label="Erreurs fréquentes">
         {data.mistakes.map((x, i) => (
-          <button key={x.id} type="button" className={cn("flex min-h-12 w-full flex-col justify-center gap-0.5 rounded-bouton border px-3.5 py-2.5 text-left", i === value ? "border-echec bg-surface-2" : "border-contour")} aria-pressed={i === value} onClick={() => onPick(i)}>
+          <button key={x.id} type="button" className={cn("flex min-h-12 w-full flex-col justify-center gap-0.5 rounded-bouton bg-surface-2 px-3.5 py-2.5 text-left", i === value && "ring-2 ring-texte ring-inset")} aria-pressed={i === value} onClick={() => onPick(i)}>
             <span className="text-[15px] font-semibold">{x.title}</span>
             {i === value && <span className="text-sm text-texte-2">{x.fix}</span>}
           </button>
         ))}
       </div>
-      {m && (
-        <button type="button" className="btn btn-s" onClick={() => onSide(!wrong)}>
-          {wrong ? "Voir le bon geste" : "Revoir l'erreur"}
-        </button>
-      )}
     </>
   );
 }

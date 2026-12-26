@@ -28,7 +28,7 @@ function ExerciseList({ suggestions, exclude, onPick }: { suggestions: Exercise[
       {!list.length && <span className="text-sm">{query ? "Rien à ce nom. Crée-le dans Séances, ou demande-le au coach." : "Aucune suggestion : cherche par nom."}</span>}
       <div className="flex flex-col gap-2">
         {list.slice(0, 40).map((e) => (
-          <button key={e.id} type="button" onClick={() => onPick(e)} className="flex min-h-[64px] items-center gap-3 rounded-bouton border border-contour bg-surface-1 px-3 py-2 text-left">
+          <button key={e.id} type="button" onClick={() => onPick(e)} className="flex min-h-[64px] items-center gap-3 rounded-bouton bg-surface-2 px-3 py-2 text-left">
             <ExerciseMedia exercise={e} width={56} />
             <span className="flex min-w-0 flex-col">
               <span className="font-semibold">{e.name}</span>

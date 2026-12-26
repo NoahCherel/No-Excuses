@@ -25,6 +25,7 @@ export function ExerciseLibrary() {
   const list = inGroup.filter((e) => !equipment || e.equipment === equipment);
   // Seulement le matériel qui donne quelque chose ici.
   const usable = EQUIPMENTS.filter((m) => m === equipment || inGroup.some((e) => e.equipment === m));
+  const elsewhere = list.length || !(group || equipment) ? 0 : searchExercises(library, q).length;
   const { shown, more } = useChunks(list, `${q}|${group}|${equipment}`);
   const open = (g: Muscle | "etirements" | null) => {
     setGroup(g);
@@ -74,7 +75,16 @@ export function ExerciseLibrary() {
       <span className="-mb-1 text-sm font-semibold text-texte-2" aria-live="polite">
         {exercisesLabel(list.length)}
       </span>
-      {!list.length && <span className="py-2">Rien à ce nom, avec ces filtres. Crée-le : il sera à toi.</span>}
+      {!list.length && (
+        <div className="flex flex-col gap-3 py-2">
+          <span>{elsewhere ? `Rien à ce nom ici. ${exercisesLabel(elsewhere)} ailleurs.` : "Rien à ce nom. Crée-le : il sera à toi."}</span>
+          {elsewhere > 0 && (
+            <Button variant="secondary" onClick={() => open(null)}>
+              Chercher partout
+            </Button>
+          )}
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {shown.map((e) => (
           <button key={e.id} type="button" className="row flex flex-col overflow-hidden rounded-carte bg-surface-1 text-left" onClick={() => openSheet({ kind: "exo", exerciseId: e.id })}>

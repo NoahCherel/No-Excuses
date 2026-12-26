@@ -37,11 +37,13 @@ export interface StageProps {
   wrong?: boolean;
   /** Montré quand ni la 3D ni son image ne sont là (hors ligne, jamais ouvert). */
   fallback?: React.ReactNode;
+  /** Réglages de l'animation : seulement quand elle tourne. */
+  controls?: React.ReactNode;
   className?: string;
   children?: React.ReactNode;
 }
 
-export function Stage({ motion, data, label, layer = "muscles", muscle = 0, angle = "auto", speed = 1, mistake = null, wrong = true, fallback, className, children }: StageProps) {
+export function Stage({ motion, data, label, layer = "muscles", muscle = 0, angle = "auto", speed = 1, mistake = null, wrong = true, fallback, controls, className, children }: StageProps) {
   const sex = useSex();
   const canvas = useRef<HTMLCanvasElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -174,16 +176,17 @@ export function Stage({ motion, data, label, layer = "muscles", muscle = 0, angl
           {playing ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
         </button>
       )}
-      {state === "absent" && blank === key && <div className="absolute inset-0 flex items-center justify-center pb-6">{fallback}</div>}
-      {(on || !hasGL()) && children}
+      {state === "absent" && blank === key && <div className="absolute inset-0 flex items-center justify-center pt-8">{fallback}</div>}
+      {on && controls}
+      {children}
       {on && (
         <div className="absolute inset-x-0 bottom-0 h-[3px] bg-bordure" aria-hidden="true">
           <div ref={bar} className="h-full w-full origin-left bg-accent" style={{ transform: "scaleX(0)" }} />
         </div>
       )}
       {state === "absent" && hasGL() && (
-        <p role="status" className="absolute inset-x-3 bottom-3 m-0 rounded-bouton bg-fond/85 px-3 py-2 text-center text-[13px] text-texte-2">
-          Démonstration pas encore gardée sur le téléphone. Elle s'ouvrira avec du réseau.
+        <p role="status" className="absolute inset-x-3 top-3 m-0 text-center text-[13px] text-texte-2">
+          Pas encore gardée sur le téléphone : il faut du réseau.
         </p>
       )}
     </div>

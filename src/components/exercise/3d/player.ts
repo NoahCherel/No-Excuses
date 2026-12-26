@@ -118,6 +118,10 @@ export class ExercisePlayer {
     }
     this.size = new ResizeObserver(() => this.resize());
     this.size.observe(canvas);
+    // iOS reprend parfois le contexte graphique à une app en arrière-plan : au retour, on redessine.
+    const back = () => this.render();
+    canvas.addEventListener("webglcontextrestored", back);
+    this.disposers.push(() => canvas.removeEventListener("webglcontextrestored", back));
     this.turnByHand();
   }
 

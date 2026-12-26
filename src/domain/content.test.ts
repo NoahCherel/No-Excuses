@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { coachAdjustments, exercises, loadProgression, program, templates } from "@/data/mock";
 import { mk } from "./__fixtures__/session";
 import { adjustWith } from "./goals";
-import { adjustmentNotes, bumpLoad, defaultItem, exerciseNamed, dose, estimatedDuration, exerciseOf, formatVolume, initialLog, kg, loadStep, loadText, muscleCounts, moveItem, musclesOf, planOf, planState, recap, searchExercises, typedLoad } from "./content";
+import { adjustmentNotes, bumpLoad, defaultItem, exerciseNamed, dose, estimatedDuration, exerciseOf, formatVolume, initialLog, kg, loadStep, loadText, muscleCounts, moveItem, musclesOf, planOf, planState, recap, searchExercises, shortList, typedLoad } from "./content";
 
 const t1 = templates[0]!;
 
@@ -114,6 +114,17 @@ describe("ordre des exercices", () => {
     const same = ["a", "b"];
     expect(moveItem(same, 0, -1)).toBe(same);
     expect(moveItem(same, 1, 1)).toBe(same);
+  });
+});
+
+describe("la liste envoyée au coach", () => {
+  it("garde de quoi répondre : les siens, ceux dont on parle, puis ce que la question vise", () => {
+    const list = shortList(exercises, new Set(["suspension-row"]), "je m'entraîne à la maison");
+    expect(list[0]!.id).toBe("suspension-row");
+    expect(list.length).toBeLessThanOrEqual(400);
+    expect(shortList(exercises, new Set(), "des exercices aux sangles ?")[0]!.equipment).toBe("Sangles");
+    // Trop court pour tout prendre : les classiques d'abord, jamais un inconnu.
+    expect(shortList(exercises, new Set(), "", 10).every((e) => e.classic)).toBe(true);
   });
 });
 
